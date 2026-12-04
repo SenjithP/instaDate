@@ -1,0 +1,105 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const emptyToUndefined = (val: unknown) => {
+  if (typeof val === 'string' && val.trim() === '') {
+    return undefined;
+  }
+  return val;
+};
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    CORS_ORIGINS: z.string().default('*'),
+    REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
+
+    AUTH_MOCK_MODE: z
+      .string()
+      .optional()
+      .transform((val) => val === 'true'),
+    MOCK_OTP_CODE: z
+      .string()
+      .regex(/^\d{6}$/)
+      .default('123456'),
+
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    JWT_ACCESS_TTL: z.string().default('15m'),
+    JWT_REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+
+    MONGODB_URI: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(20),
+    MONGODB_MIN_POOL_SIZE: z.coerce.number().int().min(0).max(50).default(2),
+
+    REDIS_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+
+    FIREBASE_PROJECT_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+    FIREBASE_CLIENT_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
+    FIREBASE_PRIVATE_KEY: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .transform((val) => val.replace(/\\n/g, '\n'))
+        .optional()
+    ),
+
+    WHATSAPP_API_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    WHATSAPP_PHONE_NUMBER_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+    WHATSAPP_OTP_TEMPLATE_NAME: z.string().default('auth_otp'),
+    WHATSAPP_OTP_TEMPLATE_LANG: z.string().default('en_US'),
+    WHATSAPP_OTP_HAS_COPY_BUTTON: z
+      .string()
+      .optional()
+      .transform((val) => val !== 'false'),
+    WHATSAPP_API_VERSION: z.string().default('v22.0'),
+
+    SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
+    SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AUTH_MOCK_MODE'],
+        message: 'AUTH_MOCK_MODE=true is strictly forbidden when NODE_ENV=production',
+      });
+    }
+    if ((data.NODE_ENV === 'production' || !data.AUTH_MOCK_MODE) && !data.MONGODB_URI) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MONGODB_URI'],
+        message: 'MONGODB_URI is required when NODE_ENV=production or AUTH_MOCK_MODE=false',
+      });
+    }
+  });
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+export const env = {
+  ...parsed.data,
+  isProduction: parsed.data.NODE_ENV === 'production',
+  isMockMode: parsed.data.NODE_ENV !== 'production' && parsed.data.AUTH_MOCK_MODE,
+  hasDatabase: Boolean(parsed.data.MONGODB_URI),
+  hasRedis: Boolean(parsed.data.REDIS_URL),
+  hasFirebaseAdmin: Boolean(
+    parsed.data.FIREBASE_PROJECT_ID &&
+      parsed.data.FIREBASE_CLIENT_EMAIL &&
+      parsed.data.FIREBASE_PRIVATE_KEY
+  ),
+  hasSmtp: Boolean(
+    parsed.data.SMTP_HOST && parsed.data.SMTP_USER && parsed.data.SMTP_PASS
+  ),
+  hasWhatsApp: Boolean(
+    parsed.data.WHATSAPP_API_TOKEN && parsed.data.WHATSAPP_PHONE_NUMBER_ID
+  ),
+} as const;

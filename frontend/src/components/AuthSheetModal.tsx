@@ -1,0 +1,1124 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import {
+  canUseFirebaseWebPopup,
+  isNativeGooglePickerAvailable,
+  signInWithFirebaseGooglePopup,
+  signInWithNativeGoogleFirebase,
+} from '../config/firebase';
+import { useAuth } from '../context/AuthContext';
+import { ApiError } from '../services/apiClient';
+import { colors, fonts, layout } from '../theme/tokens';
+import { SparkleIcon } from './SparkleIcon';
+
+export type AuthModalMethod = 'whatsapp' | 'google' | 'email' | null;
+
+interface AuthSheetModalProps {
+  method: AuthModalMethod;
+  onClose: () => void;
+}
+
+function buildE164Phone(countryCode: string, localNumber: string): string {
+  const cleanedLocal = localNumber.trim().replace(/[\s()-]+/g, '');
+  if (cleanedLocal.startsWith('+')) {
+    return cleanedLocal;
+  }
+  const ccDigits = countryCode.replace(/\D/g, '') || '91';
+  const localDigits = cleanedLocal.replace(/^0+/, '').replace(/\D/g, '');
+  return `+${ccDigits}${localDigits}`;
+}
+
+function formatTimer(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function OtpDigitBox({
+  char,
+  isActive,
+}: {
+  char: string;
+  isActive: boolean;
+}) {
+  const [popScale] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!char) return;
+    popScale.setValue(0.84);
+    Animated.spring(popScale, {
+      toValue: 1,
+      friction: 5,
+      tension: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [char, popScale]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.otpBox,
+        isActive && styles.otpBoxActive,
+        char ? styles.otpBoxFilled : null,
+        { transform: [{ scale: popScale }] },
+      ]}
+    >
+      {char ? (
+        <Text style={styles.otpDigit}>{char}</Text>
+      ) : isActive ? (
+        <View style={styles.otpCursor} />
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function SixDigitOtpInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const digits = value.replace(/\D/g, '').slice(0, 6);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <Pressable
+      onPress={() => inputRef.current?.focus()}
+      style={styles.otpContainer}
+    >
+      <TextInput
+        ref={inputRef}
+        value={digits}
+        onChangeText={(txt) => onChange(txt.replace(/\D/g, '').slice(0, 6))}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="sms-otp"
+        maxLength={6}
+        caretHidden
+        style={styles.hiddenOtpInput}
+      />
+      <View style={styles.otpBoxesRow} pointerEvents="none">
+        {[0, 1, 2, 3, 4, 5].map((idx) => {
+          const char = digits[idx] ?? '';
+          const isActive = idx === Math.min(digits.length, 5);
+          return <OtpDigitBox key={idx} char={char} isActive={isActive} />;
+        })}
+      </View>
+    </Pressable>
+  );
+}
+
+function GradientPillButton({
+  label,
+  onPress,
+  disabled,
+  loading,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      style={({ pressed }) => [
+        styles.pillWrapper,
+        (disabled || loading) && styles.buttonDisabled,
+        pressed && styles.buttonPressed,
+      ]}
+    >
+      <LinearGradient
+        colors={['#7E36E8', '#5E1CA8']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={styles.pillGradient}
+      >
+        {loading ? (
+          <ActivityIndicator color={colors.white} />
+        ) : (
+          <Text style={styles.primaryButtonText}>{label}</Text>
+        )}
+      </LinearGradient>
+    </Pressable>
+  );
+}
+
+function GoogleBadgeIcon() {
+  return (
+    <View style={styles.googleBadgeOuter}>
+      <View style={styles.googleBadgeInner}>
+        <Svg width={28} height={28} viewBox="0 0 24 24">
+          <Path
+            d="M21.805 10.023H12.2v3.955h5.512c-.238 1.28-.965 2.364-2.056 3.09v2.567h3.326c1.946-1.792 3.068-4.432 3.068-7.556 0-.706-.063-1.386-.245-2.056Z"
+            fill="#4285F4"
+          />
+          <Path
+            d="M12.2 22c2.778 0 5.107-.92 6.81-2.495l-3.326-2.567c-.922.618-2.1.984-3.484.984-2.678 0-4.946-1.808-5.755-4.24H3.007v2.648C4.702 19.696 8.175 22 12.2 22Z"
+            fill="#34A853"
+          />
+          <Path
+            d="M6.445 13.682A5.974 5.974 0 0 1 6.13 12c0-.583.105-1.15.315-1.682V7.67H3.007A9.992 9.992 0 0 0 2 12c0 1.613.386 3.14 1.007 4.33l3.438-2.648Z"
+            fill="#FBBC05"
+          />
+          <Path
+            d="M12.2 6.078c1.512 0 2.869.52 3.937 1.54l2.953-2.953C17.302 2.996 14.973 2 12.2 2 8.175 2 4.702 4.304 3.007 7.67l3.438 2.648c.809-2.432 3.077-4.24 5.755-4.24Z"
+            fill="#EA4335"
+          />
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
+function StepTransition({ children }: { children: React.ReactNode }) {
+  const [anim] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [anim]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity: anim,
+        transform: [
+          {
+            translateY: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [10, 0],
+            }),
+          },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function SheetBackgroundDecorations() {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 390 300"
+        preserveAspectRatio="none"
+      >
+        <Defs>
+          <SvgLinearGradient id="sheetCloud" x1="0.5" y1="0" x2="0.5" y2="1">
+            <Stop offset="0%" stopColor="#E6D2FF" stopOpacity="0.35" />
+            <Stop offset="100%" stopColor="#D3B4FF" stopOpacity="0.55" />
+          </SvgLinearGradient>
+        </Defs>
+        <Circle cx="36" cy="296" r="64" fill="url(#sheetCloud)" />
+        <Circle cx="358" cy="298" r="56" fill="url(#sheetCloud)" />
+      </Svg>
+      <View style={styles.sheetSparkleLeft}>
+        <SparkleIcon size={16} color={colors.sparkleLavender} opacity={0.85} />
+      </View>
+      <View style={styles.sheetSparkleRight}>
+        <SparkleIcon size={18} color={colors.sparkleLavender} opacity={0.85} />
+      </View>
+    </View>
+  );
+}
+
+function FirebaseWebGoogleSection({
+  onSuccess,
+  onError,
+}: {
+  onSuccess: () => void;
+  onError: (err: unknown) => void;
+}) {
+  const { signInWithGoogle } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  const handlePopup = async () => {
+    setBusy(true);
+    try {
+      const firebaseIdToken = await signInWithFirebaseGooglePopup();
+      await signInWithGoogle(firebaseIdToken);
+      onSuccess();
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <GradientPillButton
+      label="Continue with Google"
+      onPress={() => void handlePopup()}
+      loading={busy}
+    />
+  );
+}
+
+export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
+  const insets = useSafeAreaInsets();
+  const [translateY] = useState(() => new Animated.Value(0));
+
+  const {
+    requestEmailOtp,
+    verifyEmailOtp,
+    signInWithGoogle,
+    requestWhatsAppOtp,
+    verifyWhatsAppOtp,
+  } = useAuth();
+
+  const [email, setEmail] = useState('');
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+
+  const [countryCode, setCountryCode] = useState('+91');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const [mockHint, setMockHint] = useState<string | null>(null);
+  const [googleAlias, setGoogleAlias] = useState('meetnow');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [androidKeyboardHeight, setAndroidKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      setAndroidKeyboardHeight(event.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setAndroidKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (method !== null) {
+      translateY.setValue(0);
+    }
+  }, [method, translateY]);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          gestureState.dy > 6 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.2,
+        onPanResponderMove: (_, gestureState) => {
+          if (gestureState.dy > 0) {
+            translateY.setValue(gestureState.dy);
+          }
+        },
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dy > 70 || gestureState.vy > 0.65) {
+            Animated.timing(translateY, {
+              toValue: 360,
+              duration: 180,
+              useNativeDriver: true,
+            }).start(() => {
+              onClose();
+            });
+          } else {
+            Animated.spring(translateY, {
+              toValue: 0,
+              useNativeDriver: true,
+              bounciness: 6,
+            }).start();
+          }
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [onClose, translateY]
+  );
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = setTimeout(() => {
+      setResendSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [resendSeconds]);
+
+  const formatUserFacingError = (err: unknown): string => {
+    if (err instanceof ApiError) {
+      switch (err.code) {
+        case 'INVALID_OTP':
+          return 'The OTP you entered is not matching. Please check and try again.';
+        case 'OTP_EXPIRED_OR_MISSING':
+          return 'This OTP has expired. Please request a new code.';
+        case 'OTP_MAX_ATTEMPTS':
+          return 'Too many wrong attempts. Please request a new OTP.';
+        case 'EMAIL_DELIVERY_FAILED':
+        case 'EMAIL_NOT_CONFIGURED':
+          return 'Unable to send OTP to this email right now. Please try again.';
+        case 'WHATSAPP_DELIVERY_FAILED':
+        case 'WHATSAPP_NOT_CONFIGURED':
+          return 'Unable to send WhatsApp OTP right now. Please try again or use Email.';
+        case 'RATE_LIMIT_EXCEEDED':
+          return 'Too many requests. Please wait a moment and try again.';
+        case 'NETWORK_ERROR':
+          return 'No internet connection or server unreachable. Please try again.';
+        case 'TIMEOUT':
+          return 'Request timed out. Please try again.';
+        case 'INVALID_RESPONSE':
+        case 'INTERNAL_ERROR':
+        case 'SERVICE_UNAVAILABLE':
+          return 'Something went wrong on our side. Please try again in a moment.';
+        case 'VALIDATION_ERROR':
+          if (err.message && err.message !== 'Validation failed') {
+            return err.message;
+          }
+          return 'Please check the details you entered and try again.';
+        default:
+          return err.message || 'Something went wrong. Please try again.';
+      }
+    }
+
+    if (err instanceof Error) {
+      const msg = err.message.toLowerCase();
+      if (msg.includes('cancel') || msg.includes('popup-closed')) {
+        return 'Google sign-in was cancelled.';
+      }
+      if (msg.includes('play services')) {
+        return 'Google Play Services is required to sign in with Google.';
+      }
+      if (msg.includes('network')) {
+        return 'Network error. Please check your internet connection.';
+      }
+      return 'Something went wrong. Please try again.';
+    }
+
+    return 'Something went wrong. Please try again.';
+  };
+
+  const handleError = (err: unknown) => {
+    setErrorMsg(formatUserFacingError(err));
+  };
+
+  const handleRequestEmailOtp = async () => {
+    setErrorMsg(null);
+    setMockHint(null);
+    const cleanedEmail = email.trim().toLowerCase();
+    if (!cleanedEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await requestEmailOtp(cleanedEmail);
+      setEmailOtpSent(true);
+      setResendSeconds(30);
+      if (res.mockMode) {
+        setMockHint('Dev mock mode active — use OTP code 123456');
+      }
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    setErrorMsg(null);
+    const cleanedOtp = emailOtpCode.replace(/\D/g, '');
+    if (cleanedOtp.length !== 6) {
+      setErrorMsg('Please enter the 6-digit verification code.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await verifyEmailOtp(email.trim().toLowerCase(), cleanedOtp);
+      onClose();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const fullE164Phone = buildE164Phone(countryCode, phoneNumber);
+
+  const handleRequestWhatsAppOtp = async () => {
+    setErrorMsg(null);
+    setMockHint(null);
+    if (!/^\+[1-9]\d{6,14}$/.test(fullE164Phone)) {
+      setErrorMsg('Please enter a valid WhatsApp phone number.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await requestWhatsAppOtp(fullE164Phone);
+      setOtpSent(true);
+      setResendSeconds(30);
+      if (res.mockMode) {
+        setMockHint('Dev mock mode active — use OTP code 123456');
+      }
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyWhatsAppOtp = async () => {
+    setErrorMsg(null);
+    const cleanedOtp = otpCode.replace(/\D/g, '');
+    if (cleanedOtp.length !== 6) {
+      setErrorMsg('Please enter the 6-digit verification code.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await verifyWhatsAppOtp(fullE164Phone, cleanedOtp);
+      onClose();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNativeGoogle = async () => {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const firebaseIdToken = await signInWithNativeGoogleFirebase();
+      await signInWithGoogle(firebaseIdToken);
+      onClose();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleMock = async () => {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const slug =
+        googleAlias
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '') || 'user';
+      await signInWithGoogle(`mock-google-${slug}`);
+      onClose();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={method !== null}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[
+          styles.backdrop,
+          Platform.OS === 'android' && androidKeyboardHeight > 0
+            ? { paddingBottom: androidKeyboardHeight + insets.bottom }
+            : null,
+        ]}
+      >
+        <Pressable style={styles.dismissArea} onPress={onClose} />
+
+        <Animated.View
+          {...panResponder.panHandlers}
+          style={{ transform: [{ translateY }] }}
+        >
+          <LinearGradient
+            colors={['#FFFFFF', '#FAF4FF', '#F3E8FF']}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={[
+              styles.sheet,
+              {
+                paddingBottom:
+                  androidKeyboardHeight > 0
+                    ? 24
+                    : Math.max(insets.bottom, 16) + 22,
+              },
+            ]}
+          >
+            <SheetBackgroundDecorations />
+
+            <ScrollView
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+
+          <View style={styles.headerRow}>
+            <View style={styles.headerSideSpacer} />
+            <View style={styles.handle} />
+            <Pressable
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={styles.closeButton}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M6 6L18 18M18 6L6 18"
+                  stroke="#4B168A"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </Pressable>
+          </View>
+
+          {method === 'email' && (
+            <StepTransition key={emailOtpSent ? 'email-otp' : 'email-input'}>
+              <Text style={styles.title}>
+                {emailOtpSent ? 'Enter verification code' : 'Continue with Email'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {emailOtpSent
+                  ? `We've sent a 6-digit OTP to ${email.trim().toLowerCase()}`
+                  : 'Enter your email address to receive a 6-digit OTP'}
+              </Text>
+
+              {!emailOtpSent ? (
+                <TextInput
+                  style={styles.input}
+                  placeholder="you@example.com"
+                  placeholderTextColor="#9A7BB8"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              ) : (
+                <SixDigitOtpInput value={emailOtpCode} onChange={setEmailOtpCode} />
+              )}
+
+              {mockHint && <Text style={styles.hintText}>{mockHint}</Text>}
+              {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+
+              <GradientPillButton
+                label={emailOtpSent ? 'Verify' : 'Send OTP'}
+                onPress={emailOtpSent ? handleVerifyEmailOtp : handleRequestEmailOtp}
+                loading={submitting}
+              />
+
+              {emailOtpSent && (
+                <View style={styles.footerActions}>
+                  {resendSeconds > 0 ? (
+                    <Text style={styles.resendText}>
+                      {'Resend OTP in '}
+                      <Text style={styles.resendBold}>{formatTimer(resendSeconds)}</Text>
+                    </Text>
+                  ) : (
+                    <Pressable onPress={() => void handleRequestEmailOtp()} disabled={submitting}>
+                      <Text style={[styles.resendText, styles.resendLink]}>Resend OTP</Text>
+                    </Pressable>
+                  )}
+
+                  <Pressable
+                    onPress={() => {
+                      setEmailOtpSent(false);
+                      setEmailOtpCode('');
+                      setMockHint(null);
+                      setErrorMsg(null);
+                    }}
+                    style={styles.changeLink}
+                  >
+                    <Text style={styles.changeLinkText}>Change email</Text>
+                  </Pressable>
+                </View>
+              )}
+            </StepTransition>
+          )}
+
+          {method === 'whatsapp' && (
+            <StepTransition key={otpSent ? 'wa-otp' : 'wa-input'}>
+              <Text style={styles.title}>
+                {otpSent ? 'Enter verification code' : 'Continue with WhatsApp'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {otpSent
+                  ? "We've sent a 6-digit OTP to your WhatsApp number"
+                  : 'Enter your country code and WhatsApp number'}
+              </Text>
+
+              {!otpSent ? (
+                <View style={styles.phoneRow}>
+                  <TextInput
+                    style={[styles.input, styles.countryInput]}
+                    placeholder="+91"
+                    placeholderTextColor="#9A7BB8"
+                    value={countryCode}
+                    onChangeText={setCountryCode}
+                    keyboardType="phone-pad"
+                    maxLength={5}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.phoneInput]}
+                    placeholder="9876543210"
+                    placeholderTextColor="#9A7BB8"
+                    value={phoneNumber}
+                    onChangeText={setPhoneNumber}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              ) : (
+                <SixDigitOtpInput value={otpCode} onChange={setOtpCode} />
+              )}
+
+              {mockHint && <Text style={styles.hintText}>{mockHint}</Text>}
+              {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+
+              <GradientPillButton
+                label={otpSent ? 'Verify' : 'Send OTP'}
+                onPress={otpSent ? handleVerifyWhatsAppOtp : handleRequestWhatsAppOtp}
+                loading={submitting}
+              />
+
+              {otpSent && (
+                <View style={styles.footerActions}>
+                  {resendSeconds > 0 ? (
+                    <Text style={styles.resendText}>
+                      {'Resend OTP in '}
+                      <Text style={styles.resendBold}>{formatTimer(resendSeconds)}</Text>
+                    </Text>
+                  ) : (
+                    <Pressable
+                      onPress={() => void handleRequestWhatsAppOtp()}
+                      disabled={submitting}
+                    >
+                      <Text style={[styles.resendText, styles.resendLink]}>Resend OTP</Text>
+                    </Pressable>
+                  )}
+
+                  <Pressable
+                    onPress={() => {
+                      setOtpSent(false);
+                      setOtpCode('');
+                      setMockHint(null);
+                      setErrorMsg(null);
+                    }}
+                    style={styles.changeLink}
+                  >
+                    <Text style={styles.changeLinkText}>Change number</Text>
+                  </Pressable>
+                </View>
+              )}
+            </StepTransition>
+          )}
+
+          {method === 'google' && (
+            <View style={styles.googleSection}>
+              <GoogleBadgeIcon />
+              <Text style={styles.title}>Continue with Google</Text>
+
+              {canUseFirebaseWebPopup ? (
+                <>
+                  <Text style={styles.googleSubtitle}>
+                    Sign in quickly and securely with your Google account via Firebase
+                  </Text>
+                  <View style={styles.googleInfoPill}>
+                    <Text style={styles.googleInfoText}>
+                      One-tap sign in • No password required
+                    </Text>
+                  </View>
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                  <FirebaseWebGoogleSection
+                    onSuccess={onClose}
+                    onError={handleError}
+                  />
+                </>
+              ) : isNativeGooglePickerAvailable ? (
+                <>
+                  <Text style={styles.googleSubtitle}>
+                    Pick a Google account from your phone to create or access your MeetNow profile.
+                  </Text>
+                  <View style={styles.googleInfoPill}>
+                    <Text style={styles.googleInfoText}>
+                      One-tap sign in • No password required
+                    </Text>
+                  </View>
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                  <GradientPillButton
+                    label="Choose Google Account"
+                    onPress={() => void handleNativeGoogle()}
+                    loading={submitting}
+                  />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.googleSubtitle}>
+                    Native phone Google picker requires an Expo Dev Build (Expo Go uses Firebase dev test sign-in below)
+                  </Text>
+
+                  <TextInput
+                    style={[styles.input, styles.fullWidthInput]}
+                    placeholder="Test user alias (e.g. alex)"
+                    placeholderTextColor="#9A7BB8"
+                    value={googleAlias}
+                    onChangeText={setGoogleAlias}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+
+                  <GradientPillButton
+                    label="Continue with Google"
+                    onPress={handleGoogleMock}
+                    loading={submitting}
+                  />
+                </>
+              )}
+            </View>
+          )}
+            </ScrollView>
+        </LinearGradient>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(42, 16, 77, 0.16)',
+  },
+  dismissArea: {
+    flex: 1,
+  },
+  sheet: {
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 32,
+    borderTopWidth: 1,
+    borderColor: 'rgba(181, 137, 238, 0.35)',
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#4B168A',
+        shadowOpacity: 0.14,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: -4 },
+      },
+      android: {
+        elevation: 12,
+      },
+    }),
+  },
+  sheetSparkleLeft: {
+    position: 'absolute',
+    left: 20,
+    top: 46,
+  },
+  sheetSparkleRight: {
+    position: 'absolute',
+    right: 68,
+    bottom: 18,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  headerSideSpacer: {
+    width: 28,
+  },
+  handle: {
+    width: 44,
+    height: 4.5,
+    borderRadius: 999,
+    backgroundColor: '#C9A8F6',
+  },
+  closeButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontFamily: fonts.bold,
+    fontSize: 22,
+    lineHeight: 28,
+    color: colors.brandPrimary,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  subtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: '#5A348A',
+    textAlign: 'center',
+    marginBottom: 20,
+    paddingHorizontal: 6,
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  countryInput: {
+    width: 78,
+    textAlign: 'center',
+  },
+  phoneInput: {
+    flex: 1,
+  },
+  input: {
+    height: 50,
+    borderRadius: 14,
+    borderWidth: 1.25,
+    borderColor: '#C9B2E6',
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    color: colors.brandPrimary,
+    marginBottom: 16,
+  },
+  otpContainer: {
+    position: 'relative',
+    marginBottom: 20,
+  },
+  hiddenOtpInput: {
+    position: 'absolute',
+    inset: 0,
+    opacity: 0.01,
+    zIndex: 2,
+  },
+  otpBoxesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  otpBox: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    borderColor: '#C9B2E6',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpBoxActive: {
+    borderColor: '#6D1B9E',
+    borderWidth: 1.75,
+  },
+  otpBoxFilled: {
+    borderColor: '#8B4AE2',
+    backgroundColor: '#FCF9FF',
+  },
+  otpDigit: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    color: colors.brandPrimary,
+  },
+  otpCursor: {
+    width: 2,
+    height: 22,
+    backgroundColor: '#5E1CA8',
+    borderRadius: 1,
+  },
+  pillWrapper: {
+    width: '100%',
+    borderRadius: layout.pillRadius,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#5E1CA8',
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
+  },
+  pillGradient: {
+    height: 52,
+    borderRadius: layout.pillRadius,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  buttonDisabled: {
+    opacity: 0.65,
+  },
+  buttonPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.985 }],
+  },
+  primaryButtonText: {
+    fontFamily: fonts.bold,
+    fontSize: 16.5,
+    color: colors.white,
+  },
+  footerActions: {
+    marginTop: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  resendText: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: '#5A348A',
+    textAlign: 'center',
+  },
+  resendBold: {
+    fontFamily: fonts.bold,
+    color: '#6D1B9E',
+  },
+  resendLink: {
+    fontFamily: fonts.bold,
+    color: '#6D1B9E',
+    textDecorationLine: 'underline',
+  },
+  changeLink: {
+    paddingVertical: 2,
+  },
+  changeLinkText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    color: '#7E3AF2',
+    textDecorationLine: 'underline',
+  },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#DC2626',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  hintText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#15803D',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  googleSection: {
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  googleBadgeOuter: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(126, 54, 232, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  googleBadgeInner: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(181, 137, 238, 0.45)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#4B168A',
+        shadowOpacity: 0.12,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: {
+        elevation: 3,
+      },
+    }),
+  },
+  googleSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#5A348A',
+    textAlign: 'center',
+    paddingHorizontal: 12,
+    marginBottom: 14,
+  },
+  googleInfoPill: {
+    backgroundColor: 'rgba(126, 54, 232, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(181, 137, 238, 0.35)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    marginBottom: 20,
+  },
+  googleInfoText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: '#5E1CA8',
+  },
+  fullWidthInput: {
+    width: '100%',
+  },
+});

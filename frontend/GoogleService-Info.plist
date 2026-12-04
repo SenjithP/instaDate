@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>876306560009-3gtu30nnl9ku50je0avbughc9od6pgoe.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.876306560009-3gtu30nnl9ku50je0avbughc9od6pgoe</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>876306560009-imgu30qutomue9mf8hq11id5bgspijpm.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyBMxda6x8Y2eXe7uBu67k0noT-n_pGMDaI</string>
+	<key>GCM_SENDER_ID</key>
+	<string>876306560009</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.instaDate.app</string>
+	<key>PROJECT_ID</key>
+	<string>evermineinstant</string>
+	<key>STORAGE_BUCKET</key>
+	<string>evermineinstant.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:876306560009:ios:3d4efaf02b546c18faf4d8</string>
+</dict>
+</plist>

@@ -1,0 +1,90 @@
+{
+  "project_info": {
+    "project_number": "876306560009",
+    "project_id": "evermineinstant",
+    "storage_bucket": "evermineinstant.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:876306560009:android:53bc2e0c84612799faf4d8",
+        "android_client_info": {
+          "package_name": "com.evermine.instant"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "876306560009-imgu30qutomue9mf8hq11id5bgspijpm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.evermine.instant",
+            "certificate_hash": "5372d53fe29b3aee47316ae606ff21f045fcb52a"
+          }
+        },
+        {
+          "client_id": "876306560009-b9iqag3e36i3tucq3mtue6212qu68ud2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCj3Vs9qsec6q4k8hjiQTVRVVYmkDmnED4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "876306560009-b9iqag3e36i3tucq3mtue6212qu68ud2.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "876306560009-ufpj1n4g4efo6pemqhttleebtfldqevb.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.evermine.instant"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:876306560009:android:1f5ae1b9d876a021faf4d8",
+        "android_client_info": {
+          "package_name": "com.instaDate.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "876306560009-b9iqag3e36i3tucq3mtue6212qu68ud2.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCj3Vs9qsec6q4k8hjiQTVRVVYmkDmnED4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "876306560009-b9iqag3e36i3tucq3mtue6212qu68ud2.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "876306560009-ufpj1n4g4efo6pemqhttleebtfldqevb.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.evermine.instant"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

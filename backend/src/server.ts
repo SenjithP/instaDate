@@ -1,0 +1,118 @@
+import type { Server } from 'node:http';
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import { cache, initCache } from './config/cache.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { env } from './config/env.js';
+import { httpLogger, logger } from './config/logger.js';
+import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
+import { createHealthRouter } from './routes/health.routes.js';
+import { createApiV1Router } from './routes/index.js';
+import { ServiceUnavailableError } from './utils/errors.js';
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use(helmet());
+
+  const allowedOrigins = env.CORS_ORIGINS.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin: allowedOrigins.includes('*') ? true : allowedOrigins,
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(httpLogger);
+
+  // Request timeout guard
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const timer = setTimeout(() => {
+      if (!res.headersSent) {
+        next(new ServiceUnavailableError('Request timed out', 'REQUEST_TIMEOUT'));
+      }
+    }, env.REQUEST_TIMEOUT_MS);
+
+    res.on('finish', () => clearTimeout(timer));
+    res.on('close', () => clearTimeout(timer));
+    next();
+  });
+
+  app.use('/health', createHealthRouter());
+  app.use('/api/v1', createApiV1Router());
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+let server: Server | null = null;
+let shuttingDown = false;
+
+async function shutdown(signal: string, exitCode = 0): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'Graceful shutdown initiated');
+
+  const forceTimer = setTimeout(() => {
+    logger.error('Graceful shutdown timed out; forcing exit');
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  try {
+    if (server) {
+      await new Promise<void>((resolve, reject) => {
+        server!.close((err) => (err ? reject(err) : resolve()));
+      });
+      logger.info('HTTP server closed');
+    }
+    await Promise.all([disconnectDatabase(), cache.close()]);
+    logger.info('Shutdown complete');
+    process.exit(exitCode);
+  } catch (err) {
+    logger.error({ err }, 'Error during graceful shutdown');
+    process.exit(1);
+  }
+}
+
+async function bootstrap(): Promise<void> {
+  initCache();
+  await connectDatabase();
+
+  const app = createApp();
+  server = app.listen(env.PORT, () => {
+    logger.info(
+      { port: env.PORT, mockMode: env.isMockMode, hasDatabase: env.hasDatabase },
+      'MeetNow backend listening'
+    );
+  });
+
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT', 0));
+process.on('SIGTERM', () => void shutdown('SIGTERM', 0));
+process.on('unhandledRejection', (reason) => {
+  logger.error({ reason }, 'Unhandled promise rejection');
+  void shutdown('unhandledRejection', 1);
+});
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'Uncaught exception');
+  void shutdown('uncaughtException', 1);
+});
+
+bootstrap().catch((err) => {
+  logger.fatal({ err }, 'Failed to start MeetNow backend');
+  process.exit(1);
+});

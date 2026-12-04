@@ -1,0 +1,15 @@
+# Environment variables & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build & cache outputs
+dist/
+.expo/
+web-build/
+*.tsbuildinfo
+*.log
+.DS_Store

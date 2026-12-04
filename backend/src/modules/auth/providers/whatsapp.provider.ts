@@ -1,0 +1,105 @@
+import { env } from '../../../config/env.js';
+import { logger } from '../../../config/logger.js';
+import { ServiceUnavailableError } from '../../../utils/errors.js';
+
+export interface WhatsAppOtpProvider {
+  sendOtp(phoneE164: string, code: string): Promise<void>;
+}
+
+class MockWhatsAppProvider implements WhatsAppOtpProvider {
+  async sendOtp(phoneE164: string, _code: string): Promise<void> {
+    logger.info(
+      { phoneE164, mockOtpCode: env.MOCK_OTP_CODE },
+      'Mock WhatsApp OTP dispatched (dev mode)'
+    );
+  }
+}
+
+class MetaCloudWhatsAppProvider implements WhatsAppOtpProvider {
+  async sendOtp(phoneE164: string, code: string): Promise<void> {
+    if (!env.WHATSAPP_API_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) {
+      throw new ServiceUnavailableError(
+        'WhatsApp Cloud API credentials are not configured',
+        'WHATSAPP_NOT_CONFIGURED'
+      );
+    }
+
+    const url = `https://graph.facebook.com/${env.WHATSAPP_API_VERSION}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.WHATSAPP_API_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: phoneE164.replace(/^\+/, ''),
+        type: 'template',
+        template: {
+          name: env.WHATSAPP_OTP_TEMPLATE_NAME,
+          language: { code: env.WHATSAPP_OTP_TEMPLATE_LANG },
+          ...(env.WHATSAPP_OTP_TEMPLATE_NAME !== 'hello_world'
+            ? {
+                components: [
+                  {
+                    type: 'body',
+                    parameters: [
+                      { type: 'text', text: code },
+                      { type: 'text', text: 'MeetNow' },
+                    ],
+                  },
+                  ...(env.WHATSAPP_OTP_HAS_COPY_BUTTON
+                    ? [
+                        {
+                          type: 'button',
+                          sub_type: 'url',
+                          index: '0',
+                          parameters: [{ type: 'text', text: code }],
+                        },
+                      ]
+                    : []),
+                ],
+              }
+            : {}),
+        },
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      logger.error(
+        { status: response.status, body: text },
+        'WhatsApp Cloud API delivery failed'
+      );
+
+      let metaDetail = '';
+      if (!env.isProduction && text) {
+        try {
+          const parsed = JSON.parse(text) as {
+            error?: { code?: number; message?: string };
+          };
+          if (parsed.error?.message) {
+            metaDetail = ` (${parsed.error.code ?? response.status}: ${parsed.error.message})`;
+          }
+        } catch {
+          // Ignore non-JSON error body
+        }
+      }
+
+      throw new ServiceUnavailableError(
+        `Failed to deliver WhatsApp verification code${metaDetail}`,
+        'WHATSAPP_DELIVERY_FAILED'
+      );
+    }
+  }
+}
+
+export function getWhatsAppProvider(): WhatsAppOtpProvider {
+  if (env.hasWhatsApp) {
+    return new MetaCloudWhatsAppProvider();
+  }
+  if (env.isMockMode) {
+    return new MockWhatsAppProvider();
+  }
+  return new MetaCloudWhatsAppProvider();
+}

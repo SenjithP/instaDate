@@ -1,0 +1,67 @@
+import type { Request, Response } from 'express';
+import { userService } from '../users/user.service.js';
+import { authService, type RequestMeta } from './auth.service.js';
+
+function getRequestMeta(req: Request): RequestMeta {
+  const userAgent = req.get('user-agent');
+  const ipAddress = req.ip;
+  return {
+    ...(userAgent ? { userAgent } : {}),
+    ...(ipAddress ? { ipAddress } : {}),
+  };
+}
+
+export const authController = {
+  async registerEmail(req: Request, res: Response): Promise<void> {
+    const result = await authService.registerWithEmail(req.body, getRequestMeta(req));
+    res.status(201).json({ success: true, data: result });
+  },
+
+  async loginEmail(req: Request, res: Response): Promise<void> {
+    const result = await authService.loginWithEmail(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async requestEmailOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.requestEmailOtp(req.body);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async verifyEmailOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.verifyEmailOtp(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async googleSignIn(req: Request, res: Response): Promise<void> {
+    const result = await authService.signInWithGoogle(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async requestWhatsAppOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.requestWhatsAppOtp(req.body);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async verifyWhatsAppOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.verifyWhatsAppOtp(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async refresh(req: Request, res: Response): Promise<void> {
+    const result = await authService.refreshSession(
+      req.body.refreshToken,
+      getRequestMeta(req)
+    );
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async logout(req: Request, res: Response): Promise<void> {
+    await authService.logout(req.auth!.userId, req.body?.refreshToken);
+    res.status(200).json({ success: true, data: { loggedOut: true } });
+  },
+
+  async me(req: Request, res: Response): Promise<void> {
+    const profile = await userService.getProfileById(req.auth!.userId);
+    res.status(200).json({ success: true, data: { user: profile } });
+  },
+};
