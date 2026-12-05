@@ -112,6 +112,10 @@ const userSchema = new Schema(
                   type: String,
                   enum: ['Veg', 'Non-veg', 'Vegan', 'Eggetarian', 'Other'],
                 },
+                personalityType: {
+                  type: String,
+                  enum: ['Introvert', 'Extrovert', 'Ambivert'],
+                },
                 occupation: { type: String, required: true, trim: true },
                 livesIn: { type: String, required: true, trim: true },
                 languages: {

@@ -43,6 +43,7 @@ export type PetsOption =
   | 'Pet-free'
   | 'Want pets';
 export type DietOption = 'Veg' | 'Non-veg' | 'Vegan' | 'Eggetarian' | 'Other';
+export type PersonalityTypeOption = 'Introvert' | 'Extrovert' | 'Ambivert';
 
 export interface AboutMeDetails {
   relationshipGoal: RelationshipGoalOption;
@@ -51,6 +52,7 @@ export interface AboutMeDetails {
   workout: WorkoutOption;
   pets: PetsOption;
   diet?: DietOption;
+  personalityType?: PersonalityTypeOption;
   occupation: string;
   livesIn: string;
   languages: string[];
@@ -147,6 +149,7 @@ function mapDoc(doc: {
       workout: string;
       pets: string;
       diet?: string | null;
+      personalityType?: string | null;
       occupation: string;
       livesIn: string;
       languages: string[];
@@ -203,6 +206,12 @@ function mapDoc(doc: {
               pets: doc.prompts.about_me.pets as PetsOption,
               ...(doc.prompts.about_me.diet
                 ? { diet: doc.prompts.about_me.diet as DietOption }
+                : {}),
+              ...(doc.prompts.about_me.personalityType
+                ? {
+                    personalityType: doc.prompts.about_me
+                      .personalityType as PersonalityTypeOption,
+                  }
                 : {}),
               occupation: doc.prompts.about_me.occupation,
               livesIn: doc.prompts.about_me.livesIn,
