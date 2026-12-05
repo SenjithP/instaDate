@@ -27,19 +27,19 @@ export function GoogleIcon({ size = 22 }: IconProps) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
         d="M22.56 12.25C22.56 11.47 22.49 10.72 22.36 10H12V14.26H17.92C17.66 15.63 16.88 16.79 15.71 17.57V20.34H19.28C21.36 18.42 22.56 15.6 22.56 12.25Z"
-        fill="#4285F4"
+        fill={colors.googleBlue}
       />
       <Path
         d="M12 23C14.97 23 17.46 22.02 19.28 20.34L15.71 17.57C14.73 18.23 13.48 18.63 12 18.63C9.14 18.63 6.71 16.7 5.84 14.1H2.18V16.94C3.99 20.53 7.7 23 12 23Z"
-        fill="#34A853"
+        fill={colors.googleGreen}
       />
       <Path
         d="M5.84 14.09C5.62 13.43 5.49 12.73 5.49 12C5.49 11.27 5.62 10.57 5.84 9.91V7.07H2.18C1.43 8.55 1 10.22 1 12C1 13.78 1.43 15.45 2.18 16.93L5.84 14.09Z"
-        fill="#FBBC05"
+        fill={colors.googleYellow}
       />
       <Path
         d="M12 5.38C13.62 5.38 15.06 5.94 16.21 7.02L19.36 3.87C17.45 2.09 14.97 1 12 1C7.7 1 3.99 3.47 2.18 7.07L5.84 9.91C6.71 7.31 9.14 5.38 12 5.38Z"
-        fill="#EA4335"
+        fill={colors.googleRed}
       />
     </Svg>
   );
@@ -50,23 +50,23 @@ export function GmailIcon({ size = 23 }: IconProps) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
         d="M3.2 19.5H6.4V11.8L2 8.5V18.3C2 18.96 2.54 19.5 3.2 19.5Z"
-        fill="#4285F4"
+        fill={colors.googleBlue}
       />
       <Path
         d="M17.6 19.5H20.8C21.46 19.5 22 18.96 22 18.3V8.5L17.6 11.8V19.5Z"
-        fill="#34A853"
+        fill={colors.googleGreen}
       />
       <Path
         d="M17.6 6.2V11.8L22 8.5V6.9C22 5.42 20.31 4.57 19.12 5.46L17.6 6.2Z"
-        fill="#FBBC05"
+        fill={colors.googleYellow}
       />
       <Path
         d="M6.4 11.8V6.2L12 10.4L17.6 6.2V11.8L12 16L6.4 11.8Z"
-        fill="#EA4335"
+        fill={colors.googleRed}
       />
       <Path
         d="M2 6.9V8.5L6.4 11.8V6.2L4.88 5.46C3.69 4.57 2 5.42 2 6.9Z"
-        fill="#C5221F"
+        fill={colors.gmailRed}
       />
     </Svg>
   );

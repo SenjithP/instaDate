@@ -57,7 +57,7 @@ export function PillTextInput({
         <TextInput
           {...textInputProps}
           style={styles.input}
-          placeholderTextColor="#9A71C4"
+          placeholderTextColor={colors.textPlaceholder}
           accessibilityLabel={textInputProps.accessibilityLabel ?? label}
           onFocus={(e) => {
             setIsFocused(true);
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     borderRadius: layout.pillRadius,
     backgroundColor: colors.white,
     borderWidth: 1.2,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     paddingHorizontal: 18,
     ...Platform.select({
       ios: {
@@ -129,11 +129,11 @@ const styles = StyleSheet.create({
     }),
   },
   pillFocused: {
-    borderColor: '#7D09C7',
+    borderColor: colors.borderInputFocused,
     borderWidth: 1.5,
   },
   pillError: {
-    borderColor: '#D92D69',
+    borderColor: colors.error,
     borderWidth: 1.4,
   },
   iconWrapper: {
@@ -155,6 +155,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
     lineHeight: 16,
-    color: '#D92D69',
+    color: colors.error,
   },
 });

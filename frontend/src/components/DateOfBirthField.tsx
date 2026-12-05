@@ -242,7 +242,7 @@ export function DateOfBirthField({
         ]}
       >
         <View style={styles.iconWrapper}>
-          <CalendarOutlineIcon size={20} color="#5B1F99" />
+          <CalendarOutlineIcon size={20} color={colors.iconPrimary} />
         </View>
         <Text
           style={[styles.valueText, !value && styles.placeholderText]}
@@ -338,7 +338,7 @@ export function DateOfBirthField({
               accessibilityLabel="Confirm Date of Birth"
             >
               <LinearGradient
-                colors={['#6E14B5', '#4E148E', '#3D1472']}
+                colors={colors.modalPrimaryGradient}
                 start={{ x: 0, y: 0.2 }}
                 end={{ x: 1, y: 0.8 }}
                 style={styles.confirmBtnGradient}
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
     borderRadius: layout.pillRadius,
     backgroundColor: colors.white,
     borderWidth: 1.2,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     paddingHorizontal: 18,
     ...Platform.select({
       ios: {
@@ -393,11 +393,11 @@ const styles = StyleSheet.create({
     }),
   },
   pillFocused: {
-    borderColor: '#7D09C7',
+    borderColor: colors.borderInputFocused,
     borderWidth: 1.5,
   },
   pillError: {
-    borderColor: '#D92D69',
+    borderColor: colors.error,
     borderWidth: 1.4,
   },
   iconWrapper: {
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     color: colors.brandPrimary,
   },
   placeholderText: {
-    color: '#9A71C4',
+    color: colors.textPlaceholder,
   },
   errorText: {
     marginTop: 5,
@@ -420,11 +420,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
     lineHeight: 16,
-    color: '#D92D69',
+    color: colors.error,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(34, 10, 66, 0.4)',
+    backgroundColor: colors.backdropModal,
     justifyContent: 'flex-end',
   },
   pickerSheet: {
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     paddingHorizontal: 20,
     borderTopWidth: 1,
-    borderColor: '#EAD5FC',
+    borderColor: colors.borderSheet,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3E9FE',
+    borderBottomColor: colors.borderDivider,
   },
   sheetTitle: {
     fontFamily: fonts.bold,
@@ -452,12 +452,12 @@ const styles = StyleSheet.create({
   sheetCancelText: {
     fontFamily: fonts.semiBold,
     fontSize: 15,
-    color: '#8E60C6',
+    color: colors.textMuted,
   },
   sheetDoneText: {
     fontFamily: fonts.bold,
     fontSize: 15.5,
-    color: '#6E14B5',
+    color: colors.textPrimary,
   },
   wheelContainer: {
     height: WHEEL_HEIGHT,
@@ -474,9 +474,9 @@ const styles = StyleSheet.create({
     top: ITEM_HEIGHT * 2,
     height: ITEM_HEIGHT,
     borderRadius: 14,
-    backgroundColor: '#F5EBFF',
+    backgroundColor: colors.surfaceSelectedBand,
     borderWidth: 1,
-    borderColor: '#DFC5FA',
+    borderColor: colors.borderChipSoft,
   },
   wheelColumn: {
     flex: 1,
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   wheelItemText: {
     fontFamily: fonts.medium,
     fontSize: 16,
-    color: '#9A71C4',
+    color: colors.textPlaceholder,
   },
   wheelItemTextSelected: {
     fontFamily: fonts.bold,
@@ -510,10 +510,10 @@ const styles = StyleSheet.create({
   agePreviewText: {
     fontFamily: fonts.semiBold,
     fontSize: 13.5,
-    color: '#6E14B5',
+    color: colors.textPrimary,
   },
   agePreviewError: {
-    color: '#D92D69',
+    color: colors.error,
   },
   confirmBtnGradient: {
     flex: 1,

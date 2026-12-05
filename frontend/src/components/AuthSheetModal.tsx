@@ -155,7 +155,7 @@ function GradientPillButton({
       ]}
     >
       <LinearGradient
-        colors={['#7E36E8', '#5E1CA8']}
+        colors={colors.badgeGradient}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={styles.pillGradient}
@@ -177,19 +177,19 @@ function GoogleBadgeIcon() {
         <Svg width={28} height={28} viewBox="0 0 24 24">
           <Path
             d="M21.805 10.023H12.2v3.955h5.512c-.238 1.28-.965 2.364-2.056 3.09v2.567h3.326c1.946-1.792 3.068-4.432 3.068-7.556 0-.706-.063-1.386-.245-2.056Z"
-            fill="#4285F4"
+            fill={colors.googleBlue}
           />
           <Path
             d="M12.2 22c2.778 0 5.107-.92 6.81-2.495l-3.326-2.567c-.922.618-2.1.984-3.484.984-2.678 0-4.946-1.808-5.755-4.24H3.007v2.648C4.702 19.696 8.175 22 12.2 22Z"
-            fill="#34A853"
+            fill={colors.googleGreen}
           />
           <Path
             d="M6.445 13.682A5.974 5.974 0 0 1 6.13 12c0-.583.105-1.15.315-1.682V7.67H3.007A9.992 9.992 0 0 0 2 12c0 1.613.386 3.14 1.007 4.33l3.438-2.648Z"
-            fill="#FBBC05"
+            fill={colors.googleYellow}
           />
           <Path
             d="M12.2 6.078c1.512 0 2.869.52 3.937 1.54l2.953-2.953C17.302 2.996 14.973 2 12.2 2 8.175 2 4.702 4.304 3.007 7.67l3.438 2.648c.809-2.432 3.077-4.24 5.755-4.24Z"
-            fill="#EA4335"
+            fill={colors.googleRed}
           />
         </Svg>
       </View>
@@ -238,8 +238,8 @@ function SheetBackgroundDecorations() {
       >
         <Defs>
           <SvgLinearGradient id="sheetCloud" x1="0.5" y1="0" x2="0.5" y2="1">
-            <Stop offset="0%" stopColor="#E6D2FF" stopOpacity="0.35" />
-            <Stop offset="100%" stopColor="#D3B4FF" stopOpacity="0.55" />
+            <Stop offset="0%" stopColor={colors.sheetBlobStart} stopOpacity="0.35" />
+            <Stop offset="100%" stopColor={colors.sheetBlobEnd} stopOpacity="0.55" />
           </SvgLinearGradient>
         </Defs>
         <Circle cx="36" cy="296" r="64" fill="url(#sheetCloud)" />
@@ -584,7 +584,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
           style={{ transform: [{ translateY }] }}
         >
           <LinearGradient
-            colors={['#FFFFFF', '#FAF4FF', '#F3E8FF']}
+            colors={colors.surfaceSheetGradient}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
             style={[
@@ -618,7 +618,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
               <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
                 <Path
                   d="M6 6L18 18M18 6L6 18"
-                  stroke="#4B168A"
+                  stroke={colors.sparkleDeep}
                   strokeWidth={2}
                   strokeLinecap="round"
                 />
@@ -641,7 +641,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                 <TextInput
                   style={styles.input}
                   placeholder="you@example.com"
-                  placeholderTextColor="#9A7BB8"
+                  placeholderTextColor={colors.textPlaceholderAuth}
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
@@ -706,7 +706,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                   <TextInput
                     style={[styles.input, styles.countryInput]}
                     placeholder="+91"
-                    placeholderTextColor="#9A7BB8"
+                    placeholderTextColor={colors.textPlaceholderAuth}
                     value={countryCode}
                     onChangeText={setCountryCode}
                     keyboardType="phone-pad"
@@ -715,7 +715,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                   <TextInput
                     style={[styles.input, styles.phoneInput]}
                     placeholder="9876543210"
-                    placeholderTextColor="#9A7BB8"
+                    placeholderTextColor={colors.textPlaceholderAuth}
                     value={phoneNumber}
                     onChangeText={setPhoneNumber}
                     keyboardType="phone-pad"
@@ -813,7 +813,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                   <TextInput
                     style={[styles.input, styles.fullWidthInput]}
                     placeholder="Test user alias (e.g. alex)"
-                    placeholderTextColor="#9A7BB8"
+                    placeholderTextColor={colors.textPlaceholderAuth}
                     value={googleAlias}
                     onChangeText={setGoogleAlias}
                     autoCapitalize="none"
@@ -843,7 +843,7 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(42, 16, 77, 0.16)',
+    backgroundColor: colors.backdropAuthSheet,
   },
   dismissArea: {
     flex: 1,
@@ -855,11 +855,11 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 32,
     borderTopWidth: 1,
-    borderColor: 'rgba(181, 137, 238, 0.35)',
+    borderColor: colors.borderAuthSheet,
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: '#4B168A',
+        shadowColor: colors.sparkleDeep,
         shadowOpacity: 0.14,
         shadowRadius: 18,
         shadowOffset: { width: 0, height: -4 },
@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 4.5,
     borderRadius: 999,
-    backgroundColor: '#C9A8F6',
+    backgroundColor: colors.sheetHandle,
   },
   closeButton: {
     width: 28,
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 19,
-    color: '#5A348A',
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: 20,
     paddingHorizontal: 6,
@@ -932,7 +932,7 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: 14,
     borderWidth: 1.25,
-    borderColor: '#C9B2E6',
+    borderColor: colors.borderOtp,
     backgroundColor: colors.white,
     paddingHorizontal: 14,
     fontFamily: fonts.medium,
@@ -960,18 +960,18 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1.25,
-    borderColor: '#C9B2E6',
+    borderColor: colors.borderOtp,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
   otpBoxActive: {
-    borderColor: '#6D1B9E',
+    borderColor: colors.borderOtpActive,
     borderWidth: 1.75,
   },
   otpBoxFilled: {
-    borderColor: '#8B4AE2',
-    backgroundColor: '#FCF9FF',
+    borderColor: colors.borderOtpFilled,
+    backgroundColor: colors.surfaceOtpFilled,
   },
   otpDigit: {
     fontFamily: fonts.bold,
@@ -981,7 +981,7 @@ const styles = StyleSheet.create({
   otpCursor: {
     width: 2,
     height: 22,
-    backgroundColor: '#5E1CA8',
+    backgroundColor: colors.textBrandDeep,
     borderRadius: 1,
   },
   pillWrapper: {
@@ -990,7 +990,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: '#5E1CA8',
+        shadowColor: colors.textBrandDeep,
         shadowOpacity: 0.25,
         shadowRadius: 10,
         shadowOffset: { width: 0, height: 4 },
@@ -1026,16 +1026,16 @@ const styles = StyleSheet.create({
   resendText: {
     fontFamily: fonts.regular,
     fontSize: 13.5,
-    color: '#5A348A',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   resendBold: {
     fontFamily: fonts.bold,
-    color: '#6D1B9E',
+    color: colors.textBrandMedium,
   },
   resendLink: {
     fontFamily: fonts.bold,
-    color: '#6D1B9E',
+    color: colors.textBrandMedium,
     textDecorationLine: 'underline',
   },
   changeLink: {
@@ -1044,20 +1044,20 @@ const styles = StyleSheet.create({
   changeLinkText: {
     fontFamily: fonts.medium,
     fontSize: 12.5,
-    color: '#7E3AF2',
+    color: colors.textLinkAccent,
     textDecorationLine: 'underline',
   },
   errorText: {
     fontFamily: fonts.medium,
     fontSize: 13,
-    color: '#DC2626',
+    color: colors.errorAuth,
     textAlign: 'center',
     marginBottom: 12,
   },
   hintText: {
     fontFamily: fonts.medium,
     fontSize: 13,
-    color: '#15803D',
+    color: colors.success,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -1069,7 +1069,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: 'rgba(126, 54, 232, 0.1)',
+    backgroundColor: colors.surfaceInfoBox,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -1082,10 +1082,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(181, 137, 238, 0.45)',
+    borderColor: colors.borderInfoBox,
     ...Platform.select({
       ios: {
-        shadowColor: '#4B168A',
+        shadowColor: colors.sparkleDeep,
         shadowOpacity: 0.12,
         shadowRadius: 8,
         shadowOffset: { width: 0, height: 2 },
@@ -1099,15 +1099,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
-    color: '#5A348A',
+    color: colors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 12,
     marginBottom: 14,
   },
   googleInfoPill: {
-    backgroundColor: 'rgba(126, 54, 232, 0.08)',
+    backgroundColor: colors.surfaceCodePill,
     borderWidth: 1,
-    borderColor: 'rgba(181, 137, 238, 0.35)',
+    borderColor: colors.borderCodePill,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -1116,7 +1116,7 @@ const styles = StyleSheet.create({
   googleInfoText: {
     fontFamily: fonts.medium,
     fontSize: 12,
-    color: '#5E1CA8',
+    color: colors.textBrandDeep,
   },
   fullWidthInput: {
     width: '100%',

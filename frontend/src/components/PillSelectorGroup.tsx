@@ -70,7 +70,7 @@ function PillChip({ label, selected, onPress, variant, hasError }: PillChipProps
       >
         {selected ? (
           <LinearGradient
-            colors={['#7419BD', '#521596', '#44167F']}
+            colors={colors.chipSelectedGradient}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={styles.chipSelectedGradient}
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12.5,
     lineHeight: 17,
-    color: '#6E22AE',
+    color: colors.textHelperPurple,
     marginTop: 2,
   },
   row: {
@@ -195,12 +195,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipSoft: {
-    backgroundColor: 'rgba(234, 213, 252, 0.56)',
-    borderColor: '#DFC5FA',
+    backgroundColor: colors.surfaceSoftLavender,
+    borderColor: colors.borderChipSoft,
   },
   chipWhite: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderColor: '#E1C7FA',
+    backgroundColor: colors.surfaceWhiteTranslucent,
+    borderColor: colors.borderChipWhite,
     ...Platform.select({
       ios: {
         shadowColor: colors.legalText,
@@ -221,10 +221,10 @@ const styles = StyleSheet.create({
     }),
   },
   chipErrorBorder: {
-    borderColor: '#D92D69',
+    borderColor: colors.error,
   },
   chipSelectedShadow: {
-    borderColor: '#521596',
+    borderColor: colors.borderChipSelected,
     ...Platform.select({
       ios: {
         shadowColor: colors.brandPrimary,
@@ -267,6 +267,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 12.5,
     lineHeight: 16,
-    color: '#D92D69',
+    color: colors.error,
   },
 });

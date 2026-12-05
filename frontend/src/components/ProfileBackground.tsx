@@ -81,24 +81,24 @@ export function ProfileBackground() {
         >
         <Defs>
           <RadialGradient id="profileTopGlow" cx="50%" cy="16%" r="48%">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowWhite} stopOpacity="0.95" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="profileTopRightGlow" cx="85%" cy="4%" r="36%">
-            <Stop offset="0%" stopColor="#EAD4FC" stopOpacity="0.58" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowTopRightAlt} stopOpacity="0.58" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <LinearGradient id="leftOrganicBlob" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#EAD6FF" stopOpacity="0.46" />
-            <Stop offset="100%" stopColor="#DFC4FF" stopOpacity="0.28" />
+            <Stop offset="0%" stopColor={colors.blobRightStart} stopOpacity="0.46" />
+            <Stop offset="100%" stopColor={colors.blobLeftEnd} stopOpacity="0.28" />
           </LinearGradient>
           <LinearGradient id="rightOrganicBlob" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#ECD8FF" stopOpacity="0.44" />
-            <Stop offset="100%" stopColor="#DFC4FF" stopOpacity="0.24" />
+            <Stop offset="0%" stopColor={colors.blobRightSoftStart} stopOpacity="0.44" />
+            <Stop offset="100%" stopColor={colors.blobLeftEnd} stopOpacity="0.24" />
           </LinearGradient>
           <LinearGradient id="bottomBlob" x1="0.5" y1="0" x2="0.5" y2="1">
-            <Stop offset="0%" stopColor="#E1C7FF" stopOpacity="0.48" />
-            <Stop offset="100%" stopColor="#CCA8FF" stopOpacity="0.68" />
+            <Stop offset="0%" stopColor={colors.blobBottomStart} stopOpacity="0.48" />
+            <Stop offset="100%" stopColor={colors.blobBottomEnd} stopOpacity="0.68" />
           </LinearGradient>
         </Defs>
 

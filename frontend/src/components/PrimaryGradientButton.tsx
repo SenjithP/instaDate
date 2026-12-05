@@ -95,8 +95,8 @@ export function PrimaryGradientButton({
   };
 
   const gradientColors: readonly [string, string, string] = isMuted
-    ? ['#B992E0', '#A87ED2', '#976CC4']
-    : ['#6B12B3', '#491188', '#330D63'];
+    ? colors.primaryCtaDisabledGradient
+    : colors.primaryCtaGradient;
 
   return (
     <Animated.View style={[styles.wrapper, animatedStyle]}>
@@ -122,11 +122,7 @@ export function PrimaryGradientButton({
               style={[styles.shimmerOverlay, shimmerStyle]}
             >
               <LinearGradient
-                colors={[
-                  'rgba(255,255,255,0)',
-                  'rgba(220,192,255,0.28)',
-                  'rgba(255,255,255,0)',
-                ]}
+                colors={colors.ctaShimmerColors}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={StyleSheet.absoluteFill}

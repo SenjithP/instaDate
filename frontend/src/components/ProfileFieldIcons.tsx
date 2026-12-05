@@ -1,12 +1,13 @@
 import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { colors } from '../theme/tokens';
 
 interface IconProps {
   size?: number;
   color?: string;
 }
 
-export function UserOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps) {
+export function UserOutlineIcon({ size = 20, color = colors.iconPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle
@@ -27,7 +28,7 @@ export function UserOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps) {
   );
 }
 
-export function CalendarOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps) {
+export function CalendarOutlineIcon({ size = 20, color = colors.iconPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect

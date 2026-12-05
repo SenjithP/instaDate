@@ -262,14 +262,14 @@ export function WelcomeScreen({
               >
                 <Defs>
                   <SvgLinearGradient id="backHillGrad" x1="0" y1="0" x2="1" y2="0.4">
-                    <Stop offset="0%" stopColor="#8E60C6" stopOpacity="0.95" />
-                    <Stop offset="55%" stopColor="#A277DA" stopOpacity="0.94" />
-                    <Stop offset="100%" stopColor="#B690EA" stopOpacity="0.9" />
+                    <Stop offset="0%" stopColor={colors.hillStart} stopOpacity="0.95" />
+                    <Stop offset="55%" stopColor={colors.hillMid} stopOpacity="0.94" />
+                    <Stop offset="100%" stopColor={colors.hillEnd} stopOpacity="0.9" />
                   </SvgLinearGradient>
                   <RadialGradient id="seatShadow" cx="50%" cy="50%" r="46%">
-                    <Stop offset="0%" stopColor="#7246B0" stopOpacity="0.32" />
-                    <Stop offset="65%" stopColor="#9B6FD8" stopOpacity="0.14" />
-                    <Stop offset="100%" stopColor="#C8A8F8" stopOpacity="0" />
+                    <Stop offset="0%" stopColor={colors.hillShadowDark} stopOpacity="0.32" />
+                    <Stop offset="65%" stopColor={colors.hillShadowMid} stopOpacity="0.14" />
+                    <Stop offset="100%" stopColor={colors.hillShadowLight} stopOpacity="0" />
                   </RadialGradient>
                 </Defs>
 
@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   tagline: {
     marginTop: 3,
     fontFamily: fonts.medium,
-    color: '#6A1B9A',
+    color: colors.textTaglineWelcome,
     textAlign: 'center',
   },
   heroSection: {
@@ -542,7 +542,7 @@ const styles = StyleSheet.create({
   },
   handwrittenNote: {
     fontFamily: fonts.handwriting,
-    color: '#1D4ED8',
+    color: colors.textHandwrittenNote,
     textAlign: 'left',
   },
   characterWrapper: {
@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
     lineHeight: 17,
-    color: '#6D1B9E',
+    color: colors.textBrandMedium,
     textAlign: 'center',
   },
   legalLink: {

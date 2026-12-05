@@ -170,7 +170,7 @@ export function ProfileSetupScreen({
                   <PillTextInput
                     label="Name"
                     placeholder="Enter your name"
-                    icon={<UserOutlineIcon size={20} color="#5B1F99" />}
+                    icon={<UserOutlineIcon size={20} color={colors.iconPrimary} />}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -361,6 +361,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: fonts.medium,
     fontSize: 13,
-    color: '#D92D69',
+    color: colors.error,
   },
 });

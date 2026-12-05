@@ -98,11 +98,7 @@ export function AuthButton({
             style={[styles.shimmerOverlay, shimmerStyle]}
           >
             <LinearGradient
-              colors={[
-                'rgba(255,255,255,0)',
-                'rgba(214,185,255,0.28)',
-                'rgba(255,255,255,0)',
-              ]}
+              colors={colors.shimmerColors}
               start={{ x: 0, y: 0.5 }}
               end={{ x: 1, y: 0.5 }}
               style={StyleSheet.absoluteFill}
@@ -150,7 +146,7 @@ const styles = StyleSheet.create({
   },
   outlined: {
     borderWidth: 1.25,
-    borderColor: '#8B1FA9',
+    borderColor: colors.borderAuthOutlined,
     backgroundColor: colors.white,
     ...Platform.select({
       ios: {
@@ -205,7 +201,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 16,
     lineHeight: 22,
-    color: '#6D1B9E',
+    color: colors.textBrandMedium,
     letterSpacing: -0.1,
   },
 });

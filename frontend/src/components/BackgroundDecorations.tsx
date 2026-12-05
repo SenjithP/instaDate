@@ -31,25 +31,25 @@ export function BackgroundDecorations({
       >
         <Defs>
           <RadialGradient id="topCenterGlow" cx="50%" cy="17%" r="46%">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowWhite} stopOpacity="0.96" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="topRightGlow" cx="86%" cy="5%" r="34%">
-            <Stop offset="0%" stopColor="#ECD8FD" stopOpacity="0.6" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowTopRight} stopOpacity="0.6" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="centerHeroGlow" cx="50%" cy="44%" r="44%">
-            <Stop offset="0%" stopColor="#F0E2FB" stopOpacity="0.5" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowCenterHero} stopOpacity="0.5" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="rightNoteGlow" cx="88%" cy="38%" r="28%">
-            <Stop offset="0%" stopColor="#EAD6FC" stopOpacity="0.62" />
-            <Stop offset="65%" stopColor="#F3E5FD" stopOpacity="0.28" />
-            <Stop offset="100%" stopColor="#FAF2FD" stopOpacity="0" />
+            <Stop offset="0%" stopColor={colors.glowNote} stopOpacity="0.62" />
+            <Stop offset="65%" stopColor={colors.glowNoteMid} stopOpacity="0.28" />
+            <Stop offset="100%" stopColor={colors.glowFade} stopOpacity="0" />
           </RadialGradient>
           <LinearGradient id="rightSideCloud" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#EAD6FF" stopOpacity="0.48" />
-            <Stop offset="100%" stopColor="#DCC0FF" stopOpacity="0.32" />
+            <Stop offset="0%" stopColor={colors.blobRightStart} stopOpacity="0.48" />
+            <Stop offset="100%" stopColor={colors.blobRightEnd} stopOpacity="0.32" />
           </LinearGradient>
         </Defs>
 
@@ -105,16 +105,16 @@ export function BackgroundDecorations({
         >
           <Defs>
             <LinearGradient id="cloudBack" x1="0.5" y1="0" x2="0.5" y2="1">
-              <Stop offset="0%" stopColor="#DFC6FF" stopOpacity="0.52" />
-              <Stop offset="100%" stopColor="#C8A2FF" stopOpacity="0.7" />
+              <Stop offset="0%" stopColor={colors.cloudBackStart} stopOpacity="0.52" />
+              <Stop offset="100%" stopColor={colors.cloudBackEnd} stopOpacity="0.7" />
             </LinearGradient>
             <LinearGradient id="cloudFront" x1="0.5" y1="0" x2="0.5" y2="1">
-              <Stop offset="0%" stopColor="#E4CEFF" stopOpacity="0.6" />
-              <Stop offset="100%" stopColor="#C59DFF" stopOpacity="0.78" />
+              <Stop offset="0%" stopColor={colors.cloudFrontStart} stopOpacity="0.6" />
+              <Stop offset="100%" stopColor={colors.cloudFrontEnd} stopOpacity="0.78" />
             </LinearGradient>
             <LinearGradient id="cloudRightCorner" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0%" stopColor="#DABFFF" stopOpacity="0.6" />
-              <Stop offset="100%" stopColor="#C398FF" stopOpacity="0.78" />
+              <Stop offset="0%" stopColor={colors.cloudCornerStart} stopOpacity="0.6" />
+              <Stop offset="100%" stopColor={colors.cloudCornerEnd} stopOpacity="0.78" />
             </LinearGradient>
           </Defs>
 
