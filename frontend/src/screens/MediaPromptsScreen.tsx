@@ -276,13 +276,12 @@ export function MediaPromptsScreen({
     const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
+      mediaTypes: ['images'],
       allowsMultipleSelection: selectionLimit > 1,
       selectionLimit,
       orderedSelection: true,
       allowsEditing: false,
       quality: 0.85,
-      videoMaxDuration: 60,
     });
 
     if (result.canceled || !result.assets?.length) {
@@ -456,7 +455,7 @@ export function MediaPromptsScreen({
               style={[styles.title, isCompactHeight && styles.titleCompact]}
               maxFontSizeMultiplier={1.2}
             >
-              {'Add 4 photos or videos\nthat represents you'}
+              {'Add 4 photos\nthat represent you'}
             </Text>
           </Animated.View>
 

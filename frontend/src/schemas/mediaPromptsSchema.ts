@@ -194,31 +194,27 @@ export function validateLocalMediaAsset(input: {
   mimeType: string;
   sizeBytes: number;
 }): { valid: true } | { valid: false; message: string } {
-  const allowedList: readonly string[] =
-    input.mediaType === 'image' ? IMAGE_MIME_TYPES : VIDEO_MIME_TYPES;
-
-  if (!allowedList.includes(input.mimeType)) {
+  if (input.mediaType !== 'image') {
     return {
       valid: false,
-      message:
-        input.mediaType === 'image'
-          ? 'Please choose a JPEG, PNG, or WEBP image.'
-          : 'Please choose an MP4, MOV, or WEBM video.',
+      message: 'Only photos (JPEG, PNG, WEBP) are allowed.',
     };
   }
 
-  const maxBytes =
-    input.mediaType === 'image' ? MAX_IMAGE_SIZE_BYTES : MAX_VIDEO_SIZE_BYTES;
-  if (input.sizeBytes <= 0) {
-    return { valid: false, message: 'Selected file appears to be empty.' };
-  }
-  if (input.sizeBytes > maxBytes) {
+  if (!(IMAGE_MIME_TYPES as readonly string[]).includes(input.mimeType)) {
     return {
       valid: false,
-      message:
-        input.mediaType === 'image'
-          ? 'Photo must be 10MB or smaller.'
-          : 'Video must be 50MB or smaller.',
+      message: 'Please choose a JPEG, PNG, or WEBP photo.',
+    };
+  }
+
+  if (input.sizeBytes <= 0) {
+    return { valid: false, message: 'Selected photo appears to be empty.' };
+  }
+  if (input.sizeBytes > MAX_IMAGE_SIZE_BYTES) {
+    return {
+      valid: false,
+      message: 'Photo must be 10MB or smaller.',
     };
   }
 
@@ -293,12 +289,12 @@ export const mediaPromptsFormSchema = z.object({
         ]),
         publicId: z.string().min(1),
         url: z.string().url(),
-        type: z.enum(['image', 'video']),
-        mimeType: z.enum(ALLOWED_MEDIA_MIME_TYPES),
+        type: z.literal('image'),
+        mimeType: z.enum(IMAGE_MIME_TYPES),
         sizeBytes: z.number().int().positive(),
       })
     )
-    .length(4, 'Please upload all 4 photos or videos'),
+    .length(4, 'Please upload all 4 photos'),
   prompts: z.object({
     about_me: aboutMeDetailsSchema,
     date_vibes: promptAnswerSchema,

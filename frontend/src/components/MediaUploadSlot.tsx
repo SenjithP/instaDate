@@ -20,7 +20,6 @@ import { colors, fonts } from '../theme/tokens';
 import {
   CameraOutlineIcon,
   CloseSmallIcon,
-  VideoOutlineIcon,
 } from './MediaPromptsIcons';
 
 export interface MediaSlotState {
@@ -70,8 +69,6 @@ export function MediaUploadSlot({
   };
 
   const previewUri = slot.localUri ?? slot.uploaded?.url;
-  const effectiveType = slot.mediaType ?? slot.uploaded?.type;
-  const isAlternatingVideo = slot.slotIndex % 2 === 1;
   const dashOffset =
     RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, slot.progress)));
 
@@ -90,8 +87,8 @@ export function MediaUploadSlot({
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         accessibilityRole="button"
-        accessibilityLabel={`Media slot ${slot.slotIndex + 1}`}
-        accessibilityHint="Opens media picker to choose a photo or video"
+        accessibilityLabel={`Photo slot ${slot.slotIndex + 1}`}
+        accessibilityHint="Opens photo library to choose a photo"
         style={[
           styles.slotBox,
           slot.status === 'uploaded' && styles.slotUploaded,
@@ -108,19 +105,10 @@ export function MediaUploadSlot({
               style={styles.previewImage}
               resizeMode="cover"
             />
-            {effectiveType === 'video' && (
-              <View style={styles.videoBadge}>
-                <VideoOutlineIcon size={13} color={colors.white} />
-              </View>
-            )}
           </Animated.View>
         ) : (
           <View style={styles.placeholderIcon}>
-            {isAlternatingVideo ? (
-              <VideoOutlineIcon size={26} color={colors.brandPrimary} />
-            ) : (
-              <CameraOutlineIcon size={26} color={colors.brandPrimary} />
-            )}
+            <CameraOutlineIcon size={26} color={colors.brandPrimary} />
           </View>
         )}
 
