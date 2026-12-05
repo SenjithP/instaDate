@@ -1,3 +1,8 @@
+import type {
+  CompletedProfileData,
+  GenderOption,
+  InterestedInOption,
+} from '../schemas/profileSetupSchema';
 import { apiRequest } from './apiClient';
 import { authStorage } from './authStorage';
 
@@ -11,6 +16,12 @@ export interface UserProfile {
   phoneE164?: string;
   phoneVerified: boolean;
   displayName?: string;
+  dateOfBirth?: string;
+  gender?: GenderOption;
+  showGenderOnProfile?: boolean;
+  interestedIn?: InterestedInOption;
+  isProfileComplete?: boolean;
+  profileCompletedAt?: string;
   avatarUrl?: string;
   providers: AuthProviderType[];
   isActive: boolean;
@@ -110,6 +121,20 @@ export const authApi = {
       method: 'GET',
       authenticated: true,
     });
+    return data.user;
+  },
+
+  async completeProfileOnboarding(
+    input: CompletedProfileData
+  ): Promise<UserProfile> {
+    const data = await apiRequest<{ user: UserProfile }>(
+      '/api/v1/profile/onboarding',
+      {
+        method: 'PATCH',
+        authenticated: true,
+        body: input,
+      }
+    );
     return data.user;
   },
 

@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { AuthSheetModal, type AuthModalMethod } from '../components/AuthSheetModal';
 import { useAuth } from '../context/AuthContext';
-import { HomeScreen } from '../screens/HomeScreen';
+import type { CompletedProfileData } from '../schemas/profileSetupSchema';
+import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { colors } from '../theme/tokens';
 
 export default function IndexRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, completeProfileSetup } = useAuth();
   const [activeMethod, setActiveMethod] = useState<AuthModalMethod>(null);
 
   if (isLoading) {
@@ -19,7 +20,17 @@ export default function IndexRoute() {
   }
 
   if (isAuthenticated) {
-    return <HomeScreen />;
+    const handleComplete = async (profile: CompletedProfileData) => {
+      await completeProfileSetup(profile);
+      Alert.alert('Profile Saved', 'Your profile details have been saved.');
+    };
+
+    return (
+      <ProfileSetupScreen
+        initialName={user?.displayName}
+        onComplete={handleComplete}
+      />
+    );
   }
 
   return (

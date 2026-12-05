@@ -1,8 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 
 const ACCESS_TOKEN_KEY = 'meetnow_access_token';
 const REFRESH_TOKEN_KEY = 'meetnow_refresh_token';
+const PROFILE_KEY_PREFIX = 'meetnow_profile_';
 
 const memoryFallback = new Map<string, string>();
 
@@ -56,5 +58,19 @@ export const authStorage = {
       deleteItem(ACCESS_TOKEN_KEY),
       deleteItem(REFRESH_TOKEN_KEY),
     ]);
+  },
+
+  async saveProfile(userId: string, profile: CompletedProfileData): Promise<void> {
+    await setItem(`${PROFILE_KEY_PREFIX}${userId}`, JSON.stringify(profile));
+  },
+
+  async getProfile(userId: string): Promise<CompletedProfileData | null> {
+    const raw = await getItem(`${PROFILE_KEY_PREFIX}${userId}`);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as CompletedProfileData;
+    } catch {
+      return null;
+    }
   },
 };

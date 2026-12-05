@@ -3,6 +3,8 @@ import { isDatabaseEnabled } from '../../config/database.js';
 import { UserModel } from './user.model.js';
 
 export type AuthProvider = 'email' | 'google' | 'whatsapp';
+export type GenderOption = 'Man' | 'Women' | 'Others';
+export type InterestedInOption = 'Men' | 'Women' | 'Everyone';
 
 export interface UserRecord {
   id: string;
@@ -13,6 +15,12 @@ export interface UserRecord {
   phoneE164?: string;
   phoneVerified: boolean;
   displayName?: string;
+  dateOfBirth?: Date;
+  gender?: GenderOption;
+  showGenderOnProfile?: boolean;
+  interestedIn?: InterestedInOption;
+  isProfileComplete: boolean;
+  profileCompletedAt?: Date;
   avatarUrl?: string;
   providers: AuthProvider[];
   isActive: boolean;
@@ -35,6 +43,12 @@ export interface CreateUserInput {
 
 export type UpdateUserInput = Partial<CreateUserInput> & {
   lastLoginAt?: Date;
+  dateOfBirth?: Date;
+  gender?: GenderOption;
+  showGenderOnProfile?: boolean;
+  interestedIn?: InterestedInOption;
+  isProfileComplete?: boolean;
+  profileCompletedAt?: Date;
 };
 
 // In-memory store used only when MONGODB_URI is not configured in dev mock mode
@@ -49,6 +63,12 @@ function mapDoc(doc: {
   phoneE164?: string | null;
   phoneVerified: boolean;
   displayName?: string | null;
+  dateOfBirth?: Date | null;
+  gender?: string | null;
+  showGenderOnProfile?: boolean | null;
+  interestedIn?: string | null;
+  isProfileComplete?: boolean | null;
+  profileCompletedAt?: Date | null;
   avatarUrl?: string | null;
   providers: string[];
   isActive: boolean;
@@ -65,6 +85,14 @@ function mapDoc(doc: {
     ...(doc.phoneE164 ? { phoneE164: doc.phoneE164 } : {}),
     phoneVerified: doc.phoneVerified,
     ...(doc.displayName ? { displayName: doc.displayName } : {}),
+    ...(doc.dateOfBirth ? { dateOfBirth: doc.dateOfBirth } : {}),
+    ...(doc.gender ? { gender: doc.gender as GenderOption } : {}),
+    ...(doc.showGenderOnProfile !== undefined && doc.showGenderOnProfile !== null
+      ? { showGenderOnProfile: doc.showGenderOnProfile }
+      : {}),
+    ...(doc.interestedIn ? { interestedIn: doc.interestedIn as InterestedInOption } : {}),
+    isProfileComplete: doc.isProfileComplete ?? false,
+    ...(doc.profileCompletedAt ? { profileCompletedAt: doc.profileCompletedAt } : {}),
     ...(doc.avatarUrl ? { avatarUrl: doc.avatarUrl } : {}),
     providers: doc.providers as AuthProvider[],
     isActive: doc.isActive,
@@ -75,7 +103,7 @@ function mapDoc(doc: {
 }
 
 const PUBLIC_PROJECTION =
-  'email emailVerified googleId phoneE164 phoneVerified displayName avatarUrl providers isActive lastLoginAt createdAt updatedAt';
+  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
 
 export const userRepository = {
   async findById(id: string): Promise<UserRecord | null> {
@@ -150,6 +178,7 @@ export const userRepository = {
         phoneVerified: input.phoneVerified ?? false,
         ...(input.displayName ? { displayName: input.displayName } : {}),
         ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {}),
+        isProfileComplete: false,
         providers: [...new Set(input.providers)],
         isActive: true,
         lastLoginAt: now,

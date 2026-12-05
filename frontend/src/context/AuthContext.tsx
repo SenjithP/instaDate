@@ -1,14 +1,17 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { signOutFirebaseAndGoogle } from '../config/firebase';
+import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import {
   authApi,
   type OtpRequestResponse,
   type UserProfile,
 } from '../services/authApi';
-import { signOutFirebaseAndGoogle } from '../config/firebase';
 import { authStorage } from '../services/authStorage';
 
 interface AuthContextValue {
   user: UserProfile | null;
+  profileData: CompletedProfileData | null;
+  isProfileComplete: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
   registerWithEmail: (input: {
@@ -22,6 +25,7 @@ interface AuthContextValue {
   signInWithGoogle: (idToken: string) => Promise<void>;
   requestWhatsAppOtp: (phone: string) => Promise<OtpRequestResponse>;
   verifyWhatsAppOtp: (phone: string, code: string) => Promise<void>;
+  completeProfileSetup: (data: CompletedProfileData) => Promise<void>;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -30,7 +34,14 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [profileData, setProfileData] = useState<CompletedProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const hydrateUserAndProfile = useCallback(async (nextUser: UserProfile) => {
+    const storedProfile = await authStorage.getProfile(nextUser.id);
+    setUser(nextUser);
+    setProfileData(storedProfile);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -40,7 +51,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const tokens = await authStorage.getTokens();
         if (!tokens) return;
         const profile = await authApi.fetchCurrentUser();
-        if (active) setUser(profile);
+        const storedProfile = await authStorage.getProfile(profile.id);
+        if (active) {
+          setUser(profile);
+          setProfileData(storedProfile);
+        }
       } catch {
         await authStorage.clearTokens();
       } finally {
@@ -56,12 +71,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerWithEmail: AuthContextValue['registerWithEmail'] = async (input) => {
     const res = await authApi.registerWithEmail(input);
-    setUser(res.user);
+    await hydrateUserAndProfile(res.user);
   };
 
   const loginWithEmail: AuthContextValue['loginWithEmail'] = async (input) => {
     const res = await authApi.loginWithEmail(input);
-    setUser(res.user);
+    await hydrateUserAndProfile(res.user);
   };
 
   const requestEmailOtp: AuthContextValue['requestEmailOtp'] = async (email) => {
@@ -70,12 +85,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const verifyEmailOtp: AuthContextValue['verifyEmailOtp'] = async (email, code) => {
     const res = await authApi.verifyEmailOtp(email, code);
-    setUser(res.user);
+    await hydrateUserAndProfile(res.user);
   };
 
   const signInWithGoogle: AuthContextValue['signInWithGoogle'] = async (idToken) => {
     const res = await authApi.signInWithGoogle(idToken);
-    setUser(res.user);
+    await hydrateUserAndProfile(res.user);
   };
 
   const requestWhatsAppOtp: AuthContextValue['requestWhatsAppOtp'] = async (phone) => {
@@ -84,24 +99,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const verifyWhatsAppOtp: AuthContextValue['verifyWhatsAppOtp'] = async (phone, code) => {
     const res = await authApi.verifyWhatsAppOtp(phone, code);
-    setUser(res.user);
+    await hydrateUserAndProfile(res.user);
+  };
+
+  const completeProfileSetup: AuthContextValue['completeProfileSetup'] = async (data) => {
+    if (!user) {
+      throw new Error('You must be signed in to complete your profile.');
+    }
+    const updatedUser = await authApi.completeProfileOnboarding(data);
+    await authStorage.saveProfile(user.id, data);
+    setProfileData(data);
+    setUser(updatedUser);
   };
 
   const refreshProfile = async () => {
     const profile = await authApi.fetchCurrentUser();
-    setUser(profile);
+    await hydrateUserAndProfile(profile);
   };
 
   const logout = async () => {
     await authApi.logout();
     await signOutFirebaseAndGoogle();
     setUser(null);
+    setProfileData(null);
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        profileData,
+        isProfileComplete: Boolean(user?.isProfileComplete || profileData),
         isLoading,
         isAuthenticated: Boolean(user),
         registerWithEmail,
@@ -111,6 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         requestWhatsAppOtp,
         verifyWhatsAppOtp,
+        completeProfileSetup,
         refreshProfile,
         logout,
       }}

@@ -31,6 +31,27 @@ const userSchema = new Schema(
       type: String,
       trim: true,
     },
+    dateOfBirth: {
+      type: Date,
+    },
+    gender: {
+      type: String,
+      enum: ['Man', 'Women', 'Others'],
+    },
+    showGenderOnProfile: {
+      type: Boolean,
+    },
+    interestedIn: {
+      type: String,
+      enum: ['Men', 'Women', 'Everyone'],
+    },
+    isProfileComplete: {
+      type: Boolean,
+      default: false,
+    },
+    profileCompletedAt: {
+      type: Date,
+    },
     avatarUrl: {
       type: String,
       trim: true,
@@ -58,6 +79,8 @@ userSchema.index({ email: 1 }, { unique: true, sparse: true });
 userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 userSchema.index({ phoneE164: 1 }, { unique: true, sparse: true });
 userSchema.index({ isActive: 1, createdAt: -1 });
+userSchema.index({ isActive: 1, isProfileComplete: 1 });
+userSchema.index({ isProfileComplete: 1, gender: 1, interestedIn: 1 });
 
 export type UserDocument = InferSchemaType<typeof userSchema> & {
   _id: mongoose.Types.ObjectId;
