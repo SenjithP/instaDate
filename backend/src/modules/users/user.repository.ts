@@ -5,6 +5,62 @@ import { UserModel } from './user.model.js';
 export type AuthProvider = 'email' | 'google' | 'whatsapp';
 export type GenderOption = 'Man' | 'Women' | 'Others';
 export type InterestedInOption = 'Men' | 'Women' | 'Everyone';
+export type OnboardingStep =
+  | 'NONE'
+  | 'PROFILE_BASIC_COMPLETED'
+  | 'MEDIA_PROMPTS_COMPLETED';
+export type MediaType = 'image' | 'video';
+
+export interface UserMediaItem {
+  slotIndex: number;
+  publicId: string;
+  url: string;
+  type: MediaType;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export type RelationshipGoalOption =
+  | 'Long-term partner'
+  | 'Long-term, open to short'
+  | 'Short-term, open to long'
+  | 'Short-term fun'
+  | 'New friends'
+  | 'Still figuring it out';
+
+export type DrinkingOption = 'Never' | 'Socially' | 'Regularly' | 'Sober';
+export type SmokingOption =
+  | 'Non-smoker'
+  | 'Social smoker'
+  | 'Smoker'
+  | 'Trying to quit';
+export type WorkoutOption = 'Every day' | 'Often' | 'Sometimes' | 'Never';
+export type PetsOption =
+  | 'Dog'
+  | 'Cat'
+  | 'Both'
+  | 'Other pets'
+  | 'Pet-free'
+  | 'Want pets';
+export type DietOption = 'Veg' | 'Non-veg' | 'Vegan' | 'Eggetarian' | 'Other';
+
+export interface AboutMeDetails {
+  relationshipGoal: RelationshipGoalOption;
+  drinking: DrinkingOption;
+  smoking: SmokingOption;
+  workout: WorkoutOption;
+  pets: PetsOption;
+  diet?: DietOption;
+  occupation: string;
+  livesIn: string;
+  languages: string[];
+}
+
+export interface UserPrompts {
+  about_me: AboutMeDetails;
+  date_vibes: string;
+  lets_chat_about: string;
+}
 
 export interface UserRecord {
   id: string;
@@ -20,6 +76,9 @@ export interface UserRecord {
   showGenderOnProfile?: boolean;
   interestedIn?: InterestedInOption;
   isProfileComplete: boolean;
+  onboardingStep: OnboardingStep;
+  media?: UserMediaItem[];
+  prompts?: UserPrompts;
   profileCompletedAt?: Date;
   avatarUrl?: string;
   providers: AuthProvider[];
@@ -48,6 +107,9 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   showGenderOnProfile?: boolean;
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
+  onboardingStep?: OnboardingStep;
+  media?: UserMediaItem[];
+  prompts?: UserPrompts;
   profileCompletedAt?: Date;
 };
 
@@ -68,6 +130,30 @@ function mapDoc(doc: {
   showGenderOnProfile?: boolean | null;
   interestedIn?: string | null;
   isProfileComplete?: boolean | null;
+  onboardingStep?: string | null;
+  media?: Array<{
+    slotIndex: number;
+    publicId: string;
+    url: string;
+    type: string;
+    mimeType: string;
+    sizeBytes: number;
+  }> | null;
+  prompts?: {
+    about_me: {
+      relationshipGoal: string;
+      drinking: string;
+      smoking: string;
+      workout: string;
+      pets: string;
+      diet?: string | null;
+      occupation: string;
+      livesIn: string;
+      languages: string[];
+    };
+    date_vibes: string;
+    lets_chat_about: string;
+  } | null;
   profileCompletedAt?: Date | null;
   avatarUrl?: string | null;
   providers: string[];
@@ -92,6 +178,41 @@ function mapDoc(doc: {
       : {}),
     ...(doc.interestedIn ? { interestedIn: doc.interestedIn as InterestedInOption } : {}),
     isProfileComplete: doc.isProfileComplete ?? false,
+    onboardingStep: (doc.onboardingStep as OnboardingStep | undefined) ?? 'NONE',
+    ...(doc.media && doc.media.length > 0
+      ? {
+          media: doc.media.map((m) => ({
+            slotIndex: m.slotIndex,
+            publicId: m.publicId,
+            url: m.url,
+            type: m.type as MediaType,
+            mimeType: m.mimeType,
+            sizeBytes: m.sizeBytes,
+          })),
+        }
+      : {}),
+    ...(doc.prompts
+      ? {
+          prompts: {
+            about_me: {
+              relationshipGoal: doc.prompts.about_me
+                .relationshipGoal as RelationshipGoalOption,
+              drinking: doc.prompts.about_me.drinking as DrinkingOption,
+              smoking: doc.prompts.about_me.smoking as SmokingOption,
+              workout: doc.prompts.about_me.workout as WorkoutOption,
+              pets: doc.prompts.about_me.pets as PetsOption,
+              ...(doc.prompts.about_me.diet
+                ? { diet: doc.prompts.about_me.diet as DietOption }
+                : {}),
+              occupation: doc.prompts.about_me.occupation,
+              livesIn: doc.prompts.about_me.livesIn,
+              languages: [...doc.prompts.about_me.languages],
+            },
+            date_vibes: doc.prompts.date_vibes,
+            lets_chat_about: doc.prompts.lets_chat_about,
+          },
+        }
+      : {}),
     ...(doc.profileCompletedAt ? { profileCompletedAt: doc.profileCompletedAt } : {}),
     ...(doc.avatarUrl ? { avatarUrl: doc.avatarUrl } : {}),
     providers: doc.providers as AuthProvider[],
@@ -103,7 +224,7 @@ function mapDoc(doc: {
 }
 
 const PUBLIC_PROJECTION =
-  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
+  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
 
 export const userRepository = {
   async findById(id: string): Promise<UserRecord | null> {
@@ -179,6 +300,7 @@ export const userRepository = {
         ...(input.displayName ? { displayName: input.displayName } : {}),
         ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {}),
         isProfileComplete: false,
+        onboardingStep: 'NONE',
         providers: [...new Set(input.providers)],
         isActive: true,
         lastLoginAt: now,

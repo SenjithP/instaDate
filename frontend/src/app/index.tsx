@@ -1,3 +1,4 @@
+import { Redirect, router } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { AuthSheetModal, type AuthModalMethod } from '../components/AuthSheetModal';
@@ -8,7 +9,13 @@ import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { colors } from '../theme/tokens';
 
 export default function IndexRoute() {
-  const { user, isAuthenticated, isLoading, completeProfileSetup } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    onboardingStep,
+    isLoading,
+    completeProfileSetup,
+  } = useAuth();
   const [activeMethod, setActiveMethod] = useState<AuthModalMethod>(null);
 
   if (isLoading) {
@@ -20,14 +27,31 @@ export default function IndexRoute() {
   }
 
   if (isAuthenticated) {
+    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
+      return <Redirect href="/home" />;
+    }
+
     const handleComplete = async (profile: CompletedProfileData) => {
       await completeProfileSetup(profile);
-      Alert.alert('Profile Saved', 'Your profile details have been saved.');
+      router.push('/media-prompts');
     };
 
     return (
       <ProfileSetupScreen
         initialName={user?.displayName}
+        initialProfile={
+          user
+            ? {
+                ...(user.displayName ? { name: user.displayName } : {}),
+                ...(user.dateOfBirth ? { dateOfBirth: user.dateOfBirth } : {}),
+                ...(user.gender ? { gender: user.gender } : {}),
+                ...(user.showGenderOnProfile !== undefined
+                  ? { showGenderOnProfile: user.showGenderOnProfile }
+                  : {}),
+                ...(user.interestedIn ? { interestedIn: user.interestedIn } : {}),
+              }
+            : undefined
+        }
         onComplete={handleComplete}
       />
     );

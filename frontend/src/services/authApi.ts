@@ -1,4 +1,8 @@
 import type {
+  MediaItemPayload,
+  UserPromptsPayload,
+} from '../schemas/mediaPromptsSchema';
+import type {
   CompletedProfileData,
   GenderOption,
   InterestedInOption,
@@ -7,6 +11,21 @@ import { apiRequest } from './apiClient';
 import { authStorage } from './authStorage';
 
 export type AuthProviderType = 'email' | 'google' | 'whatsapp';
+export type OnboardingStep =
+  | 'NONE'
+  | 'PROFILE_BASIC_COMPLETED'
+  | 'MEDIA_PROMPTS_COMPLETED';
+
+export interface MediaUploadSignatureResponse {
+  signature: string;
+  timestamp: number;
+  cloudName: string;
+  apiKey: string;
+  folder: string;
+  resourceType: 'image' | 'video';
+  uploadUrl: string;
+  expiresAt: number;
+}
 
 export interface UserProfile {
   id: string;
@@ -21,6 +40,9 @@ export interface UserProfile {
   showGenderOnProfile?: boolean;
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
+  onboardingStep?: OnboardingStep;
+  media?: MediaItemPayload[];
+  prompts?: UserPromptsPayload;
   profileCompletedAt?: string;
   avatarUrl?: string;
   providers: AuthProviderType[];
@@ -129,6 +151,37 @@ export const authApi = {
   ): Promise<UserProfile> {
     const data = await apiRequest<{ user: UserProfile }>(
       '/api/v1/profile/onboarding',
+      {
+        method: 'PATCH',
+        authenticated: true,
+        body: input,
+      }
+    );
+    return data.user;
+  },
+
+  async requestMediaUploadSignature(input: {
+    slotIndex: number;
+    mediaType: 'image' | 'video';
+    mimeType: string;
+    sizeBytes: number;
+  }): Promise<MediaUploadSignatureResponse> {
+    return apiRequest<MediaUploadSignatureResponse>(
+      '/api/v1/profile/media/upload-signature',
+      {
+        method: 'POST',
+        authenticated: true,
+        body: input,
+      }
+    );
+  },
+
+  async saveMediaAndPrompts(input: {
+    media: MediaItemPayload[];
+    prompts: UserPromptsPayload;
+  }): Promise<UserProfile> {
+    const data = await apiRequest<{ user: UserProfile }>(
+      '/api/v1/profile/media-prompts',
       {
         method: 'PATCH',
         authenticated: true,

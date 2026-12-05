@@ -1,8 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { signOutFirebaseAndGoogle } from '../config/firebase';
+import type {
+  MediaItemPayload,
+  UserPromptsPayload,
+} from '../schemas/mediaPromptsSchema';
 import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import {
   authApi,
+  type OnboardingStep,
   type OtpRequestResponse,
   type UserProfile,
 } from '../services/authApi';
@@ -12,6 +17,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   profileData: CompletedProfileData | null;
   isProfileComplete: boolean;
+  onboardingStep: OnboardingStep;
   isLoading: boolean;
   isAuthenticated: boolean;
   registerWithEmail: (input: {
@@ -26,6 +32,10 @@ interface AuthContextValue {
   requestWhatsAppOtp: (phone: string) => Promise<OtpRequestResponse>;
   verifyWhatsAppOtp: (phone: string, code: string) => Promise<void>;
   completeProfileSetup: (data: CompletedProfileData) => Promise<void>;
+  completeMediaPrompts: (payload: {
+    media: MediaItemPayload[];
+    prompts: UserPromptsPayload;
+  }) => Promise<void>;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -112,6 +122,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(updatedUser);
   };
 
+  const completeMediaPrompts: AuthContextValue['completeMediaPrompts'] = async (
+    payload
+  ) => {
+    if (!user) {
+      throw new Error('You must be signed in to complete your profile.');
+    }
+    const updatedUser = await authApi.saveMediaAndPrompts(payload);
+    setUser(updatedUser);
+  };
+
   const refreshProfile = async () => {
     const profile = await authApi.fetchCurrentUser();
     await hydrateUserAndProfile(profile);
@@ -124,12 +144,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfileData(null);
   };
 
+  const onboardingStep: OnboardingStep =
+    user?.onboardingStep ??
+    (user?.isProfileComplete || profileData
+      ? 'PROFILE_BASIC_COMPLETED'
+      : 'NONE');
+
   return (
     <AuthContext.Provider
       value={{
         user,
         profileData,
         isProfileComplete: Boolean(user?.isProfileComplete || profileData),
+        onboardingStep,
         isLoading,
         isAuthenticated: Boolean(user),
         registerWithEmail,
@@ -140,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestWhatsAppOtp,
         verifyWhatsAppOtp,
         completeProfileSetup,
+        completeMediaPrompts,
         refreshProfile,
         logout,
       }}
