@@ -169,18 +169,17 @@ describe('Media & Prompts Onboarding Suite', () => {
     assert.equal((json.error as { code: string }).code, 'STORAGE_NOT_CONFIGURED');
   });
 
-  it('mints signed upload payloads for any slot (0-3) and both image and video', async () => {
+  it('mints signed upload payloads for any slot (0-3) for photos only', async () => {
     setStorageService(mockStorage);
 
     for (const slotIndex of [0, 1, 2, 3]) {
-      const mediaType = slotIndex % 2 === 0 ? 'image' : 'video';
-      const mimeType = mediaType === 'image' ? 'image/webp' : 'video/mp4';
-      const sizeBytes = mediaType === 'image' ? 2 * 1024 * 1024 : 20 * 1024 * 1024;
+      const mimeType = slotIndex % 2 === 0 ? 'image/webp' : 'image/jpeg';
+      const sizeBytes = 2 * 1024 * 1024;
 
       const { status, json } = await requestJson('/api/v1/profile/media/upload-signature', {
         method: 'POST',
         token: accessToken,
-        body: { slotIndex, mediaType, mimeType, sizeBytes },
+        body: { slotIndex, mediaType: 'image', mimeType, sizeBytes },
       });
 
       assert.equal(status, 200);
@@ -192,10 +191,10 @@ describe('Media & Prompts Onboarding Suite', () => {
       };
       assert.equal(data.signature, 'mock-sha1-signature');
       assert.equal(data.folder, `users/${userId}/onboarding`);
-      assert.equal(data.resourceType, mediaType);
+      assert.equal(data.resourceType, 'image');
       assert.equal(
         data.uploadUrl,
-        `https://api.cloudinary.com/v1_1/mock-cloud/${mediaType}/upload`
+        'https://api.cloudinary.com/v1_1/mock-cloud/image/upload'
       );
     }
   });
@@ -223,7 +222,7 @@ describe('Media & Prompts Onboarding Suite', () => {
         slotIndex: 1,
         mediaType: 'video',
         mimeType: 'video/mp4',
-        sizeBytes: 51 * 1024 * 1024,
+        sizeBytes: 5 * 1024 * 1024,
       },
     ];
 
@@ -306,8 +305,24 @@ describe('Media & Prompts Onboarding Suite', () => {
     }
   });
 
-  it('saves 4 photos, 4 videos, and mixed media, sanitizes prompts, updates cache, and cleans up orphans', async () => {
+  it('saves 4 photos, rejects videos, sanitizes prompts, updates cache, and cleans up orphans', async () => {
     setStorageService(mockStorage);
+
+    // 0. Reject video submissions in /media-prompts
+    const videoRejectedRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [
+          makeMediaItem(userId, 0, 'image', '-v0'),
+          makeMediaItem(userId, 1, 'video', '-v0'),
+          makeMediaItem(userId, 2, 'image', '-v0'),
+          makeMediaItem(userId, 3, 'image', '-v0'),
+        ],
+        prompts: VALID_PROMPTS,
+      },
+    });
+    assert.equal(videoRejectedRes.status, 400);
 
     // 1. 4 photos + XSS tag sanitization & language deduplication
     const fourPhotosRes = await requestJson('/api/v1/profile/media-prompts', {
@@ -356,34 +371,18 @@ describe('Media & Prompts Onboarding Suite', () => {
     );
     assert.equal(userAfterPhotos.media.length, 4);
 
-    // 2. Replace with 4 videos -> triggers async orphan cleanup for the 4 old photos
-    const fourVideosRes = await requestJson('/api/v1/profile/media-prompts', {
+    // 2. Replace with 4 new photos -> triggers async orphan cleanup for the 4 old photos
+    const replacedPhotosRes = await requestJson('/api/v1/profile/media-prompts', {
       method: 'PATCH',
       token: accessToken,
       body: {
-        media: [0, 1, 2, 3].map((i) => makeMediaItem(userId, i, 'video', '-v2')),
+        media: [0, 1, 2, 3].map((i) => makeMediaItem(userId, i, 'image', '-v2')),
         prompts: VALID_PROMPTS,
       },
     });
-    assert.equal(fourVideosRes.status, 200);
+    assert.equal(replacedPhotosRes.status, 200);
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(deletedAssets.length, 4);
-
-    // 3. Mixed photos + videos + verify /auth/me cache
-    const mixedRes = await requestJson('/api/v1/profile/media-prompts', {
-      method: 'PATCH',
-      token: accessToken,
-      body: {
-        media: [
-          makeMediaItem(userId, 0, 'image', '-v3'),
-          makeMediaItem(userId, 1, 'video', '-v3'),
-          makeMediaItem(userId, 2, 'image', '-v3'),
-          makeMediaItem(userId, 3, 'video', '-v3'),
-        ],
-        prompts: VALID_PROMPTS,
-      },
-    });
-    assert.equal(mixedRes.status, 200);
 
     const meRes = await requestJson('/api/v1/auth/me', { token: accessToken });
     assert.equal(meRes.status, 200);
@@ -395,7 +394,7 @@ describe('Media & Prompts Onboarding Suite', () => {
     assert.equal(meUser.onboardingStep, 'MEDIA_PROMPTS_COMPLETED');
     assert.deepEqual(
       meUser.media.map((m) => m.type),
-      ['image', 'video', 'image', 'video']
+      ['image', 'image', 'image', 'image']
     );
   });
 });

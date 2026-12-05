@@ -268,14 +268,13 @@ export const mediaUploadSignatureSchema = z
       .int('slotIndex must be an integer')
       .min(0, 'slotIndex must be between 0 and 3')
       .max(3, 'slotIndex must be between 0 and 3'),
-    mediaType: z.enum(['image', 'video'], {
-      required_error: 'mediaType is required',
-      invalid_type_error: 'mediaType must be image or video',
+    mediaType: z.literal('image', {
+      errorMap: () => ({ message: 'Only photos (image) are allowed' }),
     }),
-    mimeType: z.enum(ALLOWED_MEDIA_MIME_TYPES, {
+    mimeType: z.enum(IMAGE_MIME_TYPES, {
       required_error: 'mimeType is required',
       invalid_type_error:
-        'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp, video/mp4, video/quicktime, video/webm',
+        'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp',
     }),
     sizeBytes: z
       .number({ required_error: 'sizeBytes is required' })
@@ -293,14 +292,10 @@ export const mediaUploadSignatureSchema = z
 
     const maxBytes = getMaxBytesForType(data.mediaType);
     if (data.sizeBytes > maxBytes) {
-      const maxMb =
-        data.mediaType === 'image'
-          ? env.MEDIA_MAX_IMAGE_SIZE_MB
-          : env.MEDIA_MAX_VIDEO_SIZE_MB;
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['sizeBytes'],
-        message: `${data.mediaType} size must not exceed ${maxMb}MB`,
+        message: `image size must not exceed ${env.MEDIA_MAX_IMAGE_SIZE_MB}MB`,
       });
     }
   });
@@ -312,8 +307,13 @@ const mediaItemSchema = z
     slotIndex: z.number().int().min(0).max(3),
     publicId: z.string().trim().min(1, 'publicId is required').max(300),
     url: z.string().trim().url('url must be a valid URL'),
-    type: z.enum(['image', 'video']),
-    mimeType: z.enum(ALLOWED_MEDIA_MIME_TYPES),
+    type: z.literal('image', {
+      errorMap: () => ({ message: 'Only photos (image) are allowed' }),
+    }),
+    mimeType: z.enum(IMAGE_MIME_TYPES, {
+      invalid_type_error:
+        'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp',
+    }),
     sizeBytes: z.number().int().positive(),
   })
   .superRefine((item, ctx) => {
@@ -326,14 +326,10 @@ const mediaItemSchema = z
     }
     const maxBytes = getMaxBytesForType(item.type);
     if (item.sizeBytes > maxBytes) {
-      const maxMb =
-        item.type === 'image'
-          ? env.MEDIA_MAX_IMAGE_SIZE_MB
-          : env.MEDIA_MAX_VIDEO_SIZE_MB;
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['sizeBytes'],
-        message: `${item.type} size must not exceed ${maxMb}MB`,
+        message: `image size must not exceed ${env.MEDIA_MAX_IMAGE_SIZE_MB}MB`,
       });
     }
   });
