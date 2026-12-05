@@ -3,12 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   DIET_OPTIONS,
   DRINKING_OPTIONS,
+  PERSONALITY_TYPE_OPTIONS,
   PETS_OPTIONS,
   SMOKING_OPTIONS,
   WORKOUT_OPTIONS,
   type AboutMeDraft,
   type DietOption,
   type DrinkingOption,
+  type PersonalityTypeOption,
   type PetsOption,
   type SmokingOption,
   type WorkoutOption,
@@ -102,6 +104,20 @@ export function AboutMeStepLifestyle({
           value={draft.diet}
           onSelect={(diet) =>
             onUpdate({ diet: draft.diet === diet ? undefined : diet })
+          }
+        />
+
+        <LifestyleSection<PersonalityTypeOption>
+          title="6. Are you an introvert or extrovert? (optional)"
+          options={PERSONALITY_TYPE_OPTIONS}
+          value={draft.personalityType}
+          onSelect={(personalityType) =>
+            onUpdate({
+              personalityType:
+                draft.personalityType === personalityType
+                  ? undefined
+                  : personalityType,
+            })
           }
         />
       </View>

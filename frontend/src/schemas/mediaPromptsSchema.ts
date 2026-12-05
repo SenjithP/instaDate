@@ -79,6 +79,13 @@ export const DIET_OPTIONS = [
 ] as const;
 export type DietOption = (typeof DIET_OPTIONS)[number];
 
+export const PERSONALITY_TYPE_OPTIONS = [
+  'Introvert',
+  'Extrovert',
+  'Ambivert',
+] as const;
+export type PersonalityTypeOption = (typeof PERSONALITY_TYPE_OPTIONS)[number];
+
 export const PRESET_LANGUAGE_OPTIONS = [
   'English',
   'Hindi',
@@ -97,6 +104,7 @@ export interface AboutMeDetails {
   workout: WorkoutOption;
   pets: PetsOption;
   diet?: DietOption;
+  personalityType?: PersonalityTypeOption;
   occupation: string;
   livesIn: string;
   languages: string[];
@@ -109,6 +117,7 @@ export interface AboutMeDraft {
   workout?: WorkoutOption;
   pets?: PetsOption;
   diet?: DietOption;
+  personalityType?: PersonalityTypeOption;
   occupation: string;
   livesIn: string;
   languages: string[];
@@ -238,6 +247,7 @@ export const aboutMeDetailsSchema = z.object({
     error: 'Please select your pets preference',
   }),
   diet: z.enum(DIET_OPTIONS).optional(),
+  personalityType: z.enum(PERSONALITY_TYPE_OPTIONS).optional(),
   occupation: z
     .string()
     .transform((v) => v.trim())

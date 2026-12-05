@@ -30,6 +30,7 @@ export const PETS_OPTIONS = [
   'Want pets',
 ] as const;
 export const DIET_OPTIONS = ['Veg', 'Non-veg', 'Vegan', 'Eggetarian', 'Other'] as const;
+export const PERSONALITY_TYPE_OPTIONS = ['Introvert', 'Extrovert', 'Ambivert'] as const;
 
 export const IMAGE_MIME_TYPES = [
   'image/jpeg',
@@ -234,6 +235,11 @@ export const aboutMeDetailsSchema = z.object({
   diet: z
     .enum(DIET_OPTIONS, {
       invalid_type_error: 'Invalid diet option',
+    })
+    .optional(),
+  personalityType: z
+    .enum(PERSONALITY_TYPE_OPTIONS, {
+      invalid_type_error: 'Invalid personality type option',
     })
     .optional(),
   occupation: sanitizedTextSchema('Occupation', 2, 80),

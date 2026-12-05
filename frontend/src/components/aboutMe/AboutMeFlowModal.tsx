@@ -53,6 +53,9 @@ function toInitialDraft(initialValue?: AboutMeDetails | null): AboutMeDraft {
     ...(initialValue?.workout ? { workout: initialValue.workout } : {}),
     ...(initialValue?.pets ? { pets: initialValue.pets } : {}),
     ...(initialValue?.diet ? { diet: initialValue.diet } : {}),
+    ...(initialValue?.personalityType
+      ? { personalityType: initialValue.personalityType }
+      : {}),
     occupation: initialValue?.occupation ?? '',
     livesIn: initialValue?.livesIn ?? '',
     languages: initialValue?.languages ? [...initialValue.languages] : [],
@@ -150,7 +153,7 @@ export function AboutMeFlowModal({
         end={{ x: 0.5, y: 1 }}
         style={styles.root}
       >
-        <MediaPromptsBackground />
+        <MediaPromptsBackground topSparkleOffset={insets.top + 56} />
 
         {/* Top Navigation & 3-Segment Progress Bar */}
         <View
@@ -308,7 +311,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    paddingTop: 14,
+    paddingTop: 42,
   },
   stepContent: {
     width: '100%',

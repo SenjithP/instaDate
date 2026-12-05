@@ -5,11 +5,17 @@ import Svg, { Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-nat
 import { colors } from '../theme/tokens';
 import { SparkleIcon } from './SparkleIcon';
 
+interface MediaPromptsBackgroundProps {
+  topSparkleOffset?: number;
+}
+
 /**
  * Ambient lavender background for the Media & Prompts onboarding screen,
  * matching the reference top-center sparkle and delicate bottom corner accents.
  */
-export function MediaPromptsBackground() {
+export function MediaPromptsBackground({
+  topSparkleOffset,
+}: MediaPromptsBackgroundProps = {}) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
 
@@ -58,7 +64,7 @@ export function MediaPromptsBackground() {
         style={[
           styles.sparkle,
           {
-            top: insets.top + 18,
+            top: topSparkleOffset ?? insets.top + 18,
             alignSelf: 'center',
           },
         ]}

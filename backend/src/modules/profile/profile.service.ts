@@ -136,6 +136,9 @@ export const profileService = {
           ...(input.prompts.about_me.diet
             ? { diet: input.prompts.about_me.diet }
             : {}),
+          ...(input.prompts.about_me.personalityType
+            ? { personalityType: input.prompts.about_me.personalityType }
+            : {}),
           occupation: input.prompts.about_me.occupation,
           livesIn: input.prompts.about_me.livesIn,
           languages: input.prompts.about_me.languages,
