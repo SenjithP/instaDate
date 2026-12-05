@@ -25,6 +25,7 @@ import { PillTextInput } from '../components/PillTextInput';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { ProfileBackground } from '../components/ProfileBackground';
 import { UserOutlineIcon } from '../components/ProfileFieldIcons';
+import { TempLogoutButton } from '../components/TempLogoutButton';
 import {
   GENDER_OPTIONS,
   INTERESTED_IN_OPTIONS,
@@ -32,6 +33,8 @@ import {
   profileSetupSchema,
   toCompletedProfileData,
   type CompletedProfileData,
+  type GenderOption,
+  type InterestedInOption,
   type ProfileSetupFormOutput,
   type ProfileSetupFormValues,
 } from '../schemas/profileSetupSchema';
@@ -39,11 +42,25 @@ import { colors, fonts } from '../theme/tokens';
 
 export interface ProfileSetupScreenProps {
   initialName?: string;
+  initialProfile?: {
+    name?: string;
+    dateOfBirth?: string;
+    gender?: GenderOption;
+    showGenderOnProfile?: boolean;
+    interestedIn?: InterestedInOption;
+  };
   onComplete: (profile: CompletedProfileData) => Promise<void> | void;
+}
+
+function parseIsoDate(raw?: string): Date | undefined {
+  if (!raw) return undefined;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
 export function ProfileSetupScreen({
   initialName,
+  initialProfile,
   onComplete,
 }: ProfileSetupScreenProps) {
   const insets = useSafeAreaInsets();
@@ -63,11 +80,16 @@ export function ProfileSetupScreen({
     mode: 'onBlur',
     reValidateMode: 'onChange',
     defaultValues: {
-      name: initialName ?? '',
-      dateOfBirth: undefined,
-      gender: undefined,
-      showGender: undefined,
-      interestedIn: undefined,
+      name: initialProfile?.name ?? initialName ?? '',
+      dateOfBirth: parseIsoDate(initialProfile?.dateOfBirth),
+      gender: initialProfile?.gender,
+      showGender:
+        initialProfile?.showGenderOnProfile === undefined
+          ? undefined
+          : initialProfile.showGenderOnProfile
+            ? 'Yes'
+            : 'No',
+      interestedIn: initialProfile?.interestedIn,
     },
   });
 
@@ -107,6 +129,7 @@ export function ProfileSetupScreen({
       style={styles.root}
     >
       <ProfileBackground />
+      <TempLogoutButton />
 
       <KeyboardAvoidingView
         style={styles.flex}

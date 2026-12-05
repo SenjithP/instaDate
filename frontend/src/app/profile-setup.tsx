@@ -1,6 +1,6 @@
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
@@ -23,7 +23,7 @@ export default function ProfileSetupRoute() {
 
   const handleComplete = async (profile: CompletedProfileData) => {
     await completeProfileSetup(profile);
-    Alert.alert('Profile Saved', 'Your profile details have been saved.');
+    router.push('/media-prompts');
   };
 
   return (

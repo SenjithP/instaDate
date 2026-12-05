@@ -1,0 +1,691 @@
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Animated, {
+  Easing,
+  FadeInDown,
+  FadeInUp,
+  useReducedMotion,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
+import {
+  ChatBubbleOutlineIcon,
+  HeartOutlineIcon,
+} from '../components/MediaPromptsIcons';
+import {
+  MediaUploadSlot,
+  type MediaSlotState,
+} from '../components/MediaUploadSlot';
+import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
+import { UserOutlineIcon } from '../components/ProfileFieldIcons';
+import { PromptCard } from '../components/PromptCard';
+import { PromptEditorSheet } from '../components/PromptEditorSheet';
+import { TempLogoutButton } from '../components/TempLogoutButton';
+import { AboutMeFlowModal } from '../components/aboutMe/AboutMeFlowModal';
+import {
+  PROMPT_CONFIGS,
+  formatAboutMePreview,
+  inferMimeTypeFromAsset,
+  mediaPromptsFormSchema,
+  validateLocalMediaAsset,
+  type AboutMeDetails,
+  type MediaItemPayload,
+  type MediaType,
+  type PromptConfig,
+  type PromptKey,
+  type UserPromptsPayload,
+} from '../schemas/mediaPromptsSchema';
+import { authApi } from '../services/authApi';
+import { uploadFileToCloudinary } from '../services/cloudinaryUpload';
+import { colors, fonts } from '../theme/tokens';
+
+interface PendingRetryAsset {
+  fileUri: string;
+  fileName: string;
+  fingerprint: string;
+  mediaType: MediaType;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface MediaPromptsScreenProps {
+  initialMedia?: MediaItemPayload[];
+  initialPrompts?: Partial<UserPromptsPayload>;
+  onComplete: (payload: {
+    media: MediaItemPayload[];
+    prompts: UserPromptsPayload;
+  }) => Promise<void> | void;
+}
+
+function createInitialSlots(
+  initialMedia?: MediaItemPayload[]
+): MediaSlotState[] {
+  return ([0, 1, 2, 3] as const).map((slotIndex) => {
+    const existing = initialMedia?.find((m) => m.slotIndex === slotIndex);
+    if (existing) {
+      return {
+        slotIndex,
+        status: 'uploaded',
+        mediaType: existing.type,
+        progress: 1,
+        uploaded: existing,
+      };
+    }
+    return {
+      slotIndex,
+      status: 'empty',
+      progress: 0,
+    };
+  });
+}
+
+function getPromptIcon(key: PromptKey) {
+  switch (key) {
+    case 'about_me':
+      return <UserOutlineIcon size={22} color={colors.brandPrimary} />;
+    case 'date_vibes':
+      return <HeartOutlineIcon size={22} color={colors.brandPrimary} />;
+    case 'lets_chat_about':
+      return <ChatBubbleOutlineIcon size={22} color={colors.brandPrimary} />;
+  }
+}
+
+export function MediaPromptsScreen({
+  initialMedia,
+  initialPrompts,
+  onComplete,
+}: MediaPromptsScreenProps) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+
+  const [slots, setSlots] = useState<MediaSlotState[]>(() =>
+    createInitialSlots(initialMedia)
+  );
+  const [aboutMe, setAboutMe] = useState<AboutMeDetails | null>(
+    () => initialPrompts?.about_me ?? null
+  );
+  const [dateVibes, setDateVibes] = useState(
+    () => initialPrompts?.date_vibes ?? ''
+  );
+  const [letsChatAbout, setLetsChatAbout] = useState(
+    () => initialPrompts?.lets_chat_about ?? ''
+  );
+  const [isAboutMeOpen, setIsAboutMeOpen] = useState(false);
+  const [activeTextPrompt, setActiveTextPrompt] = useState<PromptConfig | null>(
+    null
+  );
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const retryCacheRef = useRef<Map<number, PendingRetryAsset>>(new Map());
+
+  const isCompactHeight = height < 700;
+  const isWideScreen = width >= 600;
+  const horizontalPadding = isWideScreen
+    ? Math.max(36, Math.round((width - 420) / 2))
+    : 22;
+
+  const uploadedMedia = useMemo(
+    () =>
+      slots
+        .map((s) => s.uploaded)
+        .filter((item): item is MediaItemPayload => Boolean(item)),
+    [slots]
+  );
+
+  const isFormReady = useMemo(
+    () =>
+      mediaPromptsFormSchema.safeParse({
+        media: uploadedMedia,
+        prompts: {
+          about_me: aboutMe,
+          date_vibes: dateVibes,
+          lets_chat_about: letsChatAbout,
+        },
+      }).success,
+    [aboutMe, dateVibes, letsChatAbout, uploadedMedia]
+  );
+
+  const updateSlot = (
+    slotIndex: 0 | 1 | 2 | 3,
+    updater: (prev: MediaSlotState) => MediaSlotState
+  ) => {
+    setSlots((prev) =>
+      prev.map((item) => (item.slotIndex === slotIndex ? updater(item) : item))
+    );
+  };
+
+  const uploadAssetToSlot = async (
+    slotIndex: 0 | 1 | 2 | 3,
+    asset: PendingRetryAsset
+  ) => {
+    retryCacheRef.current.set(slotIndex, asset);
+    setMediaError(null);
+
+    updateSlot(slotIndex, () => ({
+      slotIndex,
+      status: 'uploading',
+      localUri: asset.fileUri,
+      fingerprint: asset.fingerprint,
+      mediaType: asset.mediaType,
+      progress: 0.05,
+    }));
+
+    try {
+      const signaturePayload = await authApi.requestMediaUploadSignature({
+        slotIndex,
+        mediaType: asset.mediaType,
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
+      });
+
+      const uploaded = await uploadFileToCloudinary({
+        fileUri: asset.fileUri,
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        signaturePayload,
+        onProgress: (ratio) => {
+          updateSlot(slotIndex, (prev) =>
+            prev.status === 'uploading'
+              ? { ...prev, progress: Math.max(0.05, ratio) }
+              : prev
+          );
+        },
+      });
+
+      const mediaRecord: MediaItemPayload = {
+        slotIndex,
+        publicId: uploaded.publicId,
+        url: uploaded.url,
+        type: asset.mediaType,
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
+      };
+
+      updateSlot(slotIndex, () => ({
+        slotIndex,
+        status: 'uploaded',
+        localUri: asset.fileUri,
+        fingerprint: asset.fingerprint,
+        mediaType: asset.mediaType,
+        progress: 1,
+        uploaded: mediaRecord,
+      }));
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Upload failed. Tap Retry to try again.';
+      setMediaError(message);
+      updateSlot(slotIndex, (prev) => ({
+        ...prev,
+        status: 'error',
+        progress: 0,
+        errorMessage: message,
+      }));
+    }
+  };
+
+  const handlePickMedia = async (slotIndex: 0 | 1 | 2 | 3) => {
+    setMediaError(null);
+
+    if (Platform.OS !== 'web' && !requireOptionalNativeModule('ExponentImagePicker')) {
+      Alert.alert(
+        'Rebuild Required for Media Picker',
+        'ExponentImagePicker is not included in this dev-client binary. Run a new dev build (npx expo run:android / eas build) or open in Expo Go to pick photos and videos.'
+      );
+      return;
+    }
+
+    // Lazy-require expo-image-picker so missing native modules never crash on screen mount
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
+
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Permission Required',
+        'Please allow photo and video library access to upload your media.'
+      );
+      return;
+    }
+
+    // Target the tapped slot first, then any remaining empty/error slots (never exceeding 4 total)
+    const targetSlots: (0 | 1 | 2 | 3)[] = [
+      slotIndex,
+      ...slots
+        .filter(
+          (s) =>
+            s.slotIndex !== slotIndex &&
+            (s.status === 'empty' || s.status === 'error')
+        )
+        .map((s) => s.slotIndex),
+    ];
+    const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images', 'videos'],
+      allowsMultipleSelection: selectionLimit > 1,
+      selectionLimit,
+      orderedSelection: true,
+      allowsEditing: false,
+      quality: 0.85,
+      videoMaxDuration: 60,
+    });
+
+    if (result.canceled || !result.assets?.length) {
+      return;
+    }
+
+    const pickedAssets = result.assets.slice(0, targetSlots.length);
+    const uploadTasks: Promise<void>[] = [];
+    const usedFingerprints = new Set<string>(
+      slots
+        .filter(
+          (s) =>
+            !targetSlots.includes(s.slotIndex) &&
+            (s.status === 'uploaded' || s.status === 'uploading')
+        )
+        .flatMap((s) =>
+          [s.fingerprint, s.localUri, s.uploaded?.url].filter(
+            (v): v is string => Boolean(v)
+          )
+        )
+    );
+    let foundDuplicate = false;
+
+    for (let i = 0; i < pickedAssets.length; i += 1) {
+      const picked = pickedAssets[i];
+      const targetSlot = targetSlots[i];
+      if (!picked || targetSlot === undefined) continue;
+
+      const mediaType: MediaType = picked.type === 'video' ? 'video' : 'image';
+      const mimeType = inferMimeTypeFromAsset(
+        picked.uri,
+        picked.mimeType,
+        mediaType
+      );
+
+      let sizeBytes = picked.fileSize ?? 0;
+      if (sizeBytes <= 0) {
+        try {
+          const res = await fetch(picked.uri);
+          const blob = await res.blob();
+          sizeBytes = blob.size;
+        } catch {
+          sizeBytes = 1024 * 500;
+        }
+      }
+
+      const fileName =
+        picked.fileName ??
+        `slot-${targetSlot}-${Date.now()}.${mediaType === 'video' ? 'mp4' : 'jpg'}`;
+      const fingerprint = picked.assetId
+        ? `asset:${picked.assetId}`
+        : `meta:${picked.fileName ?? ''}:${sizeBytes}:${picked.width ?? 0}x${picked.height ?? 0}`;
+
+      if (usedFingerprints.has(fingerprint) || usedFingerprints.has(picked.uri)) {
+        foundDuplicate = true;
+        continue;
+      }
+
+      const validation = validateLocalMediaAsset({
+        mediaType,
+        mimeType,
+        sizeBytes,
+      });
+
+      if (!validation.valid) {
+        setMediaError(validation.message);
+        continue;
+      }
+
+      usedFingerprints.add(fingerprint);
+      usedFingerprints.add(picked.uri);
+
+      uploadTasks.push(
+        uploadAssetToSlot(targetSlot, {
+          fileUri: picked.uri,
+          fileName,
+          fingerprint,
+          mediaType,
+          mimeType,
+          sizeBytes,
+        })
+      );
+    }
+
+    if (foundDuplicate) {
+      setMediaError('Duplicate photo or video blocked. Please pick unique items.');
+    }
+
+    await Promise.all(uploadTasks);
+  };
+
+  const handleRetrySlot = (slotIndex: 0 | 1 | 2 | 3) => {
+    const cached = retryCacheRef.current.get(slotIndex);
+    if (cached) {
+      void uploadAssetToSlot(slotIndex, cached);
+    } else {
+      void handlePickMedia(slotIndex);
+    }
+  };
+
+  const handleRemoveSlot = (slotIndex: 0 | 1 | 2 | 3) => {
+    retryCacheRef.current.delete(slotIndex);
+    setMediaError(null);
+    updateSlot(slotIndex, () => ({
+      slotIndex,
+      status: 'empty',
+      progress: 0,
+    }));
+  };
+
+  const handleContinue = async () => {
+    if (!isFormReady || isSubmitting) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const parsed = mediaPromptsFormSchema.parse({
+        media: uploadedMedia,
+        prompts: {
+          about_me: aboutMe,
+          date_vibes: dateVibes,
+          lets_chat_about: letsChatAbout,
+        },
+      });
+      await onComplete(parsed);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unable to save your media & prompts. Please try again.';
+      setSubmitError(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <LinearGradient
+      colors={colors.canvasGradient}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={styles.root}
+    >
+      <MediaPromptsBackground />
+      <TempLogoutButton />
+
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + (isCompactHeight ? 54 : 66),
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+            paddingHorizontal: horizontalPadding,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View>
+          {/* Centered Header */}
+          <Animated.View
+            entering={
+              reducedMotion
+                ? undefined
+                : FadeInDown.duration(380).easing(Easing.out(Easing.cubic))
+            }
+            style={styles.header}
+          >
+            <Text
+              style={[styles.title, isCompactHeight && styles.titleCompact]}
+              maxFontSizeMultiplier={1.2}
+            >
+              {'Add 4 photos or videos\nthat represents you'}
+            </Text>
+          </Animated.View>
+
+          {/* 4 Flexible Media Slots */}
+          <View style={styles.mediaRow}>
+            {slots.map((slot, idx) => (
+              <Animated.View
+                key={slot.slotIndex}
+                entering={
+                  reducedMotion
+                    ? undefined
+                    : FadeInUp.delay(80 + idx * 60)
+                        .duration(340)
+                        .easing(Easing.out(Easing.cubic))
+                }
+                style={styles.slotCell}
+              >
+                <MediaUploadSlot
+                  slot={slot}
+                  onPick={(i) => void handlePickMedia(i)}
+                  onRemove={handleRemoveSlot}
+                  onRetry={handleRetrySlot}
+                />
+              </Animated.View>
+            ))}
+          </View>
+
+          {mediaError ? (
+            <Animated.Text
+              entering={reducedMotion ? undefined : FadeInDown.duration(180)}
+              style={styles.inlineError}
+              accessibilityRole="alert"
+            >
+              {mediaError}
+            </Animated.Text>
+          ) : null}
+
+          {/* Prompts Section */}
+          <Animated.View
+            entering={
+              reducedMotion
+                ? undefined
+                : FadeInUp.delay(260).duration(340).easing(Easing.out(Easing.cubic))
+            }
+            style={styles.promptsHeader}
+          >
+            <Text style={styles.promptsTitle} maxFontSizeMultiplier={1.2}>
+              Pick your prompts to share your story
+            </Text>
+            <Text style={styles.promptsSubtitle} maxFontSizeMultiplier={1.2}>
+              Prompts let people see who you are, in your own words.
+            </Text>
+          </Animated.View>
+
+          <View style={styles.promptsStack}>
+            {PROMPT_CONFIGS.map((promptConfig, idx) => {
+              const answerText =
+                promptConfig.key === 'about_me'
+                  ? formatAboutMePreview(aboutMe)
+                  : promptConfig.key === 'date_vibes'
+                    ? dateVibes
+                    : letsChatAbout;
+
+              return (
+                <Animated.View
+                  key={promptConfig.key}
+                  entering={
+                    reducedMotion
+                      ? undefined
+                      : FadeInUp.delay(320 + idx * 65)
+                          .duration(340)
+                          .easing(Easing.out(Easing.cubic))
+                  }
+                >
+                  <PromptCard
+                    title={promptConfig.title}
+                    subtitle={promptConfig.subtitle}
+                    answer={answerText}
+                    icon={getPromptIcon(promptConfig.key)}
+                    onPress={() => {
+                      if (promptConfig.key === 'about_me') {
+                        setIsAboutMeOpen(true);
+                      } else {
+                        setActiveTextPrompt(promptConfig);
+                      }
+                    }}
+                  />
+                </Animated.View>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Primary CTA */}
+        <Animated.View
+          entering={
+            reducedMotion
+              ? undefined
+              : FadeInUp.delay(460).duration(360).easing(Easing.out(Easing.cubic))
+          }
+          style={styles.ctaContainer}
+        >
+          {submitError ? (
+            <Text style={styles.submitErrorText} accessibilityRole="alert">
+              {submitError}
+            </Text>
+          ) : null}
+
+          <PrimaryGradientButton
+            label="Continue"
+            onPress={() => void handleContinue()}
+            isLoading={isSubmitting}
+            isDisabledStyle={!isFormReady}
+            disabled={!isFormReady || isSubmitting}
+          />
+        </Animated.View>
+      </ScrollView>
+
+      <AboutMeFlowModal
+        key={isAboutMeOpen ? 'about-me-open' : 'about-me-closed'}
+        visible={isAboutMeOpen}
+        initialValue={aboutMe}
+        onComplete={(details) => {
+          setAboutMe(details);
+          setIsAboutMeOpen(false);
+        }}
+        onClose={() => setIsAboutMeOpen(false)}
+      />
+
+      <PromptEditorSheet
+        key={activeTextPrompt?.key ?? 'closed'}
+        prompt={activeTextPrompt}
+        icon={activeTextPrompt ? getPromptIcon(activeTextPrompt.key) : null}
+        initialValue={
+          activeTextPrompt?.key === 'date_vibes'
+            ? dateVibes
+            : activeTextPrompt?.key === 'lets_chat_about'
+              ? letsChatAbout
+              : ''
+        }
+        onSave={(value) => {
+          if (!activeTextPrompt) return;
+          if (activeTextPrompt.key === 'date_vibes') {
+            setDateVibes(value);
+          } else if (activeTextPrompt.key === 'lets_chat_about') {
+            setLetsChatAbout(value);
+          }
+          setActiveTextPrompt(null);
+        }}
+        onClose={() => setActiveTextPrompt(null)}
+      />
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: 22,
+  },
+  title: {
+    fontFamily: fonts.extraBold,
+    fontSize: 25,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+    color: colors.brandPrimary,
+    textAlign: 'center',
+  },
+  titleCompact: {
+    fontSize: 22.5,
+    lineHeight: 28,
+  },
+  mediaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  slotCell: {
+    flex: 1,
+  },
+  inlineError: {
+    marginTop: 10,
+    textAlign: 'center',
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    color: '#D92D69',
+  },
+  promptsHeader: {
+    alignItems: 'center',
+    marginTop: 26,
+    marginBottom: 16,
+  },
+  promptsTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: colors.brandPrimary,
+    textAlign: 'center',
+  },
+  promptsSubtitle: {
+    marginTop: 4,
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: '#5C1B99',
+    textAlign: 'center',
+  },
+  promptsStack: {
+    gap: 12,
+  },
+  ctaContainer: {
+    width: '100%',
+    marginTop: 24,
+  },
+  submitErrorText: {
+    marginBottom: 10,
+    textAlign: 'center',
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#D92D69',
+  },
+});

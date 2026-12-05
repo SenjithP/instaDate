@@ -60,6 +60,14 @@ const envSchema = z
     SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
+
+    STORAGE_PROVIDER: z.enum(['cloudinary']).default('cloudinary'),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(emptyToUndefined, z.string().optional()),
+    CLOUDINARY_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    CLOUDINARY_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+    MEDIA_UPLOAD_SIGNATURE_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    MEDIA_MAX_IMAGE_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
+    MEDIA_MAX_VIDEO_SIZE_MB: z.coerce.number().int().min(1).max(200).default(50),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {
@@ -85,6 +93,27 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+const CLOUDINARY_PLACEHOLDERS = new Set([
+  'your_cloud_name_here',
+  'your_api_key_here',
+  'your_api_secret_here',
+]);
+
+function isConfiguredSecret(value: string | undefined): boolean {
+  return Boolean(value && value.trim().length > 0 && !CLOUDINARY_PLACEHOLDERS.has(value.trim()));
+}
+
+const hasCloudinary =
+  isConfiguredSecret(parsed.data.CLOUDINARY_CLOUD_NAME) &&
+  isConfiguredSecret(parsed.data.CLOUDINARY_API_KEY) &&
+  isConfiguredSecret(parsed.data.CLOUDINARY_API_SECRET);
+
+if (!hasCloudinary) {
+  console.warn(
+    '[env] Cloudinary credentials are missing or using placeholder values; /api/v1/profile/media/upload-signature will return 503 until configured.'
+  );
+}
+
 export const env = {
   ...parsed.data,
   isProduction: parsed.data.NODE_ENV === 'production',
@@ -102,4 +131,5 @@ export const env = {
   hasWhatsApp: Boolean(
     parsed.data.WHATSAPP_API_TOKEN && parsed.data.WHATSAPP_PHONE_NUMBER_ID
   ),
+  hasCloudinary,
 } as const;
