@@ -58,10 +58,92 @@ export interface AboutMeDetails {
   languages: string[];
 }
 
+export type IdealFirstDateOption =
+  | 'Coffee'
+  | 'Walk'
+  | 'Dinner'
+  | 'Live music'
+  | 'Games night'
+  | 'Surprise me';
+export type BestTimeOfDayOption =
+  | 'Morning'
+  | 'Afternoon'
+  | 'Evening'
+  | 'Late night';
+export type BudgetVibeOption = 'Chill' | 'Nice' | 'Treat';
+export type TravelDistanceOption =
+  | 'Under 2 km'
+  | '2-5 km'
+  | '5-10 km'
+  | 'Any distance';
+export type WhoPaysOption =
+  | "I'll pay"
+  | 'Split it'
+  | 'Take turns'
+  | 'Open to talk';
+export type MeetingPlaceOption =
+  | 'Public place'
+  | 'Casual spot'
+  | 'Outdoors'
+  | 'Open to ideas';
+export type ReadyWithinOption =
+  | '30 min'
+  | '1 hour'
+  | 'Tonight'
+  | 'This week';
+
+export interface DateVibesDetails {
+  idealFirstDate: IdealFirstDateOption;
+  bestTimeOfDay: BestTimeOfDayOption;
+  budgetVibe: BudgetVibeOption;
+  travelDistance: TravelDistanceOption;
+  whoPays: WhoPaysOption;
+  meetingPlace: MeetingPlaceOption;
+  readyWithin: ReadyWithinOption;
+  perfectFirstDate: string;
+  goToDateSpot: string;
+  winMeOver: string;
+}
+
+export type ChatTopicOption =
+  | 'Movies'
+  | 'Music'
+  | 'Travel'
+  | 'Startups'
+  | 'Food'
+  | 'Fitness'
+  | 'Books'
+  | 'Gaming'
+  | 'Cricket'
+  | 'Tech'
+  | 'Art'
+  | 'Memes';
+export type ChatPreferenceOption =
+  | 'Quick replies'
+  | 'Deep talks'
+  | 'Voice notes'
+  | 'Video first';
+export type ReplySpeedOption =
+  | 'Instantly'
+  | 'Within an hour'
+  | 'Same day'
+  | 'Whenever';
+export type HumorOption = 'Dry' | 'Silly' | 'Sarcastic' | 'Wholesome';
+
+export interface LetsChatAboutDetails {
+  topics: ChatTopicOption[];
+  chatPreference: ChatPreferenceOption;
+  replySpeed: ReplySpeedOption;
+  humor: HumorOption;
+  askMeAbout: string;
+  debateMeOn: string;
+  talkForHoursAbout: string;
+}
+
 export interface UserPrompts {
   about_me: AboutMeDetails;
-  date_vibes: string;
-  lets_chat_about: string;
+  date_vibes: DateVibesDetails;
+  lets_chat_about: LetsChatAboutDetails;
 }
 
 export interface UserRecord {
@@ -154,8 +236,27 @@ function mapDoc(doc: {
       livesIn: string;
       languages: string[];
     };
-    date_vibes: string;
-    lets_chat_about: string;
+    date_vibes: {
+      idealFirstDate: string;
+      bestTimeOfDay: string;
+      budgetVibe: string;
+      travelDistance: string;
+      whoPays: string;
+      meetingPlace: string;
+      readyWithin: string;
+      perfectFirstDate: string;
+      goToDateSpot: string;
+      winMeOver: string;
+    };
+    lets_chat_about: {
+      topics: string[];
+      chatPreference: string;
+      replySpeed: string;
+      humor: string;
+      askMeAbout: string;
+      debateMeOn: string;
+      talkForHoursAbout: string;
+    };
   } | null;
   profileCompletedAt?: Date | null;
   avatarUrl?: string | null;
@@ -217,8 +318,34 @@ function mapDoc(doc: {
               livesIn: doc.prompts.about_me.livesIn,
               languages: [...doc.prompts.about_me.languages],
             },
-            date_vibes: doc.prompts.date_vibes,
-            lets_chat_about: doc.prompts.lets_chat_about,
+            date_vibes: {
+              idealFirstDate: doc.prompts.date_vibes
+                .idealFirstDate as IdealFirstDateOption,
+              bestTimeOfDay: doc.prompts.date_vibes
+                .bestTimeOfDay as BestTimeOfDayOption,
+              budgetVibe: doc.prompts.date_vibes.budgetVibe as BudgetVibeOption,
+              travelDistance: doc.prompts.date_vibes
+                .travelDistance as TravelDistanceOption,
+              whoPays: doc.prompts.date_vibes.whoPays as WhoPaysOption,
+              meetingPlace: doc.prompts.date_vibes
+                .meetingPlace as MeetingPlaceOption,
+              readyWithin: doc.prompts.date_vibes
+                .readyWithin as ReadyWithinOption,
+              perfectFirstDate: doc.prompts.date_vibes.perfectFirstDate,
+              goToDateSpot: doc.prompts.date_vibes.goToDateSpot,
+              winMeOver: doc.prompts.date_vibes.winMeOver,
+            },
+            lets_chat_about: {
+              topics: [...doc.prompts.lets_chat_about.topics] as ChatTopicOption[],
+              chatPreference: doc.prompts.lets_chat_about
+                .chatPreference as ChatPreferenceOption,
+              replySpeed: doc.prompts.lets_chat_about
+                .replySpeed as ReplySpeedOption,
+              humor: doc.prompts.lets_chat_about.humor as HumorOption,
+              askMeAbout: doc.prompts.lets_chat_about.askMeAbout,
+              debateMeOn: doc.prompts.lets_chat_about.debateMeOn,
+              talkForHoursAbout: doc.prompts.lets_chat_about.talkForHoursAbout,
+            },
           },
         }
       : {}),

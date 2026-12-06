@@ -128,8 +128,104 @@ const userSchema = new Schema(
             ),
             required: true,
           },
-          date_vibes: { type: String, required: true, trim: true },
-          lets_chat_about: { type: String, required: true, trim: true },
+          date_vibes: {
+            type: new Schema(
+              {
+                idealFirstDate: {
+                  type: String,
+                  required: true,
+                  enum: [
+                    'Coffee',
+                    'Walk',
+                    'Dinner',
+                    'Live music',
+                    'Games night',
+                    'Surprise me',
+                  ],
+                },
+                bestTimeOfDay: {
+                  type: String,
+                  required: true,
+                  enum: ['Morning', 'Afternoon', 'Evening', 'Late night'],
+                },
+                budgetVibe: {
+                  type: String,
+                  required: true,
+                  enum: ['Chill', 'Nice', 'Treat'],
+                },
+                travelDistance: {
+                  type: String,
+                  required: true,
+                  enum: ['Under 2 km', '2-5 km', '5-10 km', 'Any distance'],
+                },
+                whoPays: {
+                  type: String,
+                  required: true,
+                  enum: ["I'll pay", 'Split it', 'Take turns', 'Open to talk'],
+                },
+                meetingPlace: {
+                  type: String,
+                  required: true,
+                  enum: ['Public place', 'Casual spot', 'Outdoors', 'Open to ideas'],
+                },
+                readyWithin: {
+                  type: String,
+                  required: true,
+                  enum: ['30 min', '1 hour', 'Tonight', 'This week'],
+                },
+                perfectFirstDate: { type: String, required: true, trim: true },
+                goToDateSpot: { type: String, required: true, trim: true },
+                winMeOver: { type: String, required: true, trim: true },
+              },
+              { _id: false }
+            ),
+            required: true,
+          },
+          lets_chat_about: {
+            type: new Schema(
+              {
+                topics: {
+                  type: [String],
+                  required: true,
+                  enum: [
+                    'Movies',
+                    'Music',
+                    'Travel',
+                    'Startups',
+                    'Food',
+                    'Fitness',
+                    'Books',
+                    'Gaming',
+                    'Cricket',
+                    'Tech',
+                    'Art',
+                    'Memes',
+                  ],
+                  default: [],
+                },
+                chatPreference: {
+                  type: String,
+                  required: true,
+                  enum: ['Quick replies', 'Deep talks', 'Voice notes', 'Video first'],
+                },
+                replySpeed: {
+                  type: String,
+                  required: true,
+                  enum: ['Instantly', 'Within an hour', 'Same day', 'Whenever'],
+                },
+                humor: {
+                  type: String,
+                  required: true,
+                  enum: ['Dry', 'Silly', 'Sarcastic', 'Wholesome'],
+                },
+                askMeAbout: { type: String, required: true, trim: true },
+                debateMeOn: { type: String, required: true, trim: true },
+                talkForHoursAbout: { type: String, required: true, trim: true },
+              },
+              { _id: false }
+            ),
+            required: true,
+          },
         },
         { _id: false }
       ),
@@ -170,6 +266,10 @@ userSchema.index({ isActive: 1, onboardingStep: 1 });
 userSchema.index({ isProfileComplete: 1, gender: 1, interestedIn: 1 });
 userSchema.index({ 'prompts.about_me.relationshipGoal': 1 });
 userSchema.index({ 'prompts.about_me.livesIn': 1 });
+userSchema.index({ 'prompts.date_vibes.idealFirstDate': 1 });
+userSchema.index({ 'prompts.date_vibes.readyWithin': 1 });
+userSchema.index({ 'prompts.date_vibes.travelDistance': 1 });
+userSchema.index({ 'prompts.lets_chat_about.topics': 1 });
 
 export type UserDocument = InferSchemaType<typeof userSchema> & {
   _id: mongoose.Types.ObjectId;
