@@ -2,8 +2,9 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Alert,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LavenderToast, type ToastPayload } from '../components/LavenderToast';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import {
   ChatBubbleOutlineIcon,
@@ -125,6 +127,10 @@ export function MediaPromptsScreen({
   const [activeTextPrompt, setActiveTextPrompt] = useState<PromptConfig | null>(
     null
   );
+  const [actionSlotIndex, setActionSlotIndex] = useState<0 | 1 | 2 | 3 | null>(
+    null
+  );
+  const [toast, setToast] = useState<ToastPayload | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -242,10 +248,12 @@ export function MediaPromptsScreen({
     setMediaError(null);
 
     if (Platform.OS !== 'web' && !requireOptionalNativeModule('ExponentImagePicker')) {
-      Alert.alert(
-        'Rebuild Required for Media Picker',
-        'ExponentImagePicker is not included in this dev-client binary. Run a new dev build (npx expo run:android / eas build) or open in Expo Go to pick photos and videos.'
-      );
+      setToast({
+        title: 'Rebuild Required for Photo Picker',
+        message:
+          'ExponentImagePicker is missing from this dev-client binary. Open in Expo Go or run a new dev build.',
+        variant: 'info',
+      });
       return;
     }
 
@@ -255,10 +263,11 @@ export function MediaPromptsScreen({
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert(
-        'Permission Required',
-        'Please allow photo and video library access to upload your media.'
-      );
+      setToast({
+        title: 'Photo Access Required',
+        message: 'Please allow photo library access in settings to upload photos.',
+        variant: 'error',
+      });
       return;
     }
 
@@ -392,6 +401,46 @@ export function MediaPromptsScreen({
     }));
   };
 
+  const handleSetMainSlot = (fromIndex: 0 | 1 | 2 | 3) => {
+    if (fromIndex === 0) return;
+    setSlots((prev) => {
+      const slotZero = prev.find((s) => s.slotIndex === 0);
+      const slotTarget = prev.find((s) => s.slotIndex === fromIndex);
+      if (!slotZero || !slotTarget) return prev;
+
+      const nextZero: MediaSlotState = {
+        ...slotTarget,
+        slotIndex: 0,
+        ...(slotTarget.uploaded
+          ? { uploaded: { ...slotTarget.uploaded, slotIndex: 0 } }
+          : {}),
+      };
+      const nextTarget: MediaSlotState = {
+        ...slotZero,
+        slotIndex: fromIndex,
+        ...(slotZero.uploaded
+          ? { uploaded: { ...slotZero.uploaded, slotIndex: fromIndex } }
+          : {}),
+      };
+
+      return prev.map((item) => {
+        if (item.slotIndex === 0) return nextZero;
+        if (item.slotIndex === fromIndex) return nextTarget;
+        return item;
+      });
+    });
+    setToast({ title: 'Main photo updated', variant: 'success' });
+  };
+
+  const handlePressSlot = (slotIndex: 0 | 1 | 2 | 3) => {
+    const target = slots.find((s) => s.slotIndex === slotIndex);
+    if (target?.status === 'uploaded') {
+      setActionSlotIndex(slotIndex);
+      return;
+    }
+    void handlePickMedia(slotIndex);
+  };
+
   const handleContinue = async () => {
     if (!isFormReady || isSubmitting) return;
     setIsSubmitting(true);
@@ -427,6 +476,7 @@ export function MediaPromptsScreen({
     >
       <MediaPromptsBackground />
       <TempLogoutButton />
+      <LavenderToast toast={toast} onDismiss={() => setToast(null)} />
 
       <ScrollView
         style={styles.flex}
@@ -475,7 +525,7 @@ export function MediaPromptsScreen({
               >
                 <MediaUploadSlot
                   slot={slot}
-                  onPick={(i) => void handlePickMedia(i)}
+                  onPressSlot={handlePressSlot}
                   onRemove={handleRemoveSlot}
                   onRetry={handleRetrySlot}
                 />
@@ -607,6 +657,70 @@ export function MediaPromptsScreen({
         }}
         onClose={() => setActiveTextPrompt(null)}
       />
+
+      {/* Uploaded Photo Action Sheet */}
+      <Modal
+        visible={actionSlotIndex !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActionSlotIndex(null)}
+      >
+        <Pressable
+          style={styles.actionBackdrop}
+          onPress={() => setActionSlotIndex(null)}
+        >
+          <Pressable
+            style={[
+              styles.actionSheet,
+              { paddingBottom: Math.max(insets.bottom, 18) + 14 },
+            ]}
+            onPress={() => undefined}
+          >
+            <View style={styles.actionHandle} />
+            <Text style={styles.actionTitle}>
+              Photo {actionSlotIndex !== null ? actionSlotIndex + 1 : ''}
+            </Text>
+
+            {actionSlotIndex !== null && actionSlotIndex > 0 && (
+              <Pressable
+                onPress={() => {
+                  const idx = actionSlotIndex;
+                  setActionSlotIndex(null);
+                  handleSetMainSlot(idx);
+                }}
+                style={styles.actionOption}
+                accessibilityRole="button"
+              >
+                <Text style={styles.actionOptionText}>Set as Main Photo</Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              onPress={() => {
+                const idx = actionSlotIndex;
+                setActionSlotIndex(null);
+                if (idx !== null) void handlePickMedia(idx);
+              }}
+              style={styles.actionOption}
+              accessibilityRole="button"
+            >
+              <Text style={styles.actionOptionText}>Replace Photo</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const idx = actionSlotIndex;
+                setActionSlotIndex(null);
+                if (idx !== null) handleRemoveSlot(idx);
+              }}
+              style={[styles.actionOption, styles.actionDangerOption]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.actionDangerText}>Remove Photo</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -651,7 +765,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: fonts.medium,
     fontSize: 12.5,
-    color: '#D92D69',
+    color: colors.error,
   },
   promptsHeader: {
     alignItems: 'center',
@@ -670,7 +784,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 19,
-    color: '#5C1B99',
+    color: colors.textSubtitleDark,
     textAlign: 'center',
   },
   promptsStack: {
@@ -685,6 +799,59 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: fonts.medium,
     fontSize: 13,
-    color: '#D92D69',
+    color: colors.error,
+  },
+  actionBackdrop: {
+    flex: 1,
+    backgroundColor: colors.backdropModal,
+    justifyContent: 'flex-end',
+  },
+  actionSheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderColor: colors.borderSheet,
+    gap: 10,
+  },
+  actionHandle: {
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderChipSoft,
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  actionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: colors.brandPrimary,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  actionOption: {
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceSelectedBand,
+    borderWidth: 1,
+    borderColor: colors.borderChipSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionOptionText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    color: colors.brandPrimary,
+  },
+  actionDangerOption: {
+    backgroundColor: colors.toastErrorBg,
+    borderColor: colors.error,
+  },
+  actionDangerText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    color: colors.error,
   },
 });

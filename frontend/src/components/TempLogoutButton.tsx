@@ -47,9 +47,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: colors.surfaceTranslucentPill,
     borderWidth: 1,
-    borderColor: '#DFC5FA',
+    borderColor: colors.borderChipSoft,
   },
   label: {
     fontFamily: fonts.semiBold,

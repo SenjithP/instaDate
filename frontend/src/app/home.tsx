@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDFBFE',
+    backgroundColor: colors.canvasBase,
   },
   container: {
     flex: 1,
@@ -85,10 +85,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: colors.surfaceWhiteTranslucent,
     borderRadius: 26,
     borderWidth: 1.2,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     padding: 24,
     alignItems: 'center',
   },

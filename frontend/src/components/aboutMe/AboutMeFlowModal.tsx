@@ -281,9 +281,9 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    backgroundColor: colors.surfaceTranslucentChip,
     borderWidth: 1,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -303,10 +303,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   progressSegmentActive: {
-    backgroundColor: '#55109B',
+    backgroundColor: colors.brandSecondary,
   },
   progressSegmentInactive: {
-    backgroundColor: '#E3C9F9',
+    backgroundColor: colors.progressInactive,
   },
   scrollContent: {
     flexGrow: 1,

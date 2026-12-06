@@ -106,10 +106,10 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: colors.surfaceWhiteTranslucent,
     borderRadius: 20,
     borderWidth: 1.2,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     paddingHorizontal: 14,
     paddingVertical: 13,
     ...Platform.select({
@@ -132,14 +132,14 @@ const styles = StyleSheet.create({
     }),
   },
   cardCompleted: {
-    borderColor: '#9C5CE8',
-    backgroundColor: '#FCF8FF',
+    borderColor: colors.cardCompletedBorder,
+    backgroundColor: colors.cardCompletedBg,
   },
   iconBadge: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#F3E7FE',
+    backgroundColor: colors.cardIconBadgeBg,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 13,
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 17,
-    color: '#732BB5',
+    color: colors.textCardSubtitle,
   },
   answerPreview: {
     fontFamily: fonts.medium,
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#6E14B5',
+    backgroundColor: colors.textSubtlePurple,
     justifyContent: 'center',
     alignItems: 'center',
   },

@@ -77,7 +77,7 @@ export function SelectablePillChip({
       >
         {selected ? (
           <LinearGradient
-            colors={['#7419BD', '#521596', '#44167F']}
+            colors={colors.chipSelectedGradient}
             start={{ x: 0, y: 0.5 }}
             end={{ x: 1, y: 0.5 }}
             style={styles.selectedGradient}
@@ -109,8 +109,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.1,
   },
   chipUnselected: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderColor: '#E1C7FA',
+    backgroundColor: colors.surfaceWhiteTranslucent,
+    borderColor: colors.borderChipWhite,
     paddingHorizontal: 14,
     paddingVertical: 9,
     ...Platform.select({
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     }),
   },
   chipSelectedShadow: {
-    borderColor: '#521596',
+    borderColor: colors.borderChipSelected,
     ...Platform.select({
       ios: {
         shadowColor: colors.brandPrimary,

@@ -35,7 +35,7 @@ export interface MediaSlotState {
 
 interface MediaUploadSlotProps {
   slot: MediaSlotState;
-  onPick: (slotIndex: 0 | 1 | 2 | 3) => void;
+  onPressSlot: (slotIndex: 0 | 1 | 2 | 3) => void;
   onRemove: (slotIndex: 0 | 1 | 2 | 3) => void;
   onRetry: (slotIndex: 0 | 1 | 2 | 3) => void;
 }
@@ -47,7 +47,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export function MediaUploadSlot({
   slot,
-  onPick,
+  onPressSlot,
   onRemove,
   onRetry,
 }: MediaUploadSlotProps) {
@@ -81,14 +81,14 @@ export function MediaUploadSlot({
             return;
           }
           if (slot.status !== 'uploading') {
-            onPick(slot.slotIndex);
+            onPressSlot(slot.slotIndex);
           }
         }}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         accessibilityRole="button"
         accessibilityLabel={`Photo slot ${slot.slotIndex + 1}`}
-        accessibilityHint="Opens photo library to choose a photo"
+        accessibilityHint="Opens photo library or photo options"
         style={[
           styles.slotBox,
           slot.status === 'uploaded' && styles.slotUploaded,
@@ -105,6 +105,11 @@ export function MediaUploadSlot({
               style={styles.previewImage}
               resizeMode="cover"
             />
+            {slot.slotIndex === 0 && slot.status === 'uploaded' && (
+              <View style={styles.mainBadge}>
+                <Text style={styles.mainBadgeText}>Main</Text>
+              </View>
+            )}
           </Animated.View>
         ) : (
           <View style={styles.placeholderIcon}>
@@ -120,7 +125,7 @@ export function MediaUploadSlot({
                 cx={RING_SIZE / 2}
                 cy={RING_SIZE / 2}
                 r={RING_RADIUS}
-                stroke="rgba(255,255,255,0.28)"
+                stroke={colors.slotProgressTrack}
                 strokeWidth={RING_STROKE}
                 fill="none"
               />
@@ -154,13 +159,13 @@ export function MediaUploadSlot({
         )}
       </Pressable>
 
-      {/* Remove button when media is attached */}
+      {/* Remove button when photo is attached */}
       {(slot.status === 'uploaded' || slot.status === 'error') && (
         <Pressable
           onPress={() => onRemove(slot.slotIndex)}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={`Remove media from slot ${slot.slotIndex + 1}`}
+          accessibilityLabel={`Remove photo from slot ${slot.slotIndex + 1}`}
           style={styles.removeBtn}
         >
           <CloseSmallIcon size={10} color={colors.white} />
@@ -181,8 +186,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#D4B4F8',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: colors.slotBorderDashed,
+    backgroundColor: colors.slotBackground,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
@@ -207,12 +212,12 @@ const styles = StyleSheet.create({
   },
   slotUploaded: {
     borderStyle: 'solid',
-    borderColor: '#7D09C7',
+    borderColor: colors.borderInputFocused,
     borderWidth: 1.5,
   },
   slotError: {
     borderStyle: 'solid',
-    borderColor: '#D92D69',
+    borderColor: colors.error,
     borderWidth: 1.5,
   },
   placeholderIcon: {
@@ -223,14 +228,20 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  videoBadge: {
+  mainBadge: {
     position: 'absolute',
-    bottom: 6,
-    left: 6,
-    backgroundColor: 'rgba(68, 22, 127, 0.78)',
-    borderRadius: 8,
-    paddingHorizontal: 5,
-    paddingVertical: 3,
+    bottom: 5,
+    left: 5,
+    backgroundColor: colors.brandPrimary,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  mainBadgeText: {
+    fontFamily: fonts.bold,
+    fontSize: 9.5,
+    color: colors.white,
+    letterSpacing: 0.2,
   },
   progressOverlay: {
     position: 'absolute',
@@ -238,7 +249,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(42, 12, 82, 0.56)',
+    backgroundColor: colors.slotOverlay,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -254,12 +265,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(42, 12, 82, 0.52)',
+    backgroundColor: colors.slotOverlay,
     justifyContent: 'center',
     alignItems: 'center',
   },
   retryPill: {
-    backgroundColor: '#D92D69',
+    backgroundColor: colors.error,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -276,7 +287,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#44167F',
+    backgroundColor: colors.brandPrimary,
     borderWidth: 1.5,
     borderColor: colors.white,
     justifyContent: 'center',

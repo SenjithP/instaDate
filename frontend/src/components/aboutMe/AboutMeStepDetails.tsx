@@ -88,7 +88,7 @@ export function AboutMeStepDetails({
         <PillTextInput
           label="1. Occupation"
           placeholder="What do you do?"
-          icon={<BriefcaseOutlineIcon size={20} color="#5B1F99" />}
+          icon={<BriefcaseOutlineIcon size={20} color={colors.iconPrimary} />}
           value={draft.occupation}
           onChangeText={(occupation) => onUpdate({ occupation })}
           maxLength={80}
@@ -103,7 +103,7 @@ export function AboutMeStepDetails({
         <PillTextInput
           label="2. Lives in"
           placeholder="City you are living in"
-          icon={<MapPinOutlineIcon size={20} color="#5B1F99" />}
+          icon={<MapPinOutlineIcon size={20} color={colors.iconPrimary} />}
           value={draft.livesIn}
           onChangeText={(livesIn) => onUpdate({ livesIn })}
           maxLength={80}
@@ -130,7 +130,7 @@ export function AboutMeStepDetails({
               value={languageQuery}
               onChangeText={setLanguageQuery}
               placeholder="Search or add a language..."
-              placeholderTextColor="#9A71C4"
+              placeholderTextColor={colors.textPlaceholder}
               maxLength={40}
               style={styles.searchInput}
               returnKeyType="done"
@@ -210,16 +210,16 @@ const styles = StyleSheet.create({
   countText: {
     fontFamily: fonts.semiBold,
     fontSize: 12.5,
-    color: '#732BB5',
+    color: colors.textCardSubtitle,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 44,
     borderRadius: layout.pillRadius,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: colors.surfaceWhiteTranslucent,
     borderWidth: 1.2,
-    borderColor: '#E2C9F9',
+    borderColor: colors.borderInput,
     paddingHorizontal: 16,
     marginBottom: 12,
   },
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   addBtn: {
-    backgroundColor: '#6E14B5',
+    backgroundColor: colors.textSubtlePurple,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,

@@ -1,12 +1,13 @@
 import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { colors } from '../theme/tokens';
 
 interface IconProps {
   size?: number;
   color?: string;
 }
 
-export function CameraOutlineIcon({ size = 26, color = '#44167F' }: IconProps) {
+export function CameraOutlineIcon({ size = 26, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -21,7 +22,7 @@ export function CameraOutlineIcon({ size = 26, color = '#44167F' }: IconProps) {
   );
 }
 
-export function VideoOutlineIcon({ size = 26, color = '#44167F' }: IconProps) {
+export function VideoOutlineIcon({ size = 26, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect
@@ -47,7 +48,7 @@ export function VideoOutlineIcon({ size = 26, color = '#44167F' }: IconProps) {
   );
 }
 
-export function HeartOutlineIcon({ size = 22, color = '#44167F' }: IconProps) {
+export function HeartOutlineIcon({ size = 22, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -61,7 +62,7 @@ export function HeartOutlineIcon({ size = 22, color = '#44167F' }: IconProps) {
   );
 }
 
-export function ChatBubbleOutlineIcon({ size = 22, color = '#44167F' }: IconProps) {
+export function ChatBubbleOutlineIcon({ size = 22, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -78,7 +79,7 @@ export function ChatBubbleOutlineIcon({ size = 22, color = '#44167F' }: IconProp
   );
 }
 
-export function ChevronRightIcon({ size = 20, color = '#44167F' }: IconProps) {
+export function ChevronRightIcon({ size = 20, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -92,7 +93,7 @@ export function ChevronRightIcon({ size = 20, color = '#44167F' }: IconProps) {
   );
 }
 
-export function CheckBadgeIcon({ size = 18, color = '#FFFFFF' }: IconProps) {
+export function CheckBadgeIcon({ size = 18, color = colors.white }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -106,7 +107,7 @@ export function CheckBadgeIcon({ size = 18, color = '#FFFFFF' }: IconProps) {
   );
 }
 
-export function CloseSmallIcon({ size = 12, color = '#FFFFFF' }: IconProps) {
+export function CloseSmallIcon({ size = 12, color = colors.white }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path

@@ -1,12 +1,13 @@
 import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { colors } from '../../theme/tokens';
 
 interface IconProps {
   size?: number;
   color?: string;
 }
 
-export function BackArrowIcon({ size = 22, color = '#44167F' }: IconProps) {
+export function BackArrowIcon({ size = 22, color = colors.brandPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -20,7 +21,7 @@ export function BackArrowIcon({ size = 22, color = '#44167F' }: IconProps) {
   );
 }
 
-export function BriefcaseOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps) {
+export function BriefcaseOutlineIcon({ size = 20, color = colors.iconPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect
@@ -46,7 +47,7 @@ export function BriefcaseOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps
   );
 }
 
-export function MapPinOutlineIcon({ size = 20, color = '#5B1F99' }: IconProps) {
+export function MapPinOutlineIcon({ size = 20, color = colors.iconPrimary }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path

@@ -87,7 +87,7 @@ export function PromptEditorSheet({
                 value={text}
                 onChangeText={(next) => setText(next.slice(0, PROMPT_MAX_LENGTH))}
                 placeholder={prompt.placeholder}
-                placeholderTextColor="#9A71C4"
+                placeholderTextColor={colors.textPlaceholder}
                 multiline
                 maxLength={PROMPT_MAX_LENGTH}
                 autoFocus
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(34, 10, 66, 0.42)',
+    backgroundColor: colors.backdropModal,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -142,13 +142,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderColor: '#EAD5FC',
+    borderColor: colors.borderSheet,
   },
   handle: {
     width: 42,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#DFC5FA',
+    backgroundColor: colors.borderChipSoft,
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#F3E7FE',
+    backgroundColor: colors.cardIconBadgeBg,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -177,21 +177,21 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: fonts.regular,
     fontSize: 13,
-    color: '#732BB5',
+    color: colors.textCardSubtitle,
     marginTop: 2,
   },
   cancelText: {
     fontFamily: fonts.semiBold,
     fontSize: 14.5,
-    color: '#8E60C6',
+    color: colors.textMuted,
   },
   inputBox: {
     minHeight: 120,
     maxHeight: 160,
     borderRadius: 18,
     borderWidth: 1.3,
-    borderColor: '#DFC5FA',
-    backgroundColor: '#FCF8FF',
+    borderColor: colors.borderChipSoft,
+    backgroundColor: colors.cardCompletedBg,
     padding: 14,
   },
   textInput: {
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   hintText: {
     fontFamily: fonts.medium,
     fontSize: 12.5,
-    color: '#8E60C6',
+    color: colors.textMuted,
   },
   counterText: {
     fontFamily: fonts.bold,
@@ -220,6 +220,6 @@ const styles = StyleSheet.create({
     color: colors.brandPrimary,
   },
   counterMuted: {
-    color: '#9A71C4',
+    color: colors.textPlaceholder,
   },
 });
