@@ -29,19 +29,23 @@ import {
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { UserOutlineIcon } from '../components/ProfileFieldIcons';
 import { PromptCard } from '../components/PromptCard';
-import { PromptEditorSheet } from '../components/PromptEditorSheet';
 import { TempLogoutButton } from '../components/TempLogoutButton';
 import { AboutMeFlowModal } from '../components/aboutMe/AboutMeFlowModal';
+import { DateVibesFlowModal } from '../components/dateVibes/DateVibesFlowModal';
+import { LetsChatFlowModal } from '../components/letsChat/LetsChatFlowModal';
 import {
   PROMPT_CONFIGS,
   formatAboutMePreview,
+  formatDateVibesPreview,
+  formatLetsChatAboutPreview,
   inferMimeTypeFromAsset,
   mediaPromptsFormSchema,
   validateLocalMediaAsset,
   type AboutMeDetails,
+  type DateVibesDetails,
+  type LetsChatAboutDetails,
   type MediaItemPayload,
   type MediaType,
-  type PromptConfig,
   type PromptKey,
   type UserPromptsPayload,
 } from '../schemas/mediaPromptsSchema';
@@ -115,16 +119,16 @@ export function MediaPromptsScreen({
   const [aboutMe, setAboutMe] = useState<AboutMeDetails | null>(
     () => initialPrompts?.about_me ?? null
   );
-  const [dateVibes, setDateVibes] = useState(
-    () => initialPrompts?.date_vibes ?? ''
+  const [dateVibes, setDateVibes] = useState<DateVibesDetails | null>(
+    () => initialPrompts?.date_vibes ?? null
   );
-  const [letsChatAbout, setLetsChatAbout] = useState(
-    () => initialPrompts?.lets_chat_about ?? ''
-  );
+  const [letsChatAbout, setLetsChatAbout] =
+    useState<LetsChatAboutDetails | null>(
+      () => initialPrompts?.lets_chat_about ?? null
+    );
   const [isAboutMeOpen, setIsAboutMeOpen] = useState(false);
-  const [activeTextPrompt, setActiveTextPrompt] = useState<PromptConfig | null>(
-    null
-  );
+  const [isDateVibesOpen, setIsDateVibesOpen] = useState(false);
+  const [isLetsChatOpen, setIsLetsChatOpen] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -516,8 +520,8 @@ export function MediaPromptsScreen({
                 promptConfig.key === 'about_me'
                   ? formatAboutMePreview(aboutMe)
                   : promptConfig.key === 'date_vibes'
-                    ? dateVibes
-                    : letsChatAbout;
+                    ? formatDateVibesPreview(dateVibes)
+                    : formatLetsChatAboutPreview(letsChatAbout);
 
               return (
                 <Animated.View
@@ -538,8 +542,10 @@ export function MediaPromptsScreen({
                     onPress={() => {
                       if (promptConfig.key === 'about_me') {
                         setIsAboutMeOpen(true);
+                      } else if (promptConfig.key === 'date_vibes') {
+                        setIsDateVibesOpen(true);
                       } else {
-                        setActiveTextPrompt(promptConfig);
+                        setIsLetsChatOpen(true);
                       }
                     }}
                   />
@@ -585,27 +591,26 @@ export function MediaPromptsScreen({
         onClose={() => setIsAboutMeOpen(false)}
       />
 
-      <PromptEditorSheet
-        key={activeTextPrompt?.key ?? 'closed'}
-        prompt={activeTextPrompt}
-        icon={activeTextPrompt ? getPromptIcon(activeTextPrompt.key) : null}
-        initialValue={
-          activeTextPrompt?.key === 'date_vibes'
-            ? dateVibes
-            : activeTextPrompt?.key === 'lets_chat_about'
-              ? letsChatAbout
-              : ''
-        }
-        onSave={(value) => {
-          if (!activeTextPrompt) return;
-          if (activeTextPrompt.key === 'date_vibes') {
-            setDateVibes(value);
-          } else if (activeTextPrompt.key === 'lets_chat_about') {
-            setLetsChatAbout(value);
-          }
-          setActiveTextPrompt(null);
+      <DateVibesFlowModal
+        key={isDateVibesOpen ? 'date-vibes-open' : 'date-vibes-closed'}
+        visible={isDateVibesOpen}
+        initialValue={dateVibes}
+        onComplete={(details) => {
+          setDateVibes(details);
+          setIsDateVibesOpen(false);
         }}
-        onClose={() => setActiveTextPrompt(null)}
+        onClose={() => setIsDateVibesOpen(false)}
+      />
+
+      <LetsChatFlowModal
+        key={isLetsChatOpen ? 'lets-chat-open' : 'lets-chat-closed'}
+        visible={isLetsChatOpen}
+        initialValue={letsChatAbout}
+        onComplete={(details) => {
+          setLetsChatAbout(details);
+          setIsLetsChatOpen(false);
+        }}
+        onClose={() => setIsLetsChatOpen(false)}
       />
     </LinearGradient>
   );

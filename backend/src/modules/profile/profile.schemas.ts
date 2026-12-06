@@ -32,6 +32,79 @@ export const PETS_OPTIONS = [
 export const DIET_OPTIONS = ['Veg', 'Non-veg', 'Vegan', 'Eggetarian', 'Other'] as const;
 export const PERSONALITY_TYPE_OPTIONS = ['Introvert', 'Extrovert', 'Ambivert'] as const;
 
+export const IDEAL_FIRST_DATE_OPTIONS = [
+  'Coffee',
+  'Walk',
+  'Dinner',
+  'Live music',
+  'Games night',
+  'Surprise me',
+] as const;
+export const BEST_TIME_OF_DAY_OPTIONS = [
+  'Morning',
+  'Afternoon',
+  'Evening',
+  'Late night',
+] as const;
+export const BUDGET_VIBE_OPTIONS = ['Chill', 'Nice', 'Treat'] as const;
+export const TRAVEL_DISTANCE_OPTIONS = [
+  'Under 2 km',
+  '2-5 km',
+  '5-10 km',
+  'Any distance',
+] as const;
+export const WHO_PAYS_OPTIONS = [
+  "I'll pay",
+  'Split it',
+  'Take turns',
+  'Open to talk',
+] as const;
+export const MEETING_PLACE_OPTIONS = [
+  'Public place',
+  'Casual spot',
+  'Outdoors',
+  'Open to ideas',
+] as const;
+export const READY_WITHIN_OPTIONS = [
+  '30 min',
+  '1 hour',
+  'Tonight',
+  'This week',
+] as const;
+
+export const CHAT_TOPIC_OPTIONS = [
+  'Movies',
+  'Music',
+  'Travel',
+  'Startups',
+  'Food',
+  'Fitness',
+  'Books',
+  'Gaming',
+  'Cricket',
+  'Tech',
+  'Art',
+  'Memes',
+] as const;
+export const CHAT_PREFERENCE_OPTIONS = [
+  'Quick replies',
+  'Deep talks',
+  'Voice notes',
+  'Video first',
+] as const;
+export const REPLY_SPEED_OPTIONS = [
+  'Instantly',
+  'Within an hour',
+  'Same day',
+  'Whenever',
+] as const;
+export const HUMOR_OPTIONS = [
+  'Dry',
+  'Silly',
+  'Sarcastic',
+  'Wholesome',
+] as const;
+
 export const IMAGE_MIME_TYPES = [
   'image/jpeg',
   'image/png',
@@ -340,6 +413,75 @@ const mediaItemSchema = z
     }
   });
 
+export const dateVibesDetailsSchema = z.object({
+  idealFirstDate: z.enum(IDEAL_FIRST_DATE_OPTIONS, {
+    required_error: 'Please select your ideal first date',
+    invalid_type_error: 'Invalid ideal first date option',
+  }),
+  bestTimeOfDay: z.enum(BEST_TIME_OF_DAY_OPTIONS, {
+    required_error: 'Please select your best time of day',
+    invalid_type_error: 'Invalid best time of day option',
+  }),
+  budgetVibe: z.enum(BUDGET_VIBE_OPTIONS, {
+    required_error: 'Please select your budget vibe',
+    invalid_type_error: 'Invalid budget vibe option',
+  }),
+  travelDistance: z.enum(TRAVEL_DISTANCE_OPTIONS, {
+    required_error: 'Please select how far you will travel',
+    invalid_type_error: 'Invalid travel distance option',
+  }),
+  whoPays: z.enum(WHO_PAYS_OPTIONS, {
+    required_error: 'Please select who pays',
+    invalid_type_error: 'Invalid who pays option',
+  }),
+  meetingPlace: z.enum(MEETING_PLACE_OPTIONS, {
+    required_error: 'Please select where you like to meet',
+    invalid_type_error: 'Invalid meeting place option',
+  }),
+  readyWithin: z.enum(READY_WITHIN_OPTIONS, {
+    required_error: 'Please select when you are ready for a date',
+    invalid_type_error: 'Invalid ready within option',
+  }),
+  perfectFirstDate: sanitizedTextSchema('My perfect first date', 3, 150),
+  goToDateSpot: sanitizedTextSchema('My go-to date spot', 2, 120),
+  winMeOver: sanitizedTextSchema("You'll win me over if", 3, 150),
+});
+
+export const letsChatAboutDetailsSchema = z.object({
+  topics: z
+    .array(
+      z.enum(CHAT_TOPIC_OPTIONS, {
+        invalid_type_error: 'Invalid chat topic',
+      }),
+      { required_error: 'Please select at least 1 topic' }
+    )
+    .min(1, 'Please select at least 1 topic')
+    .max(5, 'You can select up to 5 topics')
+    .superRefine((items, ctx) => {
+      if (new Set(items).size !== items.length) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Duplicate topics are not allowed',
+        });
+      }
+    }),
+  chatPreference: z.enum(CHAT_PREFERENCE_OPTIONS, {
+    required_error: 'Please select your chat preference',
+    invalid_type_error: 'Invalid chat preference option',
+  }),
+  replySpeed: z.enum(REPLY_SPEED_OPTIONS, {
+    required_error: 'Please select your reply speed',
+    invalid_type_error: 'Invalid reply speed option',
+  }),
+  humor: z.enum(HUMOR_OPTIONS, {
+    required_error: 'Please select your humor style',
+    invalid_type_error: 'Invalid humor option',
+  }),
+  askMeAbout: sanitizedTextSchema('Ask me about', 2, 150),
+  debateMeOn: sanitizedTextSchema('Debate me on', 2, 150),
+  talkForHoursAbout: sanitizedTextSchema('I could talk for hours about', 2, 150),
+});
+
 export const mediaPromptsSchema = z.object({
   media: z
     .array(mediaItemSchema, { required_error: 'media is required' })
@@ -381,8 +523,8 @@ export const mediaPromptsSchema = z.object({
   prompts: z.object(
     {
       about_me: aboutMeDetailsSchema,
-      date_vibes: promptFieldSchema('Date vibes'),
-      lets_chat_about: promptFieldSchema("Let's chat about"),
+      date_vibes: dateVibesDetailsSchema,
+      lets_chat_about: letsChatAboutDetailsSchema,
     },
     { required_error: 'prompts are required' }
   ),

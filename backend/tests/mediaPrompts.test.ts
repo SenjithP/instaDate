@@ -68,10 +68,33 @@ const VALID_ABOUT_ME = {
   languages: ['English', 'Hindi', 'Kannada'],
 };
 
+const VALID_DATE_VIBES = {
+  idealFirstDate: 'Coffee' as const,
+  bestTimeOfDay: 'Evening' as const,
+  budgetVibe: 'Chill' as const,
+  travelDistance: '2-5 km' as const,
+  whoPays: 'Split it' as const,
+  meetingPlace: 'Casual spot' as const,
+  readyWithin: '1 hour' as const,
+  perfectFirstDate: 'Specialty coffee and a quiet walk by the lake',
+  goToDateSpot: 'Third Wave Coffee Roasters',
+  winMeOver: 'You bring good playlists and genuine curiosity',
+};
+
+const VALID_LETS_CHAT_ABOUT = {
+  topics: ['Movies', 'Travel', 'Tech'] as const,
+  chatPreference: 'Quick replies' as const,
+  replySpeed: 'Within an hour' as const,
+  humor: 'Wholesome' as const,
+  askMeAbout: 'Indie films and hidden coffee spots',
+  debateMeOn: 'Pineapple belongs on pizza',
+  talkForHoursAbout: 'Road trips and great soundtracks',
+};
+
 const VALID_PROMPTS = {
   about_me: VALID_ABOUT_ME,
-  date_vibes: 'Sunset walks by the water followed by street tacos and gelato.',
-  lets_chat_about: 'Your favorite travel memory or the last book you could not put down.',
+  date_vibes: VALID_DATE_VIBES,
+  lets_chat_about: VALID_LETS_CHAT_ABOUT,
 };
 
 describe('Media & Prompts Onboarding Suite', () => {
@@ -284,7 +307,56 @@ describe('Media & Prompts Onboarding Suite', () => {
           languages: ['English', 'Hindi', 'Kannada', 'Malayalam', 'Tamil', 'Telugu'],
         },
       },
-      { ...VALID_PROMPTS, date_vibes: '<script>x</script>hi' },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, idealFirstDate: 'Skydiving' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, bestTimeOfDay: 'Midnight' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, budgetVibe: 'Luxury' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, travelDistance: '50 km' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, whoPays: 'Free' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, meetingPlace: 'Private' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, readyWithin: 'Next year' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, perfectFirstDate: 'Hi' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, goToDateSpot: 'A' } },
+      { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, winMeOver: 'No' } },
+      { ...VALID_PROMPTS, lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, topics: [] } },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: {
+          ...VALID_LETS_CHAT_ABOUT,
+          topics: ['Movies', 'Music', 'Travel', 'Food', 'Tech', 'Art'],
+        },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, topics: ['Movies', 'Movies'] },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, topics: ['Politics'] },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, chatPreference: 'Carrier pigeon' },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, replySpeed: 'Next month' },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, humor: 'None' },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, askMeAbout: '<script>x</script>' },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, debateMeOn: 'X' },
+      },
+      {
+        ...VALID_PROMPTS,
+        lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, talkForHoursAbout: 'Y' },
+      },
     ];
 
     for (const prompts of invalidStructuredCases) {
@@ -338,7 +410,16 @@ describe('Media & Prompts Onboarding Suite', () => {
             livesIn: '  <i>Bengaluru</i>  ',
             languages: ['English', 'english', 'Hindi'],
           },
-          date_vibes: '<b>Sunset</b> walks by the water and street tacos.',
+          date_vibes: {
+            ...VALID_DATE_VIBES,
+            perfectFirstDate: '<b>Coffee</b> and a sunset walk by the lake',
+            goToDateSpot: '  <i>Blue Tokai</i>  ',
+          },
+          lets_chat_about: {
+            ...VALID_LETS_CHAT_ABOUT,
+            askMeAbout: '<b>Travel</b> stories and your favorite playlists.',
+            debateMeOn: '  <i>Cats</i> vs dogs  ',
+          },
         },
       },
     });
@@ -354,7 +435,18 @@ describe('Media & Prompts Onboarding Suite', () => {
               livesIn: string;
               languages: string[];
             };
-            date_vibes: string;
+            date_vibes: {
+              idealFirstDate: string;
+              readyWithin: string;
+              perfectFirstDate: string;
+              goToDateSpot: string;
+            };
+            lets_chat_about: {
+              topics: string[];
+              chatPreference: string;
+              askMeAbout: string;
+              debateMeOn: string;
+            };
           };
           media: Array<{ slotIndex: number; type: string }>;
         };
@@ -365,10 +457,27 @@ describe('Media & Prompts Onboarding Suite', () => {
     assert.equal(userAfterPhotos.prompts.about_me.occupation, 'Product Designer');
     assert.equal(userAfterPhotos.prompts.about_me.livesIn, 'Bengaluru');
     assert.deepEqual(userAfterPhotos.prompts.about_me.languages, ['English', 'Hindi']);
+    assert.equal(userAfterPhotos.prompts.date_vibes.idealFirstDate, 'Coffee');
+    assert.equal(userAfterPhotos.prompts.date_vibes.readyWithin, '1 hour');
     assert.equal(
-      userAfterPhotos.prompts.date_vibes,
-      'Sunset walks by the water and street tacos.'
+      userAfterPhotos.prompts.date_vibes.perfectFirstDate,
+      'Coffee and a sunset walk by the lake'
     );
+    assert.equal(userAfterPhotos.prompts.date_vibes.goToDateSpot, 'Blue Tokai');
+    assert.deepEqual(userAfterPhotos.prompts.lets_chat_about.topics, [
+      'Movies',
+      'Travel',
+      'Tech',
+    ]);
+    assert.equal(
+      userAfterPhotos.prompts.lets_chat_about.chatPreference,
+      'Quick replies'
+    );
+    assert.equal(
+      userAfterPhotos.prompts.lets_chat_about.askMeAbout,
+      'Travel stories and your favorite playlists.'
+    );
+    assert.equal(userAfterPhotos.prompts.lets_chat_about.debateMeOn, 'Cats vs dogs');
     assert.equal(userAfterPhotos.media.length, 4);
 
     // 2. Replace with 4 new photos -> triggers async orphan cleanup for the 4 old photos
