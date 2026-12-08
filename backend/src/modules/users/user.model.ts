@@ -56,8 +56,16 @@ const userSchema = new Schema(
         'PROFILE_BASIC_COMPLETED',
         'MEDIA_PROMPTS_COMPLETED',
         'VERIFIED_COMPLETED',
+        'ONBOARDING_COMPLETED',
       ],
       default: 'NONE',
+    },
+    isOnboardingComplete: {
+      type: Boolean,
+      default: false,
+    },
+    onboardingCompletedAt: {
+      type: Date,
     },
     isPhotoVerified: {
       type: Boolean,
@@ -65,6 +73,30 @@ const userSchema = new Schema(
     },
     photoVerifiedAt: {
       type: Date,
+    },
+    permissions: {
+      type: new Schema(
+        {
+          location: { type: Boolean, default: false },
+          notifications: { type: Boolean, default: false },
+          camera: { type: Boolean, default: false },
+        },
+        { _id: false }
+      ),
+    },
+    geoLocation: {
+      type: new Schema(
+        {
+          type: { type: String, enum: ['Point'], default: 'Point' },
+          coordinates: { type: [Number], required: true }, // [longitude, latitude]
+        },
+        { _id: false }
+      ),
+    },
+    pushToken: {
+      type: String,
+      trim: true,
+      select: false,
     },
     media: {
       type: [
@@ -282,6 +314,7 @@ userSchema.index({ 'prompts.date_vibes.idealFirstDate': 1 });
 userSchema.index({ 'prompts.date_vibes.readyWithin': 1 });
 userSchema.index({ 'prompts.date_vibes.travelDistance': 1 });
 userSchema.index({ 'prompts.lets_chat_about.topics': 1 });
+userSchema.index({ geoLocation: '2dsphere' }, { sparse: true });
 
 export type UserDocument = InferSchemaType<typeof userSchema> & {
   _id: mongoose.Types.ObjectId;

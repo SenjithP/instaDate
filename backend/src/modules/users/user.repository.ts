@@ -9,7 +9,19 @@ export type OnboardingStep =
   | 'NONE'
   | 'PROFILE_BASIC_COMPLETED'
   | 'MEDIA_PROMPTS_COMPLETED'
-  | 'VERIFIED_COMPLETED';
+  | 'VERIFIED_COMPLETED'
+  | 'ONBOARDING_COMPLETED';
+
+export interface UserPermissions {
+  location: boolean;
+  notifications: boolean;
+  camera: boolean;
+}
+
+export interface UserGeoLocation {
+  type: 'Point';
+  coordinates: [number, number]; // [longitude, latitude]
+}
 export type MediaType = 'image' | 'video';
 
 export interface UserMediaItem {
@@ -162,8 +174,13 @@ export interface UserRecord {
   interestedIn?: InterestedInOption;
   isProfileComplete: boolean;
   onboardingStep: OnboardingStep;
+  isOnboardingComplete: boolean;
+  onboardingCompletedAt?: Date;
   isPhotoVerified: boolean;
   photoVerifiedAt?: Date;
+  permissions?: UserPermissions;
+  geoLocation?: UserGeoLocation;
+  pushToken?: string;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
   profileCompletedAt?: Date;
@@ -195,8 +212,13 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
   onboardingStep?: OnboardingStep;
+  isOnboardingComplete?: boolean;
+  onboardingCompletedAt?: Date;
   isPhotoVerified?: boolean;
   photoVerifiedAt?: Date;
+  permissions?: UserPermissions;
+  geoLocation?: UserGeoLocation;
+  pushToken?: string;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
   profileCompletedAt?: Date;
@@ -220,8 +242,19 @@ function mapDoc(doc: {
   interestedIn?: string | null;
   isProfileComplete?: boolean | null;
   onboardingStep?: string | null;
+  isOnboardingComplete?: boolean | null;
+  onboardingCompletedAt?: Date | null;
   isPhotoVerified?: boolean | null;
   photoVerifiedAt?: Date | null;
+  permissions?: {
+    location?: boolean | null;
+    notifications?: boolean | null;
+    camera?: boolean | null;
+  } | null;
+  geoLocation?: {
+    type?: string | null;
+    coordinates?: number[] | null;
+  } | null;
   media?: Array<{
     slotIndex: number;
     publicId: string;
@@ -290,8 +323,34 @@ function mapDoc(doc: {
     ...(doc.interestedIn ? { interestedIn: doc.interestedIn as InterestedInOption } : {}),
     isProfileComplete: doc.isProfileComplete ?? false,
     onboardingStep: (doc.onboardingStep as OnboardingStep | undefined) ?? 'NONE',
+    isOnboardingComplete: doc.isOnboardingComplete ?? false,
+    ...(doc.onboardingCompletedAt
+      ? { onboardingCompletedAt: doc.onboardingCompletedAt }
+      : {}),
     isPhotoVerified: doc.isPhotoVerified ?? false,
     ...(doc.photoVerifiedAt ? { photoVerifiedAt: doc.photoVerifiedAt } : {}),
+    ...(doc.permissions
+      ? {
+          permissions: {
+            location: Boolean(doc.permissions.location),
+            notifications: Boolean(doc.permissions.notifications),
+            camera: Boolean(doc.permissions.camera),
+          },
+        }
+      : {}),
+    ...(doc.geoLocation &&
+    Array.isArray(doc.geoLocation.coordinates) &&
+    doc.geoLocation.coordinates.length === 2
+      ? {
+          geoLocation: {
+            type: 'Point' as const,
+            coordinates: [
+              doc.geoLocation.coordinates[0]!,
+              doc.geoLocation.coordinates[1]!,
+            ],
+          },
+        }
+      : {}),
     ...(doc.media && doc.media.length > 0
       ? {
           media: doc.media.map((m) => ({
@@ -369,7 +428,7 @@ function mapDoc(doc: {
 }
 
 const PUBLIC_PROJECTION =
-  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isPhotoVerified photoVerifiedAt media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
+  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isOnboardingComplete onboardingCompletedAt isPhotoVerified photoVerifiedAt permissions geoLocation media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
 
 export const userRepository = {
   async findById(id: string): Promise<UserRecord | null> {
@@ -446,6 +505,7 @@ export const userRepository = {
         ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {}),
         isProfileComplete: false,
         onboardingStep: 'NONE',
+        isOnboardingComplete: false,
         isPhotoVerified: false,
         providers: [...new Set(input.providers)],
         isActive: true,

@@ -2,10 +2,10 @@ import { cache } from '../../config/cache.js';
 import { NotFoundError } from '../../utils/errors.js';
 import { userRepository, type UserRecord } from './user.repository.js';
 
-export type PublicUserProfile = Omit<UserRecord, 'passwordHash'>;
+export type PublicUserProfile = Omit<UserRecord, 'passwordHash' | 'pushToken'>;
 
 function toPublicProfile(user: UserRecord): PublicUserProfile {
-  const { passwordHash: _omitted, ...publicFields } = user;
+  const { passwordHash: _omitted, pushToken: _omitPush, ...publicFields } = user;
   return publicFields;
 }
 

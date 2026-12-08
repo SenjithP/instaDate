@@ -8,6 +8,7 @@ import {
   mediaPromptsSchema,
   mediaUploadSignatureSchema,
   onboardingProfileSchema,
+  permissionsCompleteSchema,
   photoVerificationSubmitSchema,
 } from './profile.schemas.js';
 
@@ -18,6 +19,8 @@ export function createProfileRouter(): Router {
   router.use(authGuard);
 
   router.get('/', asyncHandler(profileController.getProfile));
+
+  router.get('/preview', asyncHandler(profileController.getProfilePreview));
 
   router.patch(
     '/onboarding',
@@ -49,6 +52,12 @@ export function createProfileRouter(): Router {
     verificationLimiter,
     validate({ body: photoVerificationSubmitSchema }),
     asyncHandler(profileController.submitVerification)
+  );
+
+  router.patch(
+    '/permissions-complete',
+    validate({ body: permissionsCompleteSchema }),
+    asyncHandler(profileController.completePermissions)
   );
 
   return router;

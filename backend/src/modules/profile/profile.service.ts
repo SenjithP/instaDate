@@ -15,12 +15,19 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
-import { userRepository } from '../users/user.repository.js';
+import {
+  userRepository,
+  type OnboardingStep,
+  type UserMediaItem,
+  type UserPermissions,
+  type UserPrompts,
+} from '../users/user.repository.js';
 import { userService, type PublicUserProfile } from '../users/user.service.js';
 import type {
   MediaPromptsInput,
   MediaUploadSignatureInput,
   OnboardingProfileInput,
+  PermissionsCompleteInput,
   PhotoVerificationSubmitInput,
 } from './profile.schemas.js';
 
@@ -59,6 +66,33 @@ export function getVerificationChallengeCacheKey(userId: string): string {
   return `verify:challenge:${userId}`;
 }
 
+export function computeAge(
+  dateOfBirth: Date,
+  referenceDate: Date = new Date()
+): number {
+  let age = referenceDate.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+  const monthDiff = referenceDate.getUTCMonth() - dateOfBirth.getUTCMonth();
+  if (
+    monthDiff < 0 ||
+    (monthDiff === 0 && referenceDate.getUTCDate() < dateOfBirth.getUTCDate())
+  ) {
+    age -= 1;
+  }
+  return Math.max(0, age);
+}
+
+export interface ProfilePreviewPayload {
+  name: string;
+  age: number | null;
+  gender?: string;
+  isPhotoVerified: boolean;
+  media: UserMediaItem[];
+  about_me: UserPrompts['about_me'] | null;
+  date_vibes: UserPrompts['date_vibes'] | null;
+  lets_chat_about: UserPrompts['lets_chat_about'] | null;
+  onboardingStep: OnboardingStep;
+}
+
 export function getProfileCacheKey(userId: string): string {
   return `user:profile:${userId}`;
 }
@@ -85,6 +119,7 @@ export const profileService = {
     }
 
     const nextStep =
+      existing.onboardingStep === 'ONBOARDING_COMPLETED' ||
       existing.onboardingStep === 'VERIFIED_COMPLETED' ||
       existing.onboardingStep === 'MEDIA_PROMPTS_COMPLETED'
         ? existing.onboardingStep
@@ -211,8 +246,9 @@ export const profileService = {
         },
       },
       onboardingStep:
+        existing.onboardingStep === 'ONBOARDING_COMPLETED' ||
         existing.onboardingStep === 'VERIFIED_COMPLETED'
-          ? 'VERIFIED_COMPLETED'
+          ? existing.onboardingStep
           : 'MEDIA_PROMPTS_COMPLETED',
       isProfileComplete: true,
       profileCompletedAt: existing.profileCompletedAt ?? new Date(),
@@ -300,7 +336,7 @@ export const profileService = {
     | {
         verified: true;
         confidenceScore: number;
-        onboardingStep: 'VERIFIED_COMPLETED';
+        onboardingStep: 'VERIFIED_COMPLETED' | 'ONBOARDING_COMPLETED';
       }
     | {
         verified: false;
@@ -359,10 +395,15 @@ export const profileService = {
       };
     }
 
+    const nextStep =
+      existing.onboardingStep === 'ONBOARDING_COMPLETED'
+        ? 'ONBOARDING_COMPLETED'
+        : 'VERIFIED_COMPLETED';
+
     const updated = await userRepository.updateById(userId, {
       isPhotoVerified: true,
       photoVerifiedAt: new Date(),
-      onboardingStep: 'VERIFIED_COMPLETED',
+      onboardingStep: nextStep,
     });
 
     if (!updated) {
@@ -374,7 +415,91 @@ export const profileService = {
     return {
       verified: true,
       confidenceScore: outcome.confidenceScore,
-      onboardingStep: 'VERIFIED_COMPLETED',
+      onboardingStep: nextStep,
+    };
+  },
+
+  async getProfilePreview(userId: string): Promise<ProfilePreviewPayload> {
+    const profile = await userService.getProfileById(userId);
+    if (!profile.isActive) {
+      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
+    }
+
+    const age = profile.dateOfBirth
+      ? computeAge(new Date(profile.dateOfBirth))
+      : null;
+
+    const orderedMedia = [...(profile.media ?? [])].sort(
+      (a, b) => a.slotIndex - b.slotIndex
+    );
+
+    return {
+      name: profile.displayName ?? '',
+      age,
+      ...(profile.showGenderOnProfile === true && profile.gender
+        ? { gender: profile.gender }
+        : {}),
+      isPhotoVerified: Boolean(profile.isPhotoVerified),
+      media: orderedMedia,
+      about_me: profile.prompts?.about_me ?? null,
+      date_vibes: profile.prompts?.date_vibes ?? null,
+      lets_chat_about: profile.prompts?.lets_chat_about ?? null,
+      onboardingStep: profile.onboardingStep,
+    };
+  },
+
+  async completePermissionsAndOnboarding(
+    userId: string,
+    input: PermissionsCompleteInput
+  ): Promise<{
+    isOnboardingComplete: true;
+    onboardingStep: 'ONBOARDING_COMPLETED';
+    permissions: UserPermissions;
+  }> {
+    const existing = await userRepository.findById(userId);
+    if (!existing) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!existing.isActive) {
+      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
+    }
+
+    const updated = await userRepository.updateById(userId, {
+      permissions: input.permissions,
+      ...(input.permissions.location && input.coordinates
+        ? {
+            geoLocation: {
+              type: 'Point' as const,
+              coordinates: [
+                input.coordinates.longitude,
+                input.coordinates.latitude,
+              ],
+            },
+          }
+        : {}),
+      ...(input.permissions.notifications && input.pushToken
+        ? { pushToken: input.pushToken }
+        : {}),
+      onboardingStep: 'ONBOARDING_COMPLETED',
+      isOnboardingComplete: true,
+      onboardingCompletedAt: existing.onboardingCompletedAt ?? new Date(),
+    });
+
+    if (!updated) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+
+    const publicProfile = userService.toPublicProfile(updated);
+    await cache.set(
+      getProfileCacheKey(userId),
+      publicProfile,
+      PROFILE_CACHE_TTL_SECONDS
+    );
+
+    return {
+      isOnboardingComplete: true,
+      onboardingStep: 'ONBOARDING_COMPLETED',
+      permissions: input.permissions,
     };
   },
 };

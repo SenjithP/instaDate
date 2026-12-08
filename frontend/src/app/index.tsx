@@ -13,6 +13,7 @@ export default function IndexRoute() {
     user,
     isAuthenticated,
     isPhotoVerified,
+    isOnboardingComplete,
     onboardingStep,
     isLoading,
     completeProfileSetup,
@@ -28,8 +29,11 @@ export default function IndexRoute() {
   }
 
   if (isAuthenticated) {
-    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+    if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
       return <Redirect href="/home" />;
+    }
+    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+      return <Redirect href="/profile-preview" />;
     }
     if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
       return <Redirect href="/photo-verification" />;

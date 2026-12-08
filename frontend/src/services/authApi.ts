@@ -15,7 +15,32 @@ export type OnboardingStep =
   | 'NONE'
   | 'PROFILE_BASIC_COMPLETED'
   | 'MEDIA_PROMPTS_COMPLETED'
-  | 'VERIFIED_COMPLETED';
+  | 'VERIFIED_COMPLETED'
+  | 'ONBOARDING_COMPLETED';
+
+export interface UserPermissions {
+  location: boolean;
+  notifications: boolean;
+  camera: boolean;
+}
+
+export interface ProfilePreviewResponse {
+  name: string;
+  age: number | null;
+  gender?: string;
+  isPhotoVerified: boolean;
+  media: MediaItemPayload[];
+  about_me: UserPromptsPayload['about_me'] | null;
+  date_vibes: UserPromptsPayload['date_vibes'] | null;
+  lets_chat_about: UserPromptsPayload['lets_chat_about'] | null;
+  onboardingStep: OnboardingStep;
+}
+
+export interface PermissionsCompleteResponse {
+  isOnboardingComplete: true;
+  onboardingStep: 'ONBOARDING_COMPLETED';
+  permissions: UserPermissions;
+}
 
 export type VerificationGesture = 'VICTORY' | 'THUMB_UP' | 'OPEN_PALM';
 
@@ -62,8 +87,10 @@ export interface UserProfile {
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
   onboardingStep?: OnboardingStep;
+  isOnboardingComplete?: boolean;
   isPhotoVerified?: boolean;
   photoVerifiedAt?: string;
+  permissions?: UserPermissions;
   media?: MediaItemPayload[];
   prompts?: UserPromptsPayload;
   profileCompletedAt?: string;
@@ -236,6 +263,28 @@ export const authApi = {
         authenticated: true,
         body: input,
         timeoutMs: 30_000,
+      }
+    );
+  },
+
+  async fetchProfilePreview(): Promise<ProfilePreviewResponse> {
+    return apiRequest<ProfilePreviewResponse>('/api/v1/profile/preview', {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  async completePermissionsAndOnboarding(input: {
+    permissions: UserPermissions;
+    coordinates?: { latitude: number; longitude: number };
+    pushToken?: string;
+  }): Promise<PermissionsCompleteResponse> {
+    return apiRequest<PermissionsCompleteResponse>(
+      '/api/v1/profile/permissions-complete',
+      {
+        method: 'PATCH',
+        authenticated: true,
+        body: input,
       }
     );
   },

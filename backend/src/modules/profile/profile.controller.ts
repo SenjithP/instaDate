@@ -45,4 +45,17 @@ export const profileController = {
     );
     res.status(200).json({ success: true, data: result });
   },
+
+  async getProfilePreview(req: Request, res: Response): Promise<void> {
+    const preview = await profileService.getProfilePreview(req.auth!.userId);
+    res.status(200).json({ success: true, data: preview });
+  },
+
+  async completePermissions(req: Request, res: Response): Promise<void> {
+    const result = await profileService.completePermissionsAndOnboarding(
+      req.auth!.userId,
+      req.body
+    );
+    res.status(200).json({ success: true, data: result });
+  },
 };

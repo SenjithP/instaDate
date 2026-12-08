@@ -10,6 +10,7 @@ export default function MediaPromptsRoute() {
     user,
     isAuthenticated,
     isPhotoVerified,
+    isOnboardingComplete,
     onboardingStep,
     isLoading,
     completeMediaPrompts,
@@ -27,8 +28,12 @@ export default function MediaPromptsRoute() {
     return <Redirect href="/" />;
   }
 
-  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+  if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
     return <Redirect href="/home" />;
+  }
+
+  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+    return <Redirect href="/profile-preview" />;
   }
 
   return (

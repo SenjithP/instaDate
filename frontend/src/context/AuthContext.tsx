@@ -9,6 +9,8 @@ import {
   authApi,
   type OnboardingStep,
   type OtpRequestResponse,
+  type PermissionsCompleteResponse,
+  type UserPermissions,
   type UserProfile,
 } from '../services/authApi';
 import { authStorage } from '../services/authStorage';
@@ -18,6 +20,7 @@ interface AuthContextValue {
   profileData: CompletedProfileData | null;
   isProfileComplete: boolean;
   isPhotoVerified: boolean;
+  isOnboardingComplete: boolean;
   onboardingStep: OnboardingStep;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -37,6 +40,11 @@ interface AuthContextValue {
     media: MediaItemPayload[];
     prompts: UserPromptsPayload;
   }) => Promise<void>;
+  completePermissionsOnboarding: (input: {
+    permissions: UserPermissions;
+    coordinates?: { latitude: number; longitude: number };
+    pushToken?: string;
+  }) => Promise<PermissionsCompleteResponse>;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -133,6 +141,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(updatedUser);
   };
 
+  const completePermissionsOnboarding: AuthContextValue['completePermissionsOnboarding'] =
+    async (input) => {
+      if (!user) {
+        throw new Error('You must be signed in to complete onboarding.');
+      }
+      const res = await authApi.completePermissionsAndOnboarding(input);
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              isOnboardingComplete: res.isOnboardingComplete,
+              onboardingStep: res.onboardingStep,
+              permissions: res.permissions,
+            }
+          : prev
+      );
+      return res;
+    };
+
   const refreshProfile = async () => {
     const profile = await authApi.fetchCurrentUser();
     await hydrateUserAndProfile(profile);
@@ -158,7 +185,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profileData,
         isProfileComplete: Boolean(user?.isProfileComplete || profileData),
         isPhotoVerified: Boolean(
-          user?.isPhotoVerified || user?.onboardingStep === 'VERIFIED_COMPLETED'
+          user?.isPhotoVerified ||
+            user?.onboardingStep === 'VERIFIED_COMPLETED' ||
+            user?.onboardingStep === 'ONBOARDING_COMPLETED'
+        ),
+        isOnboardingComplete: Boolean(
+          user?.isOnboardingComplete ||
+            user?.onboardingStep === 'ONBOARDING_COMPLETED'
         ),
         onboardingStep,
         isLoading,
@@ -172,6 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verifyWhatsAppOtp,
         completeProfileSetup,
         completeMediaPrompts,
+        completePermissionsOnboarding,
         refreshProfile,
         logout,
       }}

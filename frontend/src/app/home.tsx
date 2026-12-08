@@ -14,6 +14,7 @@ export default function HomeRoute() {
     user,
     isAuthenticated,
     isPhotoVerified,
+    isOnboardingComplete,
     onboardingStep,
     isLoading,
     logout,
@@ -32,11 +33,13 @@ export default function HomeRoute() {
     return <Redirect href="/" />;
   }
 
-  if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED' && !isPhotoVerified) {
-    return <Redirect href="/photo-verification" />;
-  }
-
-  if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {
+  if (!isOnboardingComplete && onboardingStep !== 'ONBOARDING_COMPLETED') {
+    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+      return <Redirect href="/profile-preview" />;
+    }
+    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
+      return <Redirect href="/photo-verification" />;
+    }
     return <Redirect href="/" />;
   }
 

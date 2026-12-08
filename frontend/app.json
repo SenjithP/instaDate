@@ -38,6 +38,19 @@
       "expo-secure-store",
       "expo-web-browser",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow MeetNow to access your camera for quick photo verification."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow MeetNow to use your location to show people free for instant dates near you."
+        }
+      ],
+      "expo-notifications",
+      [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.876306560009-3gtu30nnl9ku50je0avbughc9od6pgoe"

@@ -544,3 +544,35 @@ export const photoVerificationSubmitSchema = z.object({
 export type PhotoVerificationSubmitInput = z.infer<
   typeof photoVerificationSubmitSchema
 >;
+
+export const permissionsCompleteSchema = z.object({
+  permissions: z.object(
+    {
+      location: z.boolean({ required_error: 'location permission flag is required' }),
+      notifications: z.boolean({
+        required_error: 'notifications permission flag is required',
+      }),
+      camera: z.boolean({ required_error: 'camera permission flag is required' }),
+    },
+    { required_error: 'permissions object is required' }
+  ),
+  coordinates: z
+    .object({
+      latitude: z
+        .number({ invalid_type_error: 'latitude must be a number' })
+        .min(-90, 'latitude must be between -90 and 90')
+        .max(90, 'latitude must be between -90 and 90'),
+      longitude: z
+        .number({ invalid_type_error: 'longitude must be a number' })
+        .min(-180, 'longitude must be between -180 and 180')
+        .max(180, 'longitude must be between -180 and 180'),
+    })
+    .optional(),
+  pushToken: z
+    .string()
+    .transform((v) => sanitizePromptText(v))
+    .pipe(z.string().min(1, 'pushToken cannot be empty').max(255, 'pushToken is too long'))
+    .optional(),
+});
+
+export type PermissionsCompleteInput = z.infer<typeof permissionsCompleteSchema>;

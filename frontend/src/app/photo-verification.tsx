@@ -9,6 +9,7 @@ export default function PhotoVerificationRoute() {
   const {
     isAuthenticated,
     isPhotoVerified,
+    isOnboardingComplete,
     onboardingStep,
     isLoading,
     refreshProfile,
@@ -30,15 +31,19 @@ export default function PhotoVerificationRoute() {
     return <Redirect href="/" />;
   }
 
-  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+  if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
     return <Redirect href="/home" />;
+  }
+
+  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+    return <Redirect href="/profile-preview" />;
   }
 
   return (
     <PhotoVerificationScreen
       onVerifiedContinue={async () => {
         await refreshProfile();
-        router.replace('/home');
+        router.replace('/profile-preview');
       }}
     />
   );
