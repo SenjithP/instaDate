@@ -8,11 +8,12 @@ import {
   mediaPromptsSchema,
   mediaUploadSignatureSchema,
   onboardingProfileSchema,
+  photoVerificationSubmitSchema,
 } from './profile.schemas.js';
 
 export function createProfileRouter(): Router {
   const router = Router();
-  const { authLimiter } = createRateLimiters();
+  const { authLimiter, verificationLimiter } = createRateLimiters();
 
   router.use(authGuard);
 
@@ -35,6 +36,19 @@ export function createProfileRouter(): Router {
     '/media-prompts',
     validate({ body: mediaPromptsSchema }),
     asyncHandler(profileController.saveMediaAndPrompts)
+  );
+
+  router.post(
+    '/verification/challenge',
+    authLimiter,
+    asyncHandler(profileController.createVerificationChallenge)
+  );
+
+  router.post(
+    '/verification/submit',
+    verificationLimiter,
+    validate({ body: photoVerificationSubmitSchema }),
+    asyncHandler(profileController.submitVerification)
   );
 
   return router;

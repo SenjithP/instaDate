@@ -9,6 +9,8 @@ export default function MediaPromptsRoute() {
   const {
     user,
     isAuthenticated,
+    isPhotoVerified,
+    onboardingStep,
     isLoading,
     completeMediaPrompts,
   } = useAuth();
@@ -25,13 +27,17 @@ export default function MediaPromptsRoute() {
     return <Redirect href="/" />;
   }
 
+  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+    return <Redirect href="/home" />;
+  }
+
   return (
     <MediaPromptsScreen
       initialMedia={user?.media}
       initialPrompts={user?.prompts}
       onComplete={async (payload) => {
         await completeMediaPrompts(payload);
-        router.replace('/home');
+        router.replace('/photo-verification');
       }}
     />
   );

@@ -1,0 +1,656 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import jpeg from 'jpeg-js';
+import { PNG } from 'pngjs';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+import { BadRequestError, ServiceUnavailableError } from '../utils/errors.js';
+
+export interface VerificationMediaTarget {
+  url: string;
+  type: 'image' | 'video';
+}
+
+export type FaceVerificationOutcome =
+  | {
+      verified: true;
+      confidenceScore: number;
+      matchedPhotoCount: number;
+    }
+  | {
+      verified: false;
+      reason: string;
+      confidenceScore?: number;
+    };
+
+export interface VerifySelfieInput {
+  selfieBuffer: Buffer;
+  media: VerificationMediaTarget[];
+  threshold: number;
+  minMatchedPhotos: number;
+  clientGestureConfidence?: number;
+}
+
+export interface FaceVerificationService {
+  readonly providerName: string;
+  verifySelfieAgainstMedia(
+    input: VerifySelfieInput
+  ): Promise<FaceVerificationOutcome>;
+}
+
+const MAX_SELFIE_BYTES = 5 * 1024 * 1024;
+
+export function deriveVerificationTargetUrl(
+  item: VerificationMediaTarget
+): string {
+  if (item.type !== 'video') {
+    return item.url;
+  }
+
+  // Convert Cloudinary video delivery URL to an automatic keyframe JPEG thumbnail
+  if (item.url.includes('/video/upload/')) {
+    const withTransform = item.url.replace(
+      '/video/upload/',
+      '/video/upload/so_auto,f_jpg,q_auto/'
+    );
+    return withTransform.replace(/\.(mp4|mov|webm|mkv)(\?.*)?$/i, '.jpg$2');
+  }
+
+  return item.url;
+}
+
+export function decodeBase64Selfie(raw: string): Buffer {
+  const cleaned = raw.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+  if (!cleaned) {
+    throw new BadRequestError('Selfie image data is required', 'INVALID_SELFIE');
+  }
+
+  const buffer = Buffer.from(cleaned, 'base64');
+  if (buffer.length < 32 || buffer.length > MAX_SELFIE_BYTES) {
+    throw new BadRequestError(
+      'Selfie image must be a valid photo under 5MB',
+      'INVALID_SELFIE'
+    );
+  }
+
+  const isJpeg =
+    buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isPng =
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47;
+  const isWebp =
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+  if (!isJpeg && !isPng && !isWebp) {
+    throw new BadRequestError(
+      'Selfie must be a valid JPEG, PNG, or WEBP image',
+      'INVALID_SELFIE'
+    );
+  }
+
+  return buffer;
+}
+
+interface FaceApiDetection {
+  descriptor: Float32Array;
+}
+
+interface FaceApiTask {
+  withFaceLandmarks(): {
+    withFaceDescriptors(): Promise<FaceApiDetection[]>;
+  };
+}
+
+interface FaceApiModule {
+  tf: {
+    setBackend(backend: string): Promise<boolean>;
+    ready(): Promise<void>;
+    tensor3d(
+      values: Uint8Array,
+      shape: [number, number, number],
+      dtype: 'int32'
+    ): unknown;
+    dispose(tensor: unknown): void;
+  };
+  nets: {
+    ssdMobilenetv1: { loadFromDisk(dir: string): Promise<void> };
+    faceLandmark68Net: { loadFromDisk(dir: string): Promise<void> };
+    faceRecognitionNet: { loadFromDisk(dir: string): Promise<void> };
+  };
+  detectAllFaces(input: unknown): FaceApiTask;
+  euclideanDistance(a: Float32Array, b: Float32Array): number;
+}
+
+let faceApiPromise: Promise<FaceApiModule> | null = null;
+
+async function getFaceApi(): Promise<FaceApiModule> {
+  if (!faceApiPromise) {
+    faceApiPromise = (async () => {
+      const distPath = path.resolve(
+        'node_modules/@vladmandic/face-api/dist/face-api.node-wasm.js'
+      );
+      const modelDir = path.resolve('node_modules/@vladmandic/face-api/model');
+
+      const imported = (await import(pathToFileURL(distPath).href)) as {
+        default?: FaceApiModule;
+      } & Partial<FaceApiModule>;
+      const faceapi = (imported.default ?? imported) as FaceApiModule;
+
+      await faceapi.tf.setBackend('wasm');
+      await faceapi.tf.ready();
+
+      await Promise.all([
+        faceapi.nets.ssdMobilenetv1.loadFromDisk(modelDir),
+        faceapi.nets.faceLandmark68Net.loadFromDisk(modelDir),
+        faceapi.nets.faceRecognitionNet.loadFromDisk(modelDir),
+      ]);
+
+      return faceapi;
+    })();
+  }
+  return faceApiPromise;
+}
+
+function decodeImageToRgb(buffer: Buffer): {
+  rgb: Uint8Array;
+  width: number;
+  height: number;
+  avgBrightness: number;
+} | null {
+  try {
+    let rgba: Uint8Array;
+    let width: number;
+    let height: number;
+
+    const isJpeg =
+      buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isPng =
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47;
+
+    if (isJpeg) {
+      const decoded = jpeg.decode(buffer, { useTArray: true, formatAsRGBA: true });
+      rgba = decoded.data;
+      width = decoded.width;
+      height = decoded.height;
+    } else if (isPng) {
+      const decoded = PNG.sync.read(buffer);
+      rgba = new Uint8Array(decoded.data);
+      width = decoded.width;
+      height = decoded.height;
+    } else {
+      return null;
+    }
+
+    // Downsample large photos to max 480px on the longest edge for fast inference
+    const maxDim = Math.max(width, height);
+    const step = maxDim > 480 ? Math.ceil(maxDim / 480) : 1;
+    const outW = Math.floor(width / step);
+    const outH = Math.floor(height / step);
+    const rgb = new Uint8Array(outW * outH * 3);
+
+    let lumaSum = 0;
+    let outIdx = 0;
+    for (let y = 0; y < outH; y += 1) {
+      const srcY = y * step;
+      for (let x = 0; x < outW; x += 1) {
+        const srcX = x * step;
+        const srcIdx = (srcY * width + srcX) * 4;
+        const r = rgba[srcIdx] ?? 0;
+        const g = rgba[srcIdx + 1] ?? 0;
+        const b = rgba[srcIdx + 2] ?? 0;
+        rgb[outIdx] = r;
+        rgb[outIdx + 1] = g;
+        rgb[outIdx + 2] = b;
+        outIdx += 3;
+        lumaSum += 0.299 * r + 0.587 * g + 0.114 * b;
+      }
+    }
+
+    return {
+      rgb,
+      width: outW,
+      height: outH,
+      avgBrightness: lumaSum / Math.max(1, outW * outH),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchImageBuffer(url: string): Promise<Buffer | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) return null;
+    const arrayBuf = await response.arrayBuffer();
+    return Buffer.from(arrayBuf);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 100% free local verification provider using @vladmandic/face-api (128-dim FaceNet embeddings).
+ */
+export class LocalFaceVerificationProvider implements FaceVerificationService {
+  readonly providerName = 'local';
+
+  async verifySelfieAgainstMedia(
+    input: VerifySelfieInput
+  ): Promise<FaceVerificationOutcome> {
+    const decodedSelfie = decodeImageToRgb(input.selfieBuffer);
+    if (!decodedSelfie) {
+      return {
+        verified: false,
+        reason: 'Could not decode selfie photo. Please try again.',
+      };
+    }
+
+    if (decodedSelfie.avgBrightness < 32) {
+      return {
+        verified: false,
+        reason: 'Photo too blurry or dark',
+      };
+    }
+
+    const faceapi = await getFaceApi();
+
+    const selfieTensor = faceapi.tf.tensor3d(
+      decodedSelfie.rgb,
+      [decodedSelfie.height, decodedSelfie.width, 3],
+      'int32'
+    );
+    let selfieDetections: FaceApiDetection[];
+    try {
+      selfieDetections = await faceapi
+        .detectAllFaces(selfieTensor)
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+    } finally {
+      faceapi.tf.dispose(selfieTensor);
+    }
+
+    if (selfieDetections.length === 0) {
+      return {
+        verified: false,
+        reason:
+          'No face detected in your selfie. Please center your face in good lighting.',
+      };
+    }
+    if (selfieDetections.length > 1) {
+      return {
+        verified: false,
+        reason: 'Multiple faces detected',
+      };
+    }
+
+    const selfieDescriptor = selfieDetections[0]?.descriptor;
+    if (!selfieDescriptor || selfieDescriptor.length === 0) {
+      return {
+        verified: false,
+        reason: 'Photo too blurry or dark',
+      };
+    }
+
+    const targetUrls = input.media.map(deriveVerificationTargetUrl);
+    const refBuffers = await Promise.all(targetUrls.map(fetchImageBuffer));
+    const scores: number[] = [];
+
+    for (const refBuffer of refBuffers) {
+      if (!refBuffer || refBuffer.length < 32) continue;
+      const decodedRef = decodeImageToRgb(refBuffer);
+      if (!decodedRef) continue;
+
+      const refTensor = faceapi.tf.tensor3d(
+        decodedRef.rgb,
+        [decodedRef.height, decodedRef.width, 3],
+        'int32'
+      );
+      try {
+        const refDetections = await faceapi
+          .detectAllFaces(refTensor)
+          .withFaceLandmarks()
+          .withFaceDescriptors();
+        // Only count clear solo profile photos
+        if (refDetections.length !== 1) continue;
+        const refDescriptor = refDetections[0]?.descriptor;
+        if (!refDescriptor || refDescriptor.length === 0) continue;
+
+        const distance = faceapi.euclideanDistance(selfieDescriptor, refDescriptor);
+        // Map FaceNet Euclidean distance (0.60 cutoff) to [0, 1] similarity (0.75 threshold)
+        const similarity = Math.max(0, Math.min(1, 1 - distance / 2.4));
+        scores.push(similarity);
+      } finally {
+        faceapi.tf.dispose(refTensor);
+      }
+    }
+
+    if (scores.length === 0) {
+      return {
+        verified: false,
+        reason: "Face didn't match your profile photos",
+      };
+    }
+
+    const matchedCount = scores.filter((s) => s >= input.threshold).length;
+    const bestScore = Math.max(...scores);
+
+    logger.info(
+      {
+        provider: this.providerName,
+        scores: scores.map((s) => Number(s.toFixed(4))),
+        matchedCount,
+        threshold: input.threshold,
+      },
+      'Face verification comparison completed'
+    );
+
+    if (matchedCount >= input.minMatchedPhotos) {
+      return {
+        verified: true,
+        confidenceScore: Number(bestScore.toFixed(4)),
+        matchedPhotoCount: matchedCount,
+      };
+    }
+
+    return {
+      verified: false,
+      reason: "Face didn't match your profile photos",
+      confidenceScore: Number(bestScore.toFixed(4)),
+    };
+  }
+}
+
+/**
+ * Face++ Free Tier REST API provider (FACE_VERIFICATION_PROVIDER=faceplusplus).
+ */
+export class FacePlusPlusVerificationProvider implements FaceVerificationService {
+  readonly providerName = 'faceplusplus';
+
+  private getCredentials(): { apiKey: string; apiSecret: string } {
+    if (!env.FACEPLUSPLUS_API_KEY || !env.FACEPLUSPLUS_API_SECRET) {
+      throw new ServiceUnavailableError(
+        'Face++ API credentials are not configured',
+        'FACE_VERIFICATION_NOT_CONFIGURED'
+      );
+    }
+    return {
+      apiKey: env.FACEPLUSPLUS_API_KEY,
+      apiSecret: env.FACEPLUSPLUS_API_SECRET,
+    };
+  }
+
+  async verifySelfieAgainstMedia(
+    input: VerifySelfieInput
+  ): Promise<FaceVerificationOutcome> {
+    const { apiKey, apiSecret } = this.getCredentials();
+    const selfieBase64 = input.selfieBuffer.toString('base64');
+
+    const detectForm = new URLSearchParams({
+      api_key: apiKey,
+      api_secret: apiSecret,
+      image_base64: selfieBase64,
+      return_attributes: 'blur',
+    });
+
+    const detectRes = await fetch(
+      'https://api-us.faceplusplus.com/facepp/v3/detect',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: detectForm.toString(),
+      }
+    );
+
+    if (!detectRes.ok) {
+      throw new ServiceUnavailableError(
+        'Face verification service is temporarily unavailable',
+        'FACE_VERIFICATION_UNAVAILABLE'
+      );
+    }
+
+    const detectData = (await detectRes.json()) as {
+      faces?: Array<{
+        face_token: string;
+        attributes?: { blur?: { blurness?: { value?: number } } };
+      }>;
+    };
+
+    const faces = detectData.faces ?? [];
+    if (faces.length === 0) {
+      return {
+        verified: false,
+        reason: 'No face detected in your selfie. Please center your face in good lighting.',
+      };
+    }
+    if (faces.length > 1) {
+      return {
+        verified: false,
+        reason: 'Multiple faces detected',
+      };
+    }
+
+    const blurVal = faces[0]!.attributes?.blur?.blurness?.value ?? 0;
+    if (blurVal > 70) {
+      return {
+        verified: false,
+        reason: 'Photo too blurry or dark',
+      };
+    }
+
+    const targetUrls = input.media.map(deriveVerificationTargetUrl);
+    let matchedCount = 0;
+    let bestScore = 0;
+
+    for (const imageUrl of targetUrls) {
+      const compareForm = new URLSearchParams({
+        api_key: apiKey,
+        api_secret: apiSecret,
+        face_token1: faces[0]!.face_token,
+        image_url2: imageUrl,
+      });
+
+      const compareRes = await fetch(
+        'https://api-us.faceplusplus.com/facepp/v3/compare',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: compareForm.toString(),
+        }
+      );
+
+      if (!compareRes.ok) continue;
+      const compareData = (await compareRes.json()) as {
+        confidence?: number;
+        faces2?: unknown[];
+      };
+      if ((compareData.faces2?.length ?? 0) !== 1) continue;
+
+      const normalized = (compareData.confidence ?? 0) / 100;
+      bestScore = Math.max(bestScore, normalized);
+      if (normalized >= input.threshold) {
+        matchedCount += 1;
+      }
+    }
+
+    if (matchedCount >= input.minMatchedPhotos) {
+      return {
+        verified: true,
+        confidenceScore: Number(bestScore.toFixed(4)),
+        matchedPhotoCount: matchedCount,
+      };
+    }
+
+    return {
+      verified: false,
+      reason: "Face didn't match your profile photos",
+      confidenceScore: Number(bestScore.toFixed(4)),
+    };
+  }
+}
+
+/**
+ * AWS Rekognition adapter (FACE_VERIFICATION_PROVIDER=rekognition).
+ */
+export class RekognitionFaceVerificationProvider
+  implements FaceVerificationService
+{
+  readonly providerName = 'rekognition';
+
+  async verifySelfieAgainstMedia(
+    input: VerifySelfieInput
+  ): Promise<FaceVerificationOutcome> {
+    if (
+      !env.AWS_REGION ||
+      !env.AWS_ACCESS_KEY_ID ||
+      !env.AWS_SECRET_ACCESS_KEY
+    ) {
+      throw new ServiceUnavailableError(
+        'AWS Rekognition credentials are not configured',
+        'FACE_VERIFICATION_NOT_CONFIGURED'
+      );
+    }
+
+    try {
+      const sdkName = '@aws-sdk/client-rekognition';
+      const rekognitionModule = (await import(sdkName)) as {
+        RekognitionClient: new (cfg: Record<string, unknown>) => {
+          send(cmd: unknown): Promise<Record<string, unknown>>;
+        };
+        DetectFacesCommand: new (input: Record<string, unknown>) => unknown;
+        CompareFacesCommand: new (input: Record<string, unknown>) => unknown;
+      };
+
+      const client = new rekognitionModule.RekognitionClient({
+        region: env.AWS_REGION,
+        credentials: {
+          accessKeyId: env.AWS_ACCESS_KEY_ID,
+          secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+        },
+      });
+
+      const detectResult = (await client.send(
+        new rekognitionModule.DetectFacesCommand({
+          Image: { Bytes: input.selfieBuffer },
+          Attributes: ['DEFAULT'],
+        })
+      )) as {
+        FaceDetails?: Array<{ Quality?: { Brightness?: number; Sharpness?: number } }>;
+      };
+
+      const detectedFaces = detectResult.FaceDetails ?? [];
+      if (detectedFaces.length === 0) {
+        return {
+          verified: false,
+          reason:
+            'No face detected in your selfie. Please center your face in good lighting.',
+        };
+      }
+      if (detectedFaces.length > 1) {
+        return {
+          verified: false,
+          reason: 'Multiple faces detected',
+        };
+      }
+
+      const quality = detectedFaces[0]?.Quality;
+      if (
+        (quality?.Brightness !== undefined && quality.Brightness < 20) ||
+        (quality?.Sharpness !== undefined && quality.Sharpness < 20)
+      ) {
+        return {
+          verified: false,
+          reason: 'Photo too blurry or dark',
+        };
+      }
+
+      const targetUrls = input.media.map(deriveVerificationTargetUrl);
+      let matchedCount = 0;
+      let bestScore = 0;
+
+      for (const url of targetUrls) {
+        const refBuffer = await fetchImageBuffer(url);
+        if (!refBuffer) continue;
+
+        const compareResult = (await client.send(
+          new rekognitionModule.CompareFacesCommand({
+            SourceImage: { Bytes: input.selfieBuffer },
+            TargetImage: { Bytes: refBuffer },
+            SimilarityThreshold: Math.round(input.threshold * 100),
+          })
+        )) as {
+          FaceMatches?: Array<{ Similarity?: number }>;
+          UnmatchedFaces?: unknown[];
+        };
+
+        const matches = compareResult.FaceMatches ?? [];
+        const unmatched = compareResult.UnmatchedFaces ?? [];
+        if (matches.length + unmatched.length !== 1) continue;
+
+        const sim = (matches[0]?.Similarity ?? 0) / 100;
+        bestScore = Math.max(bestScore, sim);
+        if (sim >= input.threshold) {
+          matchedCount += 1;
+        }
+      }
+
+      if (matchedCount >= input.minMatchedPhotos) {
+        return {
+          verified: true,
+          confidenceScore: Number(bestScore.toFixed(4)),
+          matchedPhotoCount: matchedCount,
+        };
+      }
+
+      return {
+        verified: false,
+        reason: "Face didn't match your profile photos",
+        confidenceScore: Number(bestScore.toFixed(4)),
+      };
+    } catch (err) {
+      if (err instanceof ServiceUnavailableError) {
+        throw err;
+      }
+      logger.error({ err }, 'AWS Rekognition verification failed');
+      throw new ServiceUnavailableError(
+        'AWS Rekognition SDK is unavailable or failed to process verification',
+        'FACE_VERIFICATION_UNAVAILABLE'
+      );
+    }
+  }
+}
+
+function createConfiguredProvider(): FaceVerificationService {
+  switch (env.FACE_VERIFICATION_PROVIDER) {
+    case 'faceplusplus':
+      return new FacePlusPlusVerificationProvider();
+    case 'rekognition':
+      return new RekognitionFaceVerificationProvider();
+    case 'local':
+    default:
+      return new LocalFaceVerificationProvider();
+  }
+}
+
+const defaultFaceVerificationService: FaceVerificationService =
+  createConfiguredProvider();
+let activeFaceVerificationService: FaceVerificationService =
+  defaultFaceVerificationService;
+
+export function getFaceVerificationService(): FaceVerificationService {
+  return activeFaceVerificationService;
+}
+
+export function setFaceVerificationService(
+  custom: FaceVerificationService | null
+): void {
+  activeFaceVerificationService = custom ?? defaultFaceVerificationService;
+}

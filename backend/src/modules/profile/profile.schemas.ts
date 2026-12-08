@@ -531,3 +531,16 @@ export const mediaPromptsSchema = z.object({
 });
 
 export type MediaPromptsInput = z.infer<typeof mediaPromptsSchema>;
+
+export const photoVerificationSubmitSchema = z.object({
+  challengeId: z.string().trim().min(10, 'challengeId is required').max(128),
+  selfieImageBase64: z
+    .string()
+    .min(32, 'selfieImageBase64 is required')
+    .max(7_000_000, 'Selfie image payload is too large'),
+  clientGestureConfidence: z.number().min(0).max(1).optional(),
+});
+
+export type PhotoVerificationSubmitInput = z.infer<
+  typeof photoVerificationSubmitSchema
+>;

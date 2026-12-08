@@ -29,6 +29,10 @@ export function createApp() {
     })
   );
 
+  app.use(
+    '/api/v1/profile/verification/submit',
+    express.json({ limit: '6mb' })
+  );
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(httpLogger);

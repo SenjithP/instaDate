@@ -14,7 +14,28 @@ export type AuthProviderType = 'email' | 'google' | 'whatsapp';
 export type OnboardingStep =
   | 'NONE'
   | 'PROFILE_BASIC_COMPLETED'
-  | 'MEDIA_PROMPTS_COMPLETED';
+  | 'MEDIA_PROMPTS_COMPLETED'
+  | 'VERIFIED_COMPLETED';
+
+export type VerificationGesture = 'VICTORY' | 'THUMB_UP' | 'OPEN_PALM';
+
+export interface VerificationChallengeResponse {
+  challengeId: string;
+  gesture: VerificationGesture;
+  instruction: string;
+  expiresAt: string;
+}
+
+export type VerificationSubmitResponse =
+  | {
+      verified: true;
+      confidenceScore: number;
+      onboardingStep: 'VERIFIED_COMPLETED';
+    }
+  | {
+      verified: false;
+      reason: string;
+    };
 
 export interface MediaUploadSignatureResponse {
   signature: string;
@@ -41,6 +62,8 @@ export interface UserProfile {
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
   onboardingStep?: OnboardingStep;
+  isPhotoVerified?: boolean;
+  photoVerifiedAt?: string;
   media?: MediaItemPayload[];
   prompts?: UserPromptsPayload;
   profileCompletedAt?: string;
@@ -189,6 +212,32 @@ export const authApi = {
       }
     );
     return data.user;
+  },
+
+  async createVerificationChallenge(): Promise<VerificationChallengeResponse> {
+    return apiRequest<VerificationChallengeResponse>(
+      '/api/v1/profile/verification/challenge',
+      {
+        method: 'POST',
+        authenticated: true,
+      }
+    );
+  },
+
+  async submitPhotoVerification(input: {
+    challengeId: string;
+    selfieImageBase64: string;
+    clientGestureConfidence?: number;
+  }): Promise<VerificationSubmitResponse> {
+    return apiRequest<VerificationSubmitResponse>(
+      '/api/v1/profile/verification/submit',
+      {
+        method: 'POST',
+        authenticated: true,
+        body: input,
+        timeoutMs: 30_000,
+      }
+    );
   },
 
   async logout(): Promise<void> {

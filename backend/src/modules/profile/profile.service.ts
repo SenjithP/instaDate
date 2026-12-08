@@ -1,19 +1,63 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import { cache } from '../../config/cache.js';
+import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
+import {
+  decodeBase64Selfie,
+  getFaceVerificationService,
+} from '../../services/faceVerification.service.js';
 import {
   getStorageService,
   type SignedUploadResult,
 } from '../../services/storage.service.js';
-import { ForbiddenError, NotFoundError } from '../../utils/errors.js';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../utils/errors.js';
 import { userRepository } from '../users/user.repository.js';
 import { userService, type PublicUserProfile } from '../users/user.service.js';
 import type {
   MediaPromptsInput,
   MediaUploadSignatureInput,
   OnboardingProfileInput,
+  PhotoVerificationSubmitInput,
 } from './profile.schemas.js';
 
 const PROFILE_CACHE_TTL_SECONDS = 120;
+const VERIFICATION_CHALLENGE_TTL_SECONDS = 5 * 60;
+
+export type VerificationGesture = 'VICTORY' | 'THUMB_UP' | 'OPEN_PALM';
+
+const VERIFICATION_GESTURES: ReadonlyArray<{
+  gesture: VerificationGesture;
+  instruction: string;
+}> = [
+  {
+    gesture: 'VICTORY',
+    instruction: 'Hold up two fingers in a peace sign next to your face',
+  },
+  {
+    gesture: 'THUMB_UP',
+    instruction: 'Give a clear thumbs-up next to your face',
+  },
+  {
+    gesture: 'OPEN_PALM',
+    instruction: 'Show your open palm next to your face',
+  },
+];
+
+interface StoredVerificationChallenge {
+  challengeId: string;
+  userId: string;
+  gesture: VerificationGesture;
+  instruction: string;
+  expiresAt: string;
+}
+
+export function getVerificationChallengeCacheKey(userId: string): string {
+  return `verify:challenge:${userId}`;
+}
 
 export function getProfileCacheKey(userId: string): string {
   return `user:profile:${userId}`;
@@ -41,8 +85,9 @@ export const profileService = {
     }
 
     const nextStep =
+      existing.onboardingStep === 'VERIFIED_COMPLETED' ||
       existing.onboardingStep === 'MEDIA_PROMPTS_COMPLETED'
-        ? 'MEDIA_PROMPTS_COMPLETED'
+        ? existing.onboardingStep
         : 'PROFILE_BASIC_COMPLETED';
 
     const updated = await userRepository.updateById(userId, {
@@ -165,7 +210,10 @@ export const profileService = {
           talkForHoursAbout: input.prompts.lets_chat_about.talkForHoursAbout,
         },
       },
-      onboardingStep: 'MEDIA_PROMPTS_COMPLETED',
+      onboardingStep:
+        existing.onboardingStep === 'VERIFIED_COMPLETED'
+          ? 'VERIFIED_COMPLETED'
+          : 'MEDIA_PROMPTS_COMPLETED',
       isProfileComplete: true,
       profileCompletedAt: existing.profileCompletedAt ?? new Date(),
     });
@@ -194,5 +242,139 @@ export const profileService = {
     }
 
     return publicProfile;
+  },
+
+  async createVerificationChallenge(userId: string): Promise<{
+    challengeId: string;
+    gesture: VerificationGesture;
+    instruction: string;
+    expiresAt: string;
+  }> {
+    const existing = await userRepository.findById(userId);
+    if (!existing) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!existing.isActive) {
+      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
+    }
+    if (!existing.media || existing.media.length === 0) {
+      throw new BadRequestError(
+        'Please upload your profile photos before starting photo verification',
+        'MEDIA_REQUIRED'
+      );
+    }
+
+    const picked =
+      VERIFICATION_GESTURES[randomInt(0, VERIFICATION_GESTURES.length)]!;
+    const challengeId = randomUUID();
+    const expiresAt = new Date(
+      Date.now() + VERIFICATION_CHALLENGE_TTL_SECONDS * 1000
+    ).toISOString();
+
+    const record: StoredVerificationChallenge = {
+      challengeId,
+      userId,
+      gesture: picked.gesture,
+      instruction: picked.instruction,
+      expiresAt,
+    };
+
+    await cache.set(
+      getVerificationChallengeCacheKey(userId),
+      record,
+      VERIFICATION_CHALLENGE_TTL_SECONDS
+    );
+
+    return {
+      challengeId,
+      gesture: picked.gesture,
+      instruction: picked.instruction,
+      expiresAt,
+    };
+  },
+
+  async submitVerification(
+    userId: string,
+    input: PhotoVerificationSubmitInput
+  ): Promise<
+    | {
+        verified: true;
+        confidenceScore: number;
+        onboardingStep: 'VERIFIED_COMPLETED';
+      }
+    | {
+        verified: false;
+        reason: string;
+      }
+  > {
+    const existing = await userRepository.findById(userId);
+    if (!existing) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!existing.isActive) {
+      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
+    }
+    if (!existing.media || existing.media.length === 0) {
+      throw new BadRequestError(
+        'Please upload your profile photos before verifying',
+        'MEDIA_REQUIRED'
+      );
+    }
+
+    const challengeKey = getVerificationChallengeCacheKey(userId);
+    const challenge = await cache.get<StoredVerificationChallenge>(challengeKey);
+
+    if (
+      !challenge ||
+      challenge.userId !== userId ||
+      challenge.challengeId !== input.challengeId ||
+      new Date(challenge.expiresAt).getTime() <= Date.now()
+    ) {
+      throw new BadRequestError(
+        'Verification challenge is invalid or expired. Please request a new challenge.',
+        'INVALID_OR_EXPIRED_CHALLENGE'
+      );
+    }
+
+    // Consume immediately (single-use) to prevent replay attacks
+    await cache.del(challengeKey);
+
+    // Decode in memory and never persist or expose the raw selfie
+    const selfieBuffer = decodeBase64Selfie(input.selfieImageBase64);
+
+    const outcome = await getFaceVerificationService().verifySelfieAgainstMedia({
+      selfieBuffer,
+      media: existing.media.map((m) => ({ url: m.url, type: m.type })),
+      threshold: env.FACE_MATCH_THRESHOLD,
+      minMatchedPhotos: env.FACE_MIN_MATCHED_PHOTOS,
+      ...(input.clientGestureConfidence !== undefined
+        ? { clientGestureConfidence: input.clientGestureConfidence }
+        : {}),
+    });
+
+    if (!outcome.verified) {
+      return {
+        verified: false,
+        reason: outcome.reason,
+      };
+    }
+
+    const updated = await userRepository.updateById(userId, {
+      isPhotoVerified: true,
+      photoVerifiedAt: new Date(),
+      onboardingStep: 'VERIFIED_COMPLETED',
+    });
+
+    if (!updated) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+
+    await cache.del(getProfileCacheKey(userId));
+
+    return {
+      verified: true,
+      confidenceScore: outcome.confidenceScore,
+      onboardingStep: 'VERIFIED_COMPLETED',
+    };
   },
 };

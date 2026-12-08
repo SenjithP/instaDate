@@ -68,6 +68,19 @@ const envSchema = z
     MEDIA_UPLOAD_SIGNATURE_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     MEDIA_MAX_IMAGE_SIZE_MB: z.coerce.number().int().min(1).max(50).default(10),
     MEDIA_MAX_VIDEO_SIZE_MB: z.coerce.number().int().min(1).max(200).default(50),
+
+    // Live Photo Verification
+    FACE_VERIFICATION_PROVIDER: z
+      .enum(['local', 'faceplusplus', 'rekognition'])
+      .default('local'),
+    FACE_MATCH_THRESHOLD: z.coerce.number().min(0.1).max(0.99).default(0.75),
+    FACE_MIN_MATCHED_PHOTOS: z.coerce.number().int().min(1).max(4).default(1),
+    VERIFICATION_MAX_ATTEMPTS_PER_HOUR: z.coerce.number().int().min(1).max(100).default(5),
+    FACEPLUSPLUS_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    FACEPLUSPLUS_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+    AWS_REGION: z.preprocess(emptyToUndefined, z.string().optional()),
+    AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+    AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {

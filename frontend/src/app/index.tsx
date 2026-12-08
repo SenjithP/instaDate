@@ -12,6 +12,7 @@ export default function IndexRoute() {
   const {
     user,
     isAuthenticated,
+    isPhotoVerified,
     onboardingStep,
     isLoading,
     completeProfileSetup,
@@ -27,8 +28,11 @@ export default function IndexRoute() {
   }
 
   if (isAuthenticated) {
-    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
+    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
       return <Redirect href="/home" />;
+    }
+    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
+      return <Redirect href="/photo-verification" />;
     }
 
     const handleComplete = async (profile: CompletedProfileData) => {

@@ -51,8 +51,20 @@ const userSchema = new Schema(
     },
     onboardingStep: {
       type: String,
-      enum: ['NONE', 'PROFILE_BASIC_COMPLETED', 'MEDIA_PROMPTS_COMPLETED'],
+      enum: [
+        'NONE',
+        'PROFILE_BASIC_COMPLETED',
+        'MEDIA_PROMPTS_COMPLETED',
+        'VERIFIED_COMPLETED',
+      ],
       default: 'NONE',
+    },
+    isPhotoVerified: {
+      type: Boolean,
+      default: false,
+    },
+    photoVerifiedAt: {
+      type: Date,
     },
     media: {
       type: [

@@ -17,6 +17,7 @@ interface AuthContextValue {
   user: UserProfile | null;
   profileData: CompletedProfileData | null;
   isProfileComplete: boolean;
+  isPhotoVerified: boolean;
   onboardingStep: OnboardingStep;
   isLoading: boolean;
   isAuthenticated: boolean;
@@ -156,6 +157,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profileData,
         isProfileComplete: Boolean(user?.isProfileComplete || profileData),
+        isPhotoVerified: Boolean(
+          user?.isPhotoVerified || user?.onboardingStep === 'VERIFIED_COMPLETED'
+        ),
         onboardingStep,
         isLoading,
         isAuthenticated: Boolean(user),

@@ -10,7 +10,14 @@ import { colors, fonts } from '../theme/tokens';
 
 export default function HomeRoute() {
   const insets = useSafeAreaInsets();
-  const { user, isAuthenticated, onboardingStep, isLoading, logout } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isPhotoVerified,
+    onboardingStep,
+    isLoading,
+    logout,
+  } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
 
   if (isLoading) {
@@ -25,7 +32,11 @@ export default function HomeRoute() {
     return <Redirect href="/" />;
   }
 
-  if (onboardingStep !== 'MEDIA_PROMPTS_COMPLETED') {
+  if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED' && !isPhotoVerified) {
+    return <Redirect href="/photo-verification" />;
+  }
+
+  if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {
     return <Redirect href="/" />;
   }
 
