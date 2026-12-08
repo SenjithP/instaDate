@@ -98,6 +98,64 @@ const userSchema = new Schema(
       trim: true,
       select: false,
     },
+    discoveryFilters: {
+      type: new Schema(
+        {
+          maxDistanceKm: { type: Number, default: 10, min: 1, max: 100 },
+          minAge: { type: Number, default: 18, min: 18, max: 99 },
+          maxAge: { type: Number, default: 45, min: 18, max: 99 },
+          freeNowOnly: { type: Boolean, default: false },
+        },
+        { _id: false }
+      ),
+    },
+    freeNowUntil: {
+      type: Date,
+    },
+    boostedUntil: {
+      type: Date,
+    },
+    isPremium: {
+      type: Boolean,
+      default: false,
+    },
+    premiumPlan: {
+      type: String,
+      enum: ['1m', '3m', '6m'],
+    },
+    premiumExpiresAt: {
+      type: Date,
+    },
+    isPaused: {
+      type: Boolean,
+      default: false,
+    },
+    deletedAt: {
+      type: Date,
+    },
+    exitReason: {
+      type: String,
+      trim: true,
+    },
+    settings: {
+      type: new Schema(
+        {
+          notifications: {
+            matches: { type: Boolean, default: true },
+            invites: { type: Boolean, default: true },
+            messages: { type: Boolean, default: true },
+          },
+          privacy: {
+            hideAge: { type: Boolean, default: false },
+            hideDistance: { type: Boolean, default: false },
+            incognito: { type: Boolean, default: false },
+          },
+          verifiedOnly: { type: Boolean, default: false },
+          womenFirstOnly: { type: Boolean, default: false },
+        },
+        { _id: false }
+      ),
+    },
     media: {
       type: [
         new Schema(
@@ -315,6 +373,8 @@ userSchema.index({ 'prompts.date_vibes.readyWithin': 1 });
 userSchema.index({ 'prompts.date_vibes.travelDistance': 1 });
 userSchema.index({ 'prompts.lets_chat_about.topics': 1 });
 userSchema.index({ geoLocation: '2dsphere' }, { sparse: true });
+userSchema.index({ isActive: 1, isPaused: 1, isOnboardingComplete: 1 });
+userSchema.index({ freeNowUntil: 1 }, { sparse: true });
 
 export type UserDocument = InferSchemaType<typeof userSchema> & {
   _id: mongoose.Types.ObjectId;

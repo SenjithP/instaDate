@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { kycVerificationService } from '../kyc/kyc.service.js';
 import { profileService } from './profile.service.js';
 
 export const profileController = {
@@ -57,5 +58,25 @@ export const profileController = {
       req.body
     );
     res.status(200).json({ success: true, data: result });
+  },
+
+  async editProfile(req: Request, res: Response): Promise<void> {
+    const user = await profileService.editProfile(req.auth!.userId, req.body);
+    res.status(200).json({ success: true, data: { user } });
+  },
+
+  async submitKyc(req: Request, res: Response): Promise<void> {
+    const record = await kycVerificationService.submitKyc(
+      req.auth!.userId,
+      req.body.docType
+    );
+    res.status(200).json({
+      success: true,
+      data: {
+        docType: record.docType,
+        result: record.result,
+        reviewedAt: record.reviewedAt.toISOString(),
+      },
+    });
   },
 };

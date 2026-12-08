@@ -165,3 +165,10 @@ export const layout = {
   buttonHeight: 52,
   buttonGap: 12,
 } as const;
+
+export const radii = {
+  md: 12,
+  card: 20,
+  modal: 24,
+  pill: 999,
+} as const;

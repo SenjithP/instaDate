@@ -94,8 +94,27 @@ export function PhotoVerificationScreen({
   }, []);
 
   useEffect(() => {
-    void loadChallenge();
-  }, [loadChallenge]);
+    let active = true;
+    void authApi
+      .createVerificationChallenge()
+      .then((next) => {
+        if (!active) return;
+        setChallenge(next);
+        setPhase('live');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setErrorReason(
+          err instanceof Error
+            ? err.message
+            : 'Unable to start verification challenge. Please try again.'
+        );
+        setPhase('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handlePoseReadinessChange = useCallback(
     (state: { isReady: boolean; hint: string; confidence: number }) => {

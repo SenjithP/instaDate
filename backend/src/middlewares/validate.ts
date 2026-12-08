@@ -50,7 +50,12 @@ export function validate(schemas: ValidationSchemas) {
         );
         return;
       }
-      req.query = parsed.data;
+      Object.defineProperty(req, 'query', {
+        value: parsed.data,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
     }
 
     if (schemas.params) {

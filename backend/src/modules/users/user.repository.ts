@@ -22,6 +22,30 @@ export interface UserGeoLocation {
   type: 'Point';
   coordinates: [number, number]; // [longitude, latitude]
 }
+
+export interface DiscoveryFilters {
+  maxDistanceKm: number;
+  minAge: number;
+  maxAge: number;
+  freeNowOnly: boolean;
+}
+
+export type PremiumPlan = '1m' | '3m' | '6m';
+
+export interface UserSettings {
+  notifications: {
+    matches: boolean;
+    invites: boolean;
+    messages: boolean;
+  };
+  privacy: {
+    hideAge: boolean;
+    hideDistance: boolean;
+    incognito: boolean;
+  };
+  verifiedOnly?: boolean;
+  womenFirstOnly?: boolean;
+}
 export type MediaType = 'image' | 'video';
 
 export interface UserMediaItem {
@@ -181,6 +205,15 @@ export interface UserRecord {
   permissions?: UserPermissions;
   geoLocation?: UserGeoLocation;
   pushToken?: string;
+  discoveryFilters?: DiscoveryFilters;
+  freeNowUntil?: Date;
+  boostedUntil?: Date;
+  isPremium?: boolean;
+  premiumPlan?: PremiumPlan;
+  premiumExpiresAt?: Date;
+  isPaused?: boolean;
+  deletedAt?: Date;
+  settings?: UserSettings;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
   profileCompletedAt?: Date;
@@ -219,6 +252,15 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   permissions?: UserPermissions;
   geoLocation?: UserGeoLocation;
   pushToken?: string;
+  discoveryFilters?: DiscoveryFilters;
+  freeNowUntil?: Date | null;
+  boostedUntil?: Date | null;
+  isPremium?: boolean;
+  premiumPlan?: PremiumPlan;
+  premiumExpiresAt?: Date;
+  isPaused?: boolean;
+  deletedAt?: Date;
+  settings?: UserSettings;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
   profileCompletedAt?: Date;
@@ -254,6 +296,33 @@ function mapDoc(doc: {
   geoLocation?: {
     type?: string | null;
     coordinates?: number[] | null;
+  } | null;
+  discoveryFilters?: {
+    maxDistanceKm?: number | null;
+    minAge?: number | null;
+    maxAge?: number | null;
+    freeNowOnly?: boolean | null;
+  } | null;
+  freeNowUntil?: Date | null;
+  boostedUntil?: Date | null;
+  isPremium?: boolean | null;
+  premiumPlan?: string | null;
+  premiumExpiresAt?: Date | null;
+  isPaused?: boolean | null;
+  deletedAt?: Date | null;
+  settings?: {
+    notifications?: {
+      matches?: boolean | null;
+      invites?: boolean | null;
+      messages?: boolean | null;
+    } | null;
+    privacy?: {
+      hideAge?: boolean | null;
+      hideDistance?: boolean | null;
+      incognito?: boolean | null;
+    } | null;
+    verifiedOnly?: boolean | null;
+    womenFirstOnly?: boolean | null;
   } | null;
   media?: Array<{
     slotIndex: number;
@@ -351,6 +420,41 @@ function mapDoc(doc: {
           },
         }
       : {}),
+    ...(doc.discoveryFilters
+      ? {
+          discoveryFilters: {
+            maxDistanceKm: doc.discoveryFilters.maxDistanceKm ?? 10,
+            minAge: doc.discoveryFilters.minAge ?? 18,
+            maxAge: doc.discoveryFilters.maxAge ?? 45,
+            freeNowOnly: Boolean(doc.discoveryFilters.freeNowOnly),
+          },
+        }
+      : {}),
+    ...(doc.freeNowUntil ? { freeNowUntil: doc.freeNowUntil } : {}),
+    ...(doc.boostedUntil ? { boostedUntil: doc.boostedUntil } : {}),
+    isPremium: doc.isPremium ?? false,
+    ...(doc.premiumPlan ? { premiumPlan: doc.premiumPlan as PremiumPlan } : {}),
+    ...(doc.premiumExpiresAt ? { premiumExpiresAt: doc.premiumExpiresAt } : {}),
+    isPaused: doc.isPaused ?? false,
+    ...(doc.deletedAt ? { deletedAt: doc.deletedAt } : {}),
+    ...(doc.settings
+      ? {
+          settings: {
+            notifications: {
+              matches: doc.settings.notifications?.matches ?? true,
+              invites: doc.settings.notifications?.invites ?? true,
+              messages: doc.settings.notifications?.messages ?? true,
+            },
+            privacy: {
+              hideAge: doc.settings.privacy?.hideAge ?? false,
+              hideDistance: doc.settings.privacy?.hideDistance ?? false,
+              incognito: doc.settings.privacy?.incognito ?? false,
+            },
+            verifiedOnly: doc.settings.verifiedOnly ?? false,
+            womenFirstOnly: doc.settings.womenFirstOnly ?? false,
+          },
+        }
+      : {}),
     ...(doc.media && doc.media.length > 0
       ? {
           media: doc.media.map((m) => ({
@@ -428,7 +532,7 @@ function mapDoc(doc: {
 }
 
 const PUBLIC_PROJECTION =
-  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isOnboardingComplete onboardingCompletedAt isPhotoVerified photoVerifiedAt permissions geoLocation media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
+  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isOnboardingComplete onboardingCompletedAt isPhotoVerified photoVerifiedAt permissions geoLocation discoveryFilters freeNowUntil boostedUntil isPremium premiumPlan premiumExpiresAt isPaused deletedAt settings media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
 
 export const userRepository = {
   async findById(id: string): Promise<UserRecord | null> {
@@ -507,6 +611,8 @@ export const userRepository = {
         onboardingStep: 'NONE',
         isOnboardingComplete: false,
         isPhotoVerified: false,
+        isPremium: false,
+        isPaused: false,
         providers: [...new Set(input.providers)],
         isActive: true,
         lastLoginAt: now,
@@ -530,25 +636,52 @@ export const userRepository = {
     if (!isDatabaseEnabled()) {
       const existing = mockUsers.get(id);
       if (!existing) return null;
+      const {
+        freeNowUntil: nextFreeNow,
+        boostedUntil: nextBoosted,
+        ...restInput
+      } = input;
       const updated: UserRecord = {
         ...existing,
-        ...input,
+        ...restInput,
         providers: input.providers
           ? [...new Set(input.providers)]
           : existing.providers,
         updatedAt: new Date(),
       };
+      if (nextFreeNow === null) {
+        delete updated.freeNowUntil;
+      } else if (nextFreeNow !== undefined) {
+        updated.freeNowUntil = nextFreeNow;
+      }
+      if (nextBoosted === null) {
+        delete updated.boostedUntil;
+      } else if (nextBoosted !== undefined) {
+        updated.boostedUntil = nextBoosted;
+      }
       mockUsers.set(id, updated);
       return updated;
+    }
+
+    const unsetFields: Record<string, 1> = {};
+    const setFields: Record<string, unknown> = { ...input };
+    if (input.freeNowUntil === null) {
+      delete setFields.freeNowUntil;
+      unsetFields.freeNowUntil = 1;
+    }
+    if (input.boostedUntil === null) {
+      delete setFields.boostedUntil;
+      unsetFields.boostedUntil = 1;
+    }
+    if (input.providers) {
+      setFields.providers = [...new Set(input.providers)];
     }
 
     const doc = await UserModel.findByIdAndUpdate(
       id,
       {
-        $set: {
-          ...input,
-          ...(input.providers ? { providers: [...new Set(input.providers)] } : {}),
-        },
+        $set: setFields,
+        ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
       },
       { new: true }
     )
@@ -556,5 +689,79 @@ export const userRepository = {
       .lean();
 
     return doc ? mapDoc(doc) : null;
+  },
+
+  async findByIds(ids: string[]): Promise<UserRecord[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    if (!isDatabaseEnabled()) {
+      return unique
+        .map((id) => mockUsers.get(id))
+        .filter((u): u is UserRecord => Boolean(u));
+    }
+    const docs = await UserModel.find({ _id: { $in: unique } })
+      .select(PUBLIC_PROJECTION)
+      .lean();
+    return docs.map(mapDoc);
+  },
+
+  async findDiscoverCandidates(excludeIds: string[]): Promise<UserRecord[]> {
+    const excluded = new Set(excludeIds);
+    if (!isDatabaseEnabled()) {
+      return [...mockUsers.values()].filter(
+        (u) =>
+          !excluded.has(u.id) &&
+          u.isActive &&
+          !u.isPaused &&
+          !u.deletedAt &&
+          u.isProfileComplete &&
+          (u.media?.length ?? 0) === 4
+      );
+    }
+
+    const docs = await UserModel.find({
+      _id: { $nin: excludeIds },
+      isActive: true,
+      isPaused: { $ne: true },
+      deletedAt: { $exists: false },
+      isProfileComplete: true,
+      'media.3': { $exists: true },
+    })
+      .select(PUBLIC_PROJECTION)
+      .limit(200)
+      .lean();
+
+    return docs.map(mapDoc);
+  },
+
+  async softDeleteById(id: string): Promise<boolean> {
+    if (!isDatabaseEnabled()) {
+      const existing = mockUsers.get(id);
+      if (!existing) return false;
+      const next: UserRecord = {
+        ...existing,
+        isActive: false,
+        isPaused: true,
+        deletedAt: new Date(),
+        media: [],
+        updatedAt: new Date(),
+      };
+      delete next.pushToken;
+      delete next.freeNowUntil;
+      delete next.boostedUntil;
+      mockUsers.set(id, next);
+      return true;
+    }
+
+    const res = await UserModel.findByIdAndUpdate(id, {
+      $set: {
+        isActive: false,
+        isPaused: true,
+        deletedAt: new Date(),
+        media: [],
+      },
+      $unset: { pushToken: 1, freeNowUntil: 1, boostedUntil: 1 },
+    });
+    return Boolean(res);
   },
 };

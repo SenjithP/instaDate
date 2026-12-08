@@ -108,8 +108,27 @@ export function ProfilePreviewScreen({
   }, []);
 
   useEffect(() => {
-    void loadPreview();
-  }, [loadPreview]);
+    let active = true;
+    void authApi
+      .fetchProfilePreview()
+      .then((data) => {
+        if (active) setPreview(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load your profile preview right now.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleMediaScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;

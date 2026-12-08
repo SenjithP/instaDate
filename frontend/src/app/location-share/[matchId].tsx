@@ -1,0 +1,424 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Location from 'expo-location';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Polygon } from 'react-native-svg';
+import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
+import { ProfileBackground } from '../../components/ProfileBackground';
+import { pushCurrentLocationOnce } from '../../services/backgroundDiscovery';
+import {
+  proximityApi,
+  type LocationConsentResponse,
+} from '../../services/proximityApi';
+import { getConnectedSocket } from '../../services/socketClient';
+import { colors, fonts, radii } from '../../theme/tokens';
+
+export default function LocationShareCompassRoute() {
+  const { matchId, peerName } = useLocalSearchParams<{
+    matchId: string;
+    peerName?: string;
+  }>();
+  const reducedMotion = useReducedMotion();
+
+  const [state, setState] = useState<LocationConsentResponse | null>(null);
+  const [myConsent, setMyConsent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [headingDeg, setHeadingDeg] = useState(0);
+
+  const arrowAngle = useSharedValue(0);
+
+  const updateConsent = useCallback(
+    async (enabled: boolean) => {
+      if (!matchId) return;
+      setLoading(true);
+      try {
+        const res = await proximityApi.updateLocationConsent(matchId, enabled);
+        setState(res);
+        setMyConsent(res.myConsent);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [matchId]
+  );
+
+  useEffect(() => {
+    const targetBearing = state?.bearingDeg ?? 0;
+    const relative = (targetBearing - headingDeg + 360) % 360;
+    arrowAngle.value = reducedMotion
+      ? relative
+      : withSpring(relative, { damping: 14, stiffness: 120 });
+  }, [arrowAngle, headingDeg, reducedMotion, state?.bearingDeg]);
+
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${arrowAngle.value}deg` }],
+  }));
+
+  useEffect(() => {
+    if (!matchId) return;
+    let active = true;
+    let cleanup: (() => void) | undefined;
+
+    void getConnectedSocket().then((sock) => {
+      if (!sock || !active) return;
+      sock.emit('join_match', { matchId });
+
+      const onConsent = (payload: { matchId: string; bothEnabled: boolean }) => {
+        if (payload.matchId !== matchId) return;
+        if (myConsent) {
+          void updateConsent(true);
+        }
+      };
+
+      const onStopped = (payload: { matchId: string }) => {
+        if (payload.matchId !== matchId) return;
+        setMyConsent(false);
+        setState((prev) =>
+          prev
+            ? { ...prev, active: false, myConsent: false, peerConsent: false }
+            : null
+        );
+      };
+
+      sock.on('location_consent_updated', onConsent);
+      sock.on('location_share_stopped', onStopped);
+      cleanup = () => {
+        sock.off('location_consent_updated', onConsent);
+        sock.off('location_share_stopped', onStopped);
+      };
+    });
+
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [matchId, myConsent, updateConsent]);
+
+  useEffect(() => {
+    if (!state?.active || Platform.OS === 'web') return;
+
+    let headingSub: Location.LocationSubscription | null = null;
+    let magSub: { remove: () => void } | null = null;
+
+    void (async () => {
+      try {
+        headingSub = await Location.watchHeadingAsync((h) => {
+          setHeadingDeg(h.trueHeading >= 0 ? h.trueHeading : h.magHeading);
+        });
+      } catch {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { Magnetometer } =
+            require('expo-sensors') as typeof import('expo-sensors');
+          Magnetometer.setUpdateInterval(250);
+          magSub = Magnetometer.addListener(({ x, y }) => {
+            const angle = Math.atan2(y, x) * (180 / Math.PI);
+            setHeadingDeg((angle + 360) % 360);
+          });
+        } catch {
+          // Magnetometer unavailable in current runtime
+        }
+      }
+    })();
+
+    return () => {
+      headingSub?.remove();
+      magSub?.remove();
+    };
+  }, [state?.active]);
+
+  useEffect(() => {
+    if (!state?.active || !matchId) return;
+    let active = true;
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          await pushCurrentLocationOnce();
+          const res = await proximityApi.updateLocationConsent(matchId, true);
+          if (active) setState(res);
+        } catch {
+          // Best-effort live compass refresh
+        }
+      })();
+    }, 10_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [matchId, state?.active]);
+
+  const partnerLabel = peerName ?? 'Partner';
+
+  return (
+    <LinearGradient colors={colors.canvasGradient} style={{ flex: 1 }}>
+      <ProfileBackground />
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+            <BackArrowIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Share location</Text>
+            <Text style={styles.subtitle}>
+              Works only if BOTH of you agree.
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.content}>
+          <View style={styles.consentCard}>
+            <View style={styles.consentRow}>
+              <View>
+                <Text style={styles.consentName}>You</Text>
+                <Text style={styles.consentSub}>
+                  {myConsent ? 'Sharing enabled' : 'Private'}
+                </Text>
+              </View>
+              <Switch
+                value={myConsent}
+                disabled={loading}
+                onValueChange={(val) => void updateConsent(val)}
+                trackColor={{ false: '#E2C9F9', true: '#16A34A' }}
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.consentRow}>
+              <View>
+                <Text style={styles.consentName}>{partnerLabel}</Text>
+                <Text style={styles.consentSub}>
+                  {state?.peerConsent ? 'Agreed to share' : 'Waiting...'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.statusPill,
+                  state?.peerConsent
+                    ? styles.statusAgreed
+                    : styles.statusWaiting,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    { color: state?.peerConsent ? '#15803D' : '#92400E' },
+                  ]}
+                >
+                  {state?.peerConsent ? 'Agreed' : 'Waiting'}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator
+              color={colors.brandPrimary}
+              style={{ marginVertical: 20 }}
+            />
+          ) : null}
+
+          {state?.active ? (
+            <View style={styles.compassCard}>
+              <View style={styles.compassCircle}>
+                <Svg width={200} height={200}>
+                  <Circle
+                    cx={100}
+                    cy={100}
+                    r={92}
+                    stroke="#16A34A"
+                    strokeWidth={3}
+                    fill="#ECFDF5"
+                  />
+                </Svg>
+                <Animated.View style={[styles.arrowWrap, arrowStyle]}>
+                  <Svg width={70} height={70} viewBox="0 0 70 70">
+                    <Polygon
+                      points="35,6 52,58 35,46 18,58"
+                      fill="#15803D"
+                    />
+                  </Svg>
+                </Animated.View>
+              </View>
+
+              <Text style={styles.compassHeadline}>
+                {partnerLabel} is ~{state.approximateDistanceMeters ?? 300} m away (
+                {state.cardinalDirection ?? 'N'})
+              </Text>
+              <Text style={styles.compassNote}>
+                Approximate direction only — auto-stops in 60 min.
+              </Text>
+
+              <Pressable
+                onPress={() => void updateConsent(false)}
+                style={styles.stopBtn}
+              >
+                <Text style={styles.stopBtnText}>Stop sharing</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.waitingCard}>
+              <Text style={styles.waitingTitle}>Compass is locked</Text>
+              <Text style={styles.waitingBody}>
+                Toggle your switch ON and wait for {partnerLabel} to accept. No
+                location is shared until both agree.
+              </Text>
+            </View>
+          )}
+        </View>
+      </SafeAreaView>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderInput,
+  },
+  title: {
+    fontFamily: fonts.extraBold,
+    fontSize: 22,
+    color: colors.brandPrimary,
+  },
+  subtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  content: {
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    gap: 16,
+  },
+  consentCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.card,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.borderSheet,
+  },
+  consentRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  consentName: {
+    fontFamily: fonts.extraBold,
+    fontSize: 16,
+    color: colors.brandPrimary,
+  },
+  consentSub: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.borderDivider,
+    marginVertical: 12,
+  },
+  statusPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  statusAgreed: { backgroundColor: '#DCFCE7' },
+  statusWaiting: { backgroundColor: '#FEF3C7' },
+  statusText: { fontFamily: fonts.bold, fontSize: 12 },
+  compassCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.modal,
+    padding: 22,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  compassCircle: {
+    width: 200,
+    height: 200,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  arrowWrap: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  compassHeadline: {
+    fontFamily: fonts.extraBold,
+    fontSize: 17,
+    color: '#15803D',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  compassNote: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  stopBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: radii.pill,
+  },
+  stopBtnText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+    color: '#B91C1C',
+  },
+  waitingCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.card,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: colors.borderDivider,
+  },
+  waitingTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: colors.brandPrimary,
+    marginBottom: 6,
+  },
+  waitingBody: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textSecondary,
+  },
+});

@@ -81,6 +81,13 @@ const envSchema = z
     AWS_REGION: z.preprocess(emptyToUndefined, z.string().optional()),
     AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, z.string().optional()),
     AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+
+    // Proximity Instant Dating & SOS
+    GOOGLE_PLACES_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    SOS_TRACKING_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().url().default('http://localhost:4000')
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {

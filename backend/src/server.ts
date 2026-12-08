@@ -6,9 +6,13 @@ import { cache, initCache } from './config/cache.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { httpLogger, logger } from './config/logger.js';
+import { startProximityJobs, stopProximityJobs } from './jobs/proximityJobs.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
+import { sosController } from './modules/sos/sos.controller.js';
+import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createApiV1Router } from './routes/index.js';
+import { asyncHandler } from './utils/asyncHandler.js';
 import { ServiceUnavailableError } from './utils/errors.js';
 
 export function createApp() {
@@ -51,6 +55,7 @@ export function createApp() {
   });
 
   app.use('/health', createHealthRouter());
+  app.get('/sos/live/:token', asyncHandler(sosController.renderLiveTracking));
   app.use('/api/v1', createApiV1Router());
 
   app.use(notFoundHandler);
@@ -74,6 +79,8 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
   forceTimer.unref();
 
   try {
+    stopProximityJobs();
+    await closeSocketServer();
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server!.close((err) => (err ? reject(err) : resolve()));
@@ -100,6 +107,9 @@ async function bootstrap(): Promise<void> {
       'MeetNow backend listening'
     );
   });
+
+  await initSocketServer(server);
+  startProximityJobs();
 
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;

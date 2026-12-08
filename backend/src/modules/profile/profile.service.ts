@@ -29,6 +29,7 @@ import type {
   OnboardingProfileInput,
   PermissionsCompleteInput,
   PhotoVerificationSubmitInput,
+  ProfileEditInput,
 } from './profile.schemas.js';
 
 const PROFILE_CACHE_TTL_SECONDS = 120;
@@ -501,5 +502,93 @@ export const profileService = {
       onboardingStep: 'ONBOARDING_COMPLETED',
       permissions: input.permissions,
     };
+  },
+
+  async editProfile(
+    userId: string,
+    input: ProfileEditInput
+  ): Promise<PublicUserProfile> {
+    const existing = await userRepository.findById(userId);
+    if (!existing) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!existing.isActive) {
+      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
+    }
+
+    let sortedMedia = existing.media;
+    let orphanedAssets: UserMediaItem[] = [];
+
+    if (input.media) {
+      const requiredPrefix = `${getOnboardingMediaFolder(userId)}/`;
+      for (const item of input.media) {
+        if (
+          !item.publicId.startsWith(requiredPrefix) ||
+          item.publicId.includes('..')
+        ) {
+          throw new ForbiddenError(
+            'Media asset does not belong to the authenticated user',
+            'INVALID_MEDIA_OWNERSHIP'
+          );
+        }
+      }
+      sortedMedia = [...input.media].sort((a, b) => a.slotIndex - b.slotIndex);
+      const nextIds = new Set(sortedMedia.map((m) => m.publicId));
+      orphanedAssets = (existing.media ?? []).filter(
+        (prev) => !nextIds.has(prev.publicId)
+      );
+    }
+
+    const aboutMeSource = input.about_me ?? existing.prompts?.about_me;
+    const dateVibesSource = input.date_vibes ?? existing.prompts?.date_vibes;
+    const letsChatSource =
+      input.lets_chat_about ?? existing.prompts?.lets_chat_about;
+
+    const nextPrompts =
+      aboutMeSource && dateVibesSource && letsChatSource
+        ? {
+            about_me: {
+              relationshipGoal: aboutMeSource.relationshipGoal,
+              drinking: aboutMeSource.drinking,
+              smoking: aboutMeSource.smoking,
+              workout: aboutMeSource.workout,
+              pets: aboutMeSource.pets,
+              ...(aboutMeSource.diet ? { diet: aboutMeSource.diet } : {}),
+              ...(aboutMeSource.personalityType
+                ? { personalityType: aboutMeSource.personalityType }
+                : {}),
+              occupation: aboutMeSource.occupation,
+              livesIn: aboutMeSource.livesIn,
+              languages: aboutMeSource.languages,
+            },
+            date_vibes: dateVibesSource,
+            lets_chat_about: letsChatSource,
+          }
+        : undefined;
+
+    const updated = await userRepository.updateById(userId, {
+      ...(sortedMedia ? { media: sortedMedia } : {}),
+      ...(nextPrompts ? { prompts: nextPrompts } : {}),
+    });
+
+    if (!updated) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+
+    const publicProfile = userService.toPublicProfile(updated);
+    await cache.set(
+      getProfileCacheKey(userId),
+      publicProfile,
+      PROFILE_CACHE_TTL_SECONDS
+    );
+
+    if (orphanedAssets.length > 0) {
+      const storage = getStorageService();
+      void Promise.allSettled(
+        orphanedAssets.map((a) => storage.deleteAsset(a.publicId, a.type))
+      );
+    }
+
+    return publicProfile;
   },
 };

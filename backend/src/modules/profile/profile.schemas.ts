@@ -576,3 +576,24 @@ export const permissionsCompleteSchema = z.object({
 });
 
 export type PermissionsCompleteInput = z.infer<typeof permissionsCompleteSchema>;
+
+export const profileEditSchema = z
+  .object({
+    media: mediaPromptsSchema.shape.media.optional(),
+    about_me: aboutMeDetailsSchema.optional(),
+    date_vibes: dateVibesDetailsSchema.optional(),
+    lets_chat_about: letsChatAboutDetailsSchema.optional(),
+  })
+  .refine(
+    (v) =>
+      Boolean(v.media || v.about_me || v.date_vibes || v.lets_chat_about),
+    { message: 'At least one field must be provided to update' }
+  );
+
+export type ProfileEditInput = z.infer<typeof profileEditSchema>;
+
+export const kycSubmitSchema = z.object({
+  docType: z.enum(['DRIVING_LICENCE', 'PASSPORT', 'GOVT_ID']),
+});
+
+export type KycSubmitInput = z.infer<typeof kycSubmitSchema>;

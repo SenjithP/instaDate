@@ -5,11 +5,13 @@ import { validate } from '../../middlewares/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { profileController } from './profile.controller.js';
 import {
+  kycSubmitSchema,
   mediaPromptsSchema,
   mediaUploadSignatureSchema,
   onboardingProfileSchema,
   permissionsCompleteSchema,
   photoVerificationSubmitSchema,
+  profileEditSchema,
 } from './profile.schemas.js';
 
 export function createProfileRouter(): Router {
@@ -58,6 +60,18 @@ export function createProfileRouter(): Router {
     '/permissions-complete',
     validate({ body: permissionsCompleteSchema }),
     asyncHandler(profileController.completePermissions)
+  );
+
+  router.patch(
+    '/edit',
+    validate({ body: profileEditSchema }),
+    asyncHandler(profileController.editProfile)
+  );
+
+  router.post(
+    '/kyc/submit',
+    validate({ body: kycSubmitSchema }),
+    asyncHandler(profileController.submitKyc)
   );
 
   return router;

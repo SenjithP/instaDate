@@ -1,0 +1,286 @@
+import { cache } from '../../config/cache.js';
+import { emitToMatch } from '../../realtime/socket.js';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../utils/errors.js';
+import { getMatchExpiryCacheKey } from '../discover/discover.service.js';
+import { computeAge } from '../profile/profile.service.js';
+import { radarRepository } from '../radar/radar.repository.js';
+import { calculateBearingDeg, haversineMeters } from '../radar/radar.service.js';
+import { safetyRepository } from '../safety/safety.repository.js';
+import { userRepository } from '../users/user.repository.js';
+import { matchesRepository, type MatchRecord } from './matches.repository.js';
+
+export interface HydratedMatchItem {
+  id: string;
+  status: MatchRecord['status'];
+  expiresAt: string;
+  remainingSeconds: number;
+  confirmedAt?: string;
+  createdAt: string;
+  peer: {
+    id: string;
+    name: string;
+    age: number | null;
+    isPhotoVerified: boolean;
+    primaryPhotoUrl: string | null;
+    occupation?: string;
+    city?: string;
+  };
+}
+
+export async function ensureActiveMatch(
+  matchId: string,
+  userId: string
+): Promise<MatchRecord> {
+  const match = await matchesRepository.findById(matchId);
+  if (!match) {
+    throw new NotFoundError('Match not found', 'MATCH_NOT_FOUND');
+  }
+  if (!match.users.includes(userId)) {
+    throw new ForbiddenError('Not authorized for this match', 'FORBIDDEN');
+  }
+
+  if (match.status === 'EXPIRED') {
+    throw new BadRequestError('This match has expired', 'MATCH_EXPIRED');
+  }
+
+  if (match.status === 'UNMATCHED') {
+    throw new BadRequestError(
+      'This match is no longer active',
+      'MATCH_UNMATCHED'
+    );
+  }
+
+  const nowMs = Date.now();
+  const unmessagedExpired =
+    !match.firstMessageSentAt &&
+    match.firstMessageExpiresAt &&
+    match.firstMessageExpiresAt.getTime() <= nowMs;
+
+  if (
+    unmessagedExpired ||
+    (match.status !== 'CONFIRMED' && match.expiresAt.getTime() <= nowMs)
+  ) {
+    await matchesRepository.updateStatus(match.id, 'EXPIRED');
+    await cache.del(getMatchExpiryCacheKey(match.id));
+    emitToMatch(match.id, 'match_expired', { matchId: match.id });
+    throw new BadRequestError('This match has expired', 'MATCH_EXPIRED');
+  }
+
+  return match;
+}
+
+function toCardinalDirection(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const idx = Math.round(((deg % 360) / 45)) % 8;
+  return dirs[idx] ?? 'N';
+}
+
+export const matchesService = {
+  async listMatches(userId: string): Promise<{
+    activeMatches: HydratedMatchItem[];
+    confirmedDates: HydratedMatchItem[];
+  }> {
+    const [matches, blockedIds] = await Promise.all([
+      matchesRepository.findForUser(userId),
+      safetyRepository.getAllBlockedPeerIds(userId),
+    ]);
+    const blockedSet = new Set(blockedIds);
+
+    const nowMs = Date.now();
+    const validMatches: MatchRecord[] = [];
+
+    for (const match of matches) {
+      const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+      if (blockedSet.has(peerId)) continue;
+
+      if (match.status === 'EXPIRED' || match.status === 'UNMATCHED') continue;
+
+      const unmessagedExpired =
+        !match.firstMessageSentAt &&
+        match.firstMessageExpiresAt &&
+        match.firstMessageExpiresAt.getTime() <= nowMs;
+
+      if (
+        unmessagedExpired ||
+        (match.status !== 'CONFIRMED' && match.expiresAt.getTime() <= nowMs)
+      ) {
+        await matchesRepository.updateStatus(match.id, 'EXPIRED');
+        await cache.del(getMatchExpiryCacheKey(match.id));
+        emitToMatch(match.id, 'match_expired', { matchId: match.id });
+        continue;
+      }
+
+      validMatches.push(match);
+    }
+
+    const peerIds = validMatches.map((m) =>
+      m.users[0] === userId ? m.users[1] : m.users[0]
+    );
+    const peers = await userRepository.findByIds(peerIds);
+    const peerMap = new Map(peers.map((p) => [p.id, p]));
+
+    const activeMatches: HydratedMatchItem[] = [];
+    const confirmedDates: HydratedMatchItem[] = [];
+
+    for (const match of validMatches) {
+      const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+      const peer = peerMap.get(peerId);
+      if (!peer || !peer.isActive || peer.deletedAt) continue;
+
+      const sortedMedia = [...(peer.media ?? [])].sort(
+        (a, b) => a.slotIndex - b.slotIndex
+      );
+
+      const item: HydratedMatchItem = {
+        id: match.id,
+        status: match.status,
+        expiresAt: match.expiresAt.toISOString(),
+        remainingSeconds:
+          match.status === 'CONFIRMED'
+            ? 0
+            : Math.max(0, Math.floor((match.expiresAt.getTime() - nowMs) / 1000)),
+        ...(match.confirmedAt
+          ? { confirmedAt: match.confirmedAt.toISOString() }
+          : {}),
+        createdAt: match.createdAt.toISOString(),
+        peer: {
+          id: peer.id,
+          name: peer.displayName ?? '',
+          age: peer.dateOfBirth ? computeAge(new Date(peer.dateOfBirth)) : null,
+          isPhotoVerified: Boolean(peer.isPhotoVerified),
+          primaryPhotoUrl: sortedMedia[0]?.url ?? null,
+          ...(peer.prompts?.about_me?.occupation
+            ? { occupation: peer.prompts.about_me.occupation }
+            : {}),
+          ...(peer.prompts?.about_me?.livesIn
+            ? { city: peer.prompts.about_me.livesIn }
+            : {}),
+        },
+      };
+
+      if (match.status === 'CONFIRMED') {
+        confirmedDates.push(item);
+      } else {
+        activeMatches.push(item);
+      }
+    }
+
+    return { activeMatches, confirmedDates };
+  },
+
+  async unmatch(matchId: string, userId: string) {
+    const match = await matchesRepository.findById(matchId);
+    if (!match) {
+      throw new NotFoundError('Match not found', 'MATCH_NOT_FOUND');
+    }
+    if (!match.users.includes(userId)) {
+      throw new ForbiddenError('Not authorized for this match', 'FORBIDDEN');
+    }
+
+    await matchesRepository.unmatch(matchId, userId);
+    await cache.del(getMatchExpiryCacheKey(matchId));
+    emitToMatch(matchId, 'location_share_stopped', {
+      matchId,
+      stoppedBy: userId,
+    });
+    emitToMatch(matchId, 'match_unmatched', { matchId, unmatchedBy: userId });
+    return { unmatched: true, matchId };
+  },
+
+  async updateLocationConsent(
+    matchId: string,
+    userId: string,
+    enabled: boolean
+  ) {
+    const match = await ensureActiveMatch(matchId, userId);
+    const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+    const shareExpiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
+
+    const updated = await matchesRepository.updateLocationConsent(
+      matchId,
+      userId,
+      enabled,
+      shareExpiresAt
+    );
+
+    const consent = updated?.locationConsent ?? {};
+    const myConsent = Boolean(consent[userId]);
+    const peerConsent = Boolean(consent[peerId]);
+    const bothEnabled = myConsent && peerConsent;
+
+    emitToMatch(matchId, 'location_consent_updated', {
+      matchId,
+      userId,
+      enabled,
+      bothEnabled,
+      ...(bothEnabled && updated?.locationShareExpiresAt
+        ? { expiresAt: updated.locationShareExpiresAt.toISOString() }
+        : {}),
+    });
+
+    if (!enabled) {
+      emitToMatch(matchId, 'location_share_stopped', {
+        matchId,
+        stoppedBy: userId,
+      });
+    }
+
+    if (!bothEnabled) {
+      return {
+        active: false,
+        myConsent,
+        peerConsent,
+        expiresAt: null,
+      };
+    }
+
+    const [myLoc, peerLoc] = await Promise.all([
+      radarRepository.findByUserId(userId),
+      radarRepository.findByUserId(peerId),
+    ]);
+
+    const expiresAtIso =
+      updated?.locationShareExpiresAt?.toISOString() ??
+      shareExpiresAt.toISOString();
+
+    if (!myLoc || !peerLoc) {
+      return {
+        active: true,
+        compassAvailable: false,
+        myConsent: true,
+        peerConsent: true,
+        expiresAt: expiresAtIso,
+      };
+    }
+
+    const bearingDeg = calculateBearingDeg(
+      myLoc.fuzzedLat,
+      myLoc.fuzzedLng,
+      peerLoc.fuzzedLat,
+      peerLoc.fuzzedLng
+    );
+    const approximateDistanceMeters = Math.round(
+      haversineMeters(
+        myLoc.fuzzedLat,
+        myLoc.fuzzedLng,
+        peerLoc.fuzzedLat,
+        peerLoc.fuzzedLng
+      )
+    );
+
+    return {
+      active: true,
+      compassAvailable: true,
+      myConsent: true,
+      peerConsent: true,
+      expiresAt: expiresAtIso,
+      bearingDeg,
+      approximateDistanceMeters,
+      cardinalDirection: toCardinalDirection(bearingDeg),
+    };
+  },
+};

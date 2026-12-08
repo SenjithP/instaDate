@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../context/AuthContext';
+import { DiscoveryProvider } from '../context/DiscoveryContext';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,8 +40,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }} />
+        <DiscoveryProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false }} />
+        </DiscoveryProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
