@@ -145,7 +145,7 @@ export const proximityApi = {
 
   // KYC
   submitKyc(body: {
-    docType: 'AADHAAR' | 'PASSPORT' | 'DRIVING_LICENSE' | 'PAN';
+    docType: 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
     consentAccepted: boolean;
   }) {
     return apiRequest<{

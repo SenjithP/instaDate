@@ -61,12 +61,17 @@ export function NearbyProfileModal({
   };
 
   const handleBlock = async () => {
-    await datingApi.reportAndBlock({
-      targetUserId: person.userId,
-      reason: 'Other',
-      blockUser: true,
-    });
-    onClose();
+    try {
+      await datingApi.reportAndBlock({
+        targetUserId: person.userId,
+        reason: 'Other',
+        blockUser: true,
+      });
+    } catch {
+      // Non-blocking fallback
+    } finally {
+      onClose();
+    }
   };
 
   const renderPhotoCard = (url: string, idx: number) => (
@@ -94,7 +99,7 @@ export function NearbyProfileModal({
             onPress={() => {
               onClose();
               router.push(
-                `/report-block?userId=${encodeURIComponent(person.userId)}&name=${encodeURIComponent(person.name)}` as never
+                `/report-block?targetUserId=${encodeURIComponent(person.userId)}&name=${encodeURIComponent(person.name)}` as never
               );
             }}
             onLongPress={() => void handleBlock()}

@@ -22,7 +22,11 @@ import { colors, fonts } from '../theme/tokens';
 const REASONS = ['Fake profile', 'Rude', 'Unsafe', 'Spam', 'Other'] as const;
 
 export default function ReportBlockRoute() {
-  const { targetUserId } = useLocalSearchParams<{ targetUserId?: string }>();
+  const { targetUserId: rawTargetUserId, userId } = useLocalSearchParams<{
+    targetUserId?: string;
+    userId?: string;
+  }>();
+  const targetUserId = rawTargetUserId ?? userId;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
@@ -50,6 +54,11 @@ export default function ReportBlockRoute() {
         'This person has been hidden from your Discover, Likes, and Chats.'
       );
       router.replace('/(tabs)');
+    } catch (err) {
+      Alert.alert(
+        'Report failed',
+        err instanceof Error ? err.message : 'Unable to submit report.'
+      );
     } finally {
       setSubmitting(false);
     }

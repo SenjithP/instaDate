@@ -39,10 +39,13 @@ export default function GoPremiumRoute() {
     : 22;
 
   useEffect(() => {
-    void datingApi.getPremiumStatus().then((res) => {
-      setIsPremium(res.isPremium);
-      setIsBoosted(res.isBoosted);
-    });
+    void datingApi
+      .getPremiumStatus()
+      .then((res) => {
+        setIsPremium(res.isPremium);
+        setIsBoosted(res.isBoosted);
+      })
+      .catch(() => {});
   }, []);
 
   const handleSubscribe = async () => {
@@ -53,6 +56,11 @@ export default function GoPremiumRoute() {
       setIsPremium(true);
       Alert.alert('Welcome to Premium!', 'Unlimited likes and Likes list unlocked.');
       router.back();
+    } catch (err) {
+      Alert.alert(
+        'Subscription failed',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
     } finally {
       setLoading(false);
     }
