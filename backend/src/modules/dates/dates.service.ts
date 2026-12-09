@@ -2,6 +2,7 @@ import { cache } from '../../config/cache.js';
 import { logger } from '../../config/logger.js';
 import { emitToMatch } from '../../realtime/socket.js';
 import {
+  BadRequestError,
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
@@ -126,6 +127,18 @@ export const datesService = {
     const invite = await datesRepository.findById(dateId);
     if (!invite) {
       throw new NotFoundError('Date invite not found', 'DATE_INVITE_NOT_FOUND');
+    }
+    if (invite.recipientId !== userId) {
+      throw new ForbiddenError(
+        'Only the invite recipient can respond to this date invite',
+        'FORBIDDEN'
+      );
+    }
+    if (invite.status !== 'PENDING' && invite.status !== 'RESCHEDULED') {
+      throw new BadRequestError(
+        'This date invite has already been handled',
+        'INVITE_ALREADY_HANDLED'
+      );
     }
 
     const match = await ensureActiveMatch(invite.matchId, userId);

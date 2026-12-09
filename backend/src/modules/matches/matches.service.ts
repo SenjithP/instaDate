@@ -43,6 +43,15 @@ export async function ensureActiveMatch(
     throw new ForbiddenError('Not authorized for this match', 'FORBIDDEN');
   }
 
+  const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+  const blockedIds = await safetyRepository.getAllBlockedPeerIds(userId);
+  if (blockedIds.includes(peerId)) {
+    throw new ForbiddenError(
+      'Cannot interact with a blocked user',
+      'USER_BLOCKED'
+    );
+  }
+
   if (match.status === 'EXPIRED') {
     throw new BadRequestError('This match has expired', 'MATCH_EXPIRED');
   }
@@ -257,18 +266,80 @@ export const matchesService = {
       };
     }
 
+    // Both users mutually consented: compute accurate compass bearing & distance
+    // server-side from exact coordinates without ever exposing raw lat/lng.
     const bearingDeg = calculateBearingDeg(
-      myLoc.fuzzedLat,
-      myLoc.fuzzedLng,
-      peerLoc.fuzzedLat,
-      peerLoc.fuzzedLng
+      myLoc.exactLat,
+      myLoc.exactLng,
+      peerLoc.exactLat,
+      peerLoc.exactLng
     );
     const approximateDistanceMeters = Math.round(
       haversineMeters(
-        myLoc.fuzzedLat,
-        myLoc.fuzzedLng,
-        peerLoc.fuzzedLat,
-        peerLoc.fuzzedLng
+        myLoc.exactLat,
+        myLoc.exactLng,
+        peerLoc.exactLat,
+        peerLoc.exactLng
+      )
+    );
+
+    return {
+      active: true,
+      compassAvailable: true,
+      myConsent: true,
+      peerConsent: true,
+      expiresAt: expiresAtIso,
+      bearingDeg,
+      approximateDistanceMeters,
+      cardinalDirection: toCardinalDirection(bearingDeg),
+    };
+  },
+
+  async getLocationConsent(matchId: string, userId: string) {
+    const match = await ensureActiveMatch(matchId, userId);
+    const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+    const consent = match.locationConsent ?? {};
+    const myConsent = Boolean(consent[userId]);
+    const peerConsent = Boolean(consent[peerId]);
+    const bothEnabled = myConsent && peerConsent;
+
+    if (!bothEnabled) {
+      return {
+        active: false,
+        myConsent,
+        peerConsent,
+        expiresAt: null,
+      };
+    }
+
+    const [myLoc, peerLoc] = await Promise.all([
+      radarRepository.findByUserId(userId),
+      radarRepository.findByUserId(peerId),
+    ]);
+    const expiresAtIso = match.locationShareExpiresAt?.toISOString() ?? null;
+
+    if (!myLoc || !peerLoc) {
+      return {
+        active: true,
+        compassAvailable: false,
+        myConsent: true,
+        peerConsent: true,
+        expiresAt: expiresAtIso,
+      };
+    }
+
+    const bearingDeg = calculateBearingDeg(
+      myLoc.exactLat,
+      myLoc.exactLng,
+      peerLoc.exactLat,
+      peerLoc.exactLng
+    );
+    const approximateDistanceMeters = Math.round(
+      haversineMeters(
+        myLoc.exactLat,
+        myLoc.exactLng,
+        peerLoc.exactLat,
+        peerLoc.exactLng
       )
     );
 

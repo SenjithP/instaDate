@@ -119,8 +119,14 @@ export async function initSocketServer(
 
     socket.on(
       'typing',
-      (payload: { matchId?: string; isTyping?: boolean }) => {
+      async (payload: { matchId?: string; isTyping?: boolean }) => {
         if (!payload?.matchId) return;
+        const { matchesRepository } = await import(
+          '../modules/matches/matches.repository.js'
+        );
+        const match = await matchesRepository.findById(payload.matchId);
+        if (!match || !match.users.includes(userId)) return;
+
         socket.to(getMatchRoom(payload.matchId)).emit('typing', {
           matchId: payload.matchId,
           userId,
@@ -133,6 +139,12 @@ export async function initSocketServer(
       'read_receipt',
       async (payload: { matchId?: string; messageId?: string }) => {
         if (!payload?.matchId) return;
+        const { matchesRepository } = await import(
+          '../modules/matches/matches.repository.js'
+        );
+        const match = await matchesRepository.findById(payload.matchId);
+        if (!match || !match.users.includes(userId)) return;
+
         const { chatRepository } = await import(
           '../modules/chat/chat.repository.js'
         );
@@ -153,8 +165,17 @@ export async function initSocketServer(
         ack?: (res: Record<string, unknown>) => void
       ) => {
         try {
-          if (!payload?.matchId || !payload?.text) {
-            ack?.({ success: false, error: 'matchId and text are required' });
+          const trimmedText =
+            typeof payload?.text === 'string' ? payload.text.trim() : '';
+          if (
+            !payload?.matchId ||
+            trimmedText.length === 0 ||
+            trimmedText.length > 1000
+          ) {
+            ack?.({
+              success: false,
+              error: 'matchId and text (1-1000 chars) are required',
+            });
             return;
           }
           const { chatService } = await import(
@@ -163,7 +184,7 @@ export async function initSocketServer(
           const message = await chatService.sendMessage(
             userId,
             payload.matchId,
-            payload.text
+            trimmedText
           );
           ack?.({ success: true, data: { message } });
         } catch (err) {

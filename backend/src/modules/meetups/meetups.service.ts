@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
-import { emitToMatch } from '../../realtime/socket.js';
+import { emitToMatch, emitToUser } from '../../realtime/socket.js';
 import {
   BadRequestError,
   ForbiddenError,
@@ -209,6 +209,8 @@ export const meetupsService = {
         meetupId: meetup.id,
         matchId: match.id,
         venueName: meetup.venueName,
+        lat: meetup.lat,
+        lng: meetup.lng,
         nextCheckinAt: meetup.nextCheckinAt?.toISOString(),
       });
     } else {
@@ -255,9 +257,17 @@ export const meetupsService = {
     );
 
     if (input.status === 'NEED_HELP') {
-      emitToMatch(meetup.matchId, 'meetup_checkin_alert', {
+      const contact = await emergencyContactRepository.findByUserId(userId);
+      logger.warn(
+        {
+          meetupId: meetup.id,
+          userId,
+          contactPhone: contact?.phone,
+        },
+        '[SAFETY CHECK-IN] User requested NEED_HELP; keeping alert private from date partner'
+      );
+      emitToUser(userId, 'meetup_checkin_alert', {
         meetupId: meetup.id,
-        userId,
         status: 'NEED_HELP',
       });
     }

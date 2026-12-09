@@ -67,6 +67,7 @@ export default function ChatRoomRoute() {
       .then((res) => {
         if (active) setMessages(res.messages);
       })
+      .catch(() => {})
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -159,8 +160,15 @@ export default function ChatRoomRoute() {
 
   const handleAcceptInvite = async () => {
     if (!pendingInvite) return;
-    await datingApi.respondToDateInvite(pendingInvite.id, { action: 'ACCEPT' });
-    setPendingInvite((p) => (p ? { ...p, status: 'ACCEPTED' } : p));
+    try {
+      await datingApi.respondToDateInvite(pendingInvite.id, { action: 'ACCEPT' });
+      setPendingInvite((p) => (p ? { ...p, status: 'ACCEPTED' } : p));
+    } catch (err) {
+      Alert.alert(
+        'Cannot accept invite',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
   };
 
   return (
@@ -179,7 +187,7 @@ export default function ChatRoomRoute() {
         <View style={styles.headerCenter}>
           <View style={styles.headerNameRow}>
             <Text style={styles.headerName}>{peerName ?? 'Match'}</Text>
-            {verified !== 'false' ? (
+            {verified === 'true' ? (
               <CheckBadgeIcon size={16} color="#16A34A" />
             ) : null}
           </View>

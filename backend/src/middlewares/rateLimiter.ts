@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import rateLimit, { type RateLimitRequestHandler } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { getRedisClient } from '../config/cache.js';
@@ -51,9 +52,17 @@ export function createRateLimiters() {
   return {
     generalLimiter: createLimiter({
       windowMs: 60_000,
-      max: 120,
+      max: 240,
       prefix: 'rl:gen:',
       message: 'Too many requests, please slow down.',
+      keyGenerator: (req) => {
+        if (req.auth?.userId) return `u:${req.auth.userId}`;
+        const authHeader = req.headers.authorization;
+        if (authHeader?.startsWith('Bearer ')) {
+          return `tok:${createHash('sha256').update(authHeader.slice(7)).digest('hex').slice(0, 16)}`;
+        }
+        return req.ip ?? 'anon';
+      },
     }),
     authLimiter: createLimiter({
       windowMs: 15 * 60_000,

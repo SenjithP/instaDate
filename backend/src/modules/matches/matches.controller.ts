@@ -15,6 +15,14 @@ export const matchesController = {
     res.status(200).json({ success: true, data });
   },
 
+  async getLocationConsent(req: Request, res: Response): Promise<void> {
+    const data = await matchesService.getLocationConsent(
+      String(req.params.matchId),
+      req.auth!.userId
+    );
+    res.status(200).json({ success: true, data });
+  },
+
   async updateLocationConsent(req: Request, res: Response): Promise<void> {
     const data = await matchesService.updateLocationConsent(
       String(req.params.matchId),

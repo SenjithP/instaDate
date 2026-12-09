@@ -28,7 +28,6 @@ export async function initPhoneNotifications(): Promise<void> {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async () => ({
-        shouldShowAlert: true,
         shouldShowBanner: true,
         shouldShowList: true,
         shouldPlaySound: true,

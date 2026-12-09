@@ -80,13 +80,9 @@ export function decodeBase64Selfie(raw: string): Buffer {
     buffer[1] === 0x50 &&
     buffer[2] === 0x4e &&
     buffer[3] === 0x47;
-  const isWebp =
-    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-
-  if (!isJpeg && !isPng && !isWebp) {
+  if (!isJpeg && !isPng) {
     throw new BadRequestError(
-      'Selfie must be a valid JPEG, PNG, or WEBP image',
+      'Selfie must be a valid JPEG or PNG image',
       'INVALID_SELFIE'
     );
   }
@@ -225,9 +221,20 @@ function decodeImageToRgb(buffer: Buffer): {
 
 async function fetchImageBuffer(url: string): Promise<Buffer | null> {
   try {
+    const parsed = new URL(url);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname !== 'res.cloudinary.com'
+    ) {
+      return null;
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(parsed.toString(), {
+      signal: controller.signal,
+      redirect: 'error',
+    });
     clearTimeout(timer);
     if (!response.ok) return null;
     const arrayBuf = await response.arrayBuffer();

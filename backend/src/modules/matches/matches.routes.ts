@@ -14,6 +14,10 @@ export function createMatchesRouter(): Router {
   router.use(authGuard);
   router.get('/', asyncHandler(matchesController.listMatches));
   router.post('/:matchId/unmatch', asyncHandler(matchesController.unmatch));
+  router.get(
+    '/:matchId/location-consent',
+    asyncHandler(matchesController.getLocationConsent)
+  );
   router.post(
     '/:matchId/location-consent',
     validate({ body: locationConsentSchema }),

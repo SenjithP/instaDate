@@ -77,7 +77,18 @@ export function DiscoveryProvider({
     }
     void refreshEmergencyContact();
     void initPhoneNotifications();
+    void proximityApi
+      .getDiscoveryStatus()
+      .then((res) => {
+        if (res.session) {
+          setSession(res.session);
+          setSelectedVibe(res.session.vibe);
+          void startBackgroundDiscoveryLocation().catch(() => {});
+        }
+      })
+      .catch(() => {});
 
+    const seenMessageIds = new Set<string>();
     let active = true;
     let cleanup: (() => void) | undefined;
 
@@ -85,12 +96,21 @@ export function DiscoveryProvider({
       if (!sock || !active) return;
 
       const onNewMessage = (msg: {
+        id?: string;
         matchId: string;
         senderId: string;
         senderName?: string;
         text: string;
       }) => {
         if (msg.senderId === user?.id) return;
+        if (msg.id) {
+          if (seenMessageIds.has(msg.id)) return;
+          seenMessageIds.add(msg.id);
+          if (seenMessageIds.size > 100) {
+            const first = seenMessageIds.values().next().value;
+            if (first) seenMessageIds.delete(first);
+          }
+        }
         void showPhoneNotification({
           title: msg.senderName ?? 'New message',
           body: msg.text,
@@ -163,7 +183,20 @@ export function DiscoveryProvider({
       const vibe = vibeOverride ?? selectedVibe;
       setIsLoadingState(true);
       try {
-        const res = await proximityApi.startDiscovery({ vibe });
+        let verifiedOnly = false;
+        let womenFirstOnly = false;
+        try {
+          const settingsRes = await proximityApi.getSettings();
+          verifiedOnly = settingsRes.settings.verifiedOnly;
+          womenFirstOnly = settingsRes.settings.womenFirstOnly;
+        } catch {
+          // Fall back to defaults if settings fetch fails
+        }
+        const res = await proximityApi.startDiscovery({
+          vibe,
+          verifiedOnly,
+          womenFirstOnly,
+        });
         setSession(res.session);
         setSelectedVibe(res.session.vibe);
         await startBackgroundDiscoveryLocation();

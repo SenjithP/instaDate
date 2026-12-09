@@ -19,7 +19,6 @@ export default function TabsLayout() {
     onboardingStep,
     isLoading,
   } = useAuth();
-  const [likesCount, setLikesCount] = useState(0);
   const [unreadChats, setUnreadChats] = useState(0);
 
   useEffect(() => {
@@ -29,12 +28,8 @@ export default function TabsLayout() {
     let active = true;
     async function loadBadges() {
       try {
-        const [likesRes, chatsRes] = await Promise.all([
-          datingApi.getLikes(),
-          datingApi.getChats(),
-        ]);
+        const chatsRes = await datingApi.getChats();
         if (!active) return;
-        setLikesCount(likesRes.totalCount);
         setUnreadChats(
           chatsRes.conversations.reduce((sum, c) => sum + c.unreadCount, 0)
         );
@@ -68,6 +63,9 @@ export default function TabsLayout() {
     }
     if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
       return <Redirect href="/photo-verification" />;
+    }
+    if (onboardingStep === 'PROFILE_BASIC_COMPLETED') {
+      return <Redirect href="/media-prompts" />;
     }
     return <Redirect href="/" />;
   }

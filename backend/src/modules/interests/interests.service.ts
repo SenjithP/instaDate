@@ -88,6 +88,27 @@ export const interestsService = {
       return { action: 'SKIP' as const, skipped: true };
     }
 
+    // If the other user already sent a pending interest to us, mutual interest -> instant Match!
+    const reversePending = await interestsRepository.findPendingBetween(
+      input.toUserId,
+      fromUserId
+    );
+    if (reversePending) {
+      const accepted = await this.respondToInterest(
+        reversePending.id,
+        fromUserId,
+        { action: 'ACCEPT' }
+      );
+      return {
+        action: 'INTERESTED' as const,
+        matched: true,
+        alreadyPending: false,
+        interest: accepted.interest,
+        match: accepted.match,
+        icebreakers: accepted.icebreakers,
+      };
+    }
+
     const existing = await interestsRepository.findPendingBetween(
       fromUserId,
       input.toUserId

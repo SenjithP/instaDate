@@ -41,11 +41,13 @@ export default function SafetyCenterRoute() {
     void Promise.all([
       datingApi.getTrustedContacts(),
       datingApi.getBlockedUsers(),
-    ]).then(([cRes, bRes]) => {
-      if (!active) return;
-      setContacts(cRes.contacts);
-      setBlocked(bRes.blocked);
-    });
+    ])
+      .then(([cRes, bRes]) => {
+        if (!active) return;
+        setContacts(cRes.contacts);
+        setBlocked(bRes.blocked);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -71,13 +73,27 @@ export default function SafetyCenterRoute() {
   };
 
   const handleDeleteContact = async (id: string) => {
-    await datingApi.deleteTrustedContact(id);
-    setContacts((prev) => prev.filter((c) => c.id !== id));
+    try {
+      await datingApi.deleteTrustedContact(id);
+      setContacts((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      Alert.alert(
+        'Cannot remove contact',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
   };
 
   const handleUnblock = async (targetUserId: string) => {
-    await datingApi.unblockUser(targetUserId);
-    setBlocked((prev) => prev.filter((b) => b.targetUserId !== targetUserId));
+    try {
+      await datingApi.unblockUser(targetUserId);
+      setBlocked((prev) => prev.filter((b) => b.targetUserId !== targetUserId));
+    } catch (err) {
+      Alert.alert(
+        'Cannot unblock user',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
   };
 
   const handleSos = () => {
@@ -91,11 +107,18 @@ export default function SafetyCenterRoute() {
           style: 'destructive',
           onPress: () => {
             void (async () => {
-              const res = await datingApi.triggerSos({});
-              Alert.alert(
-                'SOS Sent',
-                `Notified ${res.trustedContactsAlerted.length} trusted contact(s).`
-              );
+              try {
+                const res = await datingApi.triggerSos({});
+                Alert.alert(
+                  'SOS Sent',
+                  `Notified ${res.trustedContactsAlerted.length} trusted contact(s).`
+                );
+              } catch (err) {
+                Alert.alert(
+                  'SOS Failed',
+                  err instanceof Error ? err.message : 'Unable to send SOS.'
+                );
+              }
             })();
           },
         },

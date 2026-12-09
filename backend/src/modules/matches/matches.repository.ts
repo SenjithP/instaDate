@@ -94,7 +94,27 @@ export const matchesRepository = {
 
     if (!isDatabaseEnabled()) {
       for (const m of mockMatches.values()) {
-        if (m.userPairKey === userPairKey) return m;
+        if (m.userPairKey === userPairKey) {
+          if (m.status === 'EXPIRED') {
+            const now = new Date();
+            const revived: MatchRecord = {
+              id: m.id,
+              users: m.users,
+              userPairKey: m.userPairKey,
+              status: 'PENDING_DATE',
+              expiresAt,
+              ...(options?.firstMessageExpiresAt
+                ? { firstMessageExpiresAt: options.firstMessageExpiresAt }
+                : {}),
+              locationConsent: {},
+              createdAt: m.createdAt,
+              updatedAt: now,
+            };
+            mockMatches.set(m.id, revived);
+            return revived;
+          }
+          return m;
+        }
       }
       const now = new Date();
       const record: MatchRecord = {
@@ -115,7 +135,34 @@ export const matchesRepository = {
     }
 
     const existing = await MatchModel.findOne({ userPairKey }).lean();
-    if (existing) return mapMatchDoc(existing);
+    if (existing) {
+      if (existing.status === 'EXPIRED') {
+        const revived = await MatchModel.findByIdAndUpdate(
+          existing._id,
+          {
+            $set: {
+              status: 'PENDING_DATE',
+              expiresAt,
+              locationConsent: {},
+              ...(options?.firstMessageExpiresAt
+                ? { firstMessageExpiresAt: options.firstMessageExpiresAt }
+                : {}),
+            },
+            $unset: {
+              confirmedAt: 1,
+              firstMessageSentAt: 1,
+              locationShareExpiresAt: 1,
+              ...(!options?.firstMessageExpiresAt
+                ? { firstMessageExpiresAt: 1 }
+                : {}),
+            },
+          },
+          { returnDocument: 'after' }
+        ).lean();
+        if (revived) return mapMatchDoc(revived);
+      }
+      return mapMatchDoc(existing);
+    }
 
     const created = await MatchModel.create({
       users,
@@ -179,7 +226,9 @@ export const matchesRepository = {
 
   async getMatchedUserIds(userId: string): Promise<string[]> {
     const matches = await this.findForUser(userId);
-    return matches.map((m) => (m.users[0] === userId ? m.users[1] : m.users[0]));
+    return matches
+      .filter((m) => m.status !== 'EXPIRED')
+      .map((m) => (m.users[0] === userId ? m.users[1] : m.users[0]));
   },
 
   async markFirstMessageSent(matchId: string): Promise<void> {

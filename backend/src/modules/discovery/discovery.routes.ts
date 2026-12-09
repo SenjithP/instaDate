@@ -9,6 +9,7 @@ export function createDiscoveryRouter(): Router {
   const router = Router();
   router.use(authGuard);
 
+  router.get('/status', asyncHandler(discoveryController.getStatus));
   router.post(
     '/start',
     validate({ body: startDiscoverySchema }),

@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   StyleSheet,
@@ -21,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon } from 'react-native-svg';
 import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
 import { ProfileBackground } from '../../components/ProfileBackground';
+import { useAuth } from '../../context/AuthContext';
 import { pushCurrentLocationOnce } from '../../services/backgroundDiscovery';
 import {
   proximityApi,
@@ -34,6 +36,7 @@ export default function LocationShareCompassRoute() {
     matchId: string;
     peerName?: string;
   }>();
+  const { user } = useAuth();
   const reducedMotion = useReducedMotion();
 
   const [state, setState] = useState<LocationConsentResponse | null>(null);
@@ -44,19 +47,45 @@ export default function LocationShareCompassRoute() {
   const arrowAngle = useSharedValue(0);
 
   const updateConsent = useCallback(
-    async (enabled: boolean) => {
+    async (enabled: boolean, silent = false) => {
       if (!matchId) return;
-      setLoading(true);
+      if (!silent) setLoading(true);
       try {
+        if (enabled) {
+          await pushCurrentLocationOnce(true);
+        }
         const res = await proximityApi.updateLocationConsent(matchId, enabled);
         setState(res);
         setMyConsent(res.myConsent);
+      } catch (err) {
+        if (!silent) {
+          Alert.alert(
+            'Location sharing failed',
+            err instanceof Error ? err.message : 'Please try again.'
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
     [matchId]
   );
+
+  useEffect(() => {
+    if (!matchId) return;
+    let active = true;
+    void proximityApi
+      .getLocationConsent(matchId)
+      .then((res) => {
+        if (!active) return;
+        setState(res);
+        setMyConsent(res.myConsent);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [matchId]);
 
   useEffect(() => {
     const targetBearing = state?.bearingDeg ?? 0;
@@ -79,10 +108,16 @@ export default function LocationShareCompassRoute() {
       if (!sock || !active) return;
       sock.emit('join_match', { matchId });
 
-      const onConsent = (payload: { matchId: string; bothEnabled: boolean }) => {
+      const onConsent = (payload: {
+        matchId: string;
+        userId?: string;
+        bothEnabled: boolean;
+      }) => {
         if (payload.matchId !== matchId) return;
+        // Only react to the partner's consent change to avoid self-trigger loops
+        if (payload.userId && payload.userId === user?.id) return;
         if (myConsent) {
-          void updateConsent(true);
+          void updateConsent(true, true).catch(() => {});
         }
       };
 
@@ -149,14 +184,14 @@ export default function LocationShareCompassRoute() {
     const timer = setInterval(() => {
       void (async () => {
         try {
-          await pushCurrentLocationOnce();
+          await pushCurrentLocationOnce(true);
           const res = await proximityApi.updateLocationConsent(matchId, true);
           if (active) setState(res);
         } catch {
           // Best-effort live compass refresh
         }
       })();
-    }, 10_000);
+    }, 5_000);
     return () => {
       active = false;
       clearInterval(timer);

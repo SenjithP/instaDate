@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   Pressable,
@@ -52,6 +53,11 @@ export default function MeetNowVenuesRoute() {
         setSelected(top3[0] ?? null);
         setMidpoint(res.midpoint);
       })
+      .catch(() => {
+        if (active) {
+          Alert.alert('Unable to load venues', 'Please try again.');
+        }
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -68,10 +74,22 @@ export default function MeetNowVenuesRoute() {
     void getConnectedSocket().then((sock) => {
       if (!sock || !active) return;
       sock.emit('join_match', { matchId });
-      const onDateActive = (payload: { meetupId: string; matchId: string }) => {
+      const onDateActive = (payload: {
+        meetupId: string;
+        matchId: string;
+        venueName?: string;
+        lat?: number;
+        lng?: number;
+      }) => {
         if (payload.matchId !== matchId) return;
+        const qs = new URLSearchParams({
+          peerName: peerName ?? 'Match',
+          ...(payload.venueName ? { venueName: payload.venueName } : {}),
+          ...(payload.lat !== undefined ? { lat: String(payload.lat) } : {}),
+          ...(payload.lng !== undefined ? { lng: String(payload.lng) } : {}),
+        });
         router.replace(
-          `/date-mode/${encodeURIComponent(payload.meetupId)}?peerName=${encodeURIComponent(peerName ?? 'Match')}` as never
+          `/date-mode/${encodeURIComponent(payload.meetupId)}?${qs.toString()}` as never
         );
       };
       sock.on('date_mode_active', onDateActive);
@@ -122,6 +140,11 @@ export default function MeetNowVenuesRoute() {
           `/date-mode/${encodeURIComponent(res.id)}?peerName=${encodeURIComponent(peerName ?? 'Match')}&venueName=${encodeURIComponent(res.venueName)}&lat=${res.lat}&lng=${res.lng}` as never
         );
       }
+    } catch (err) {
+      Alert.alert(
+        'Confirmation failed',
+        err instanceof Error ? err.message : 'Could not confirm venue.'
+      );
     } finally {
       setSubmitting(false);
     }

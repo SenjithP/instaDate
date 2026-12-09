@@ -14,6 +14,9 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  if (res.headersSent) {
+    return;
+  }
   const requestId = req.id ? String(req.id) : undefined;
 
   if (err instanceof AppError) {

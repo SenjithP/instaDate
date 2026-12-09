@@ -9,11 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CheckBadgeIcon } from '../MediaPromptsIcons';
 import { datingApi } from '../../services/datingApi';
 import type { NearbyRadarUser } from '../../services/proximityApi';
 import { colors, fonts, radii } from '../../theme/tokens';
 import { safeImpact } from '../../utils/safeHaptics';
+import { CheckBadgeIcon } from '../MediaPromptsIcons';
 
 interface NearbyProfileModalProps {
   visible: boolean;
@@ -31,18 +31,18 @@ export function NearbyProfileModal({
   onInterested,
 }: NearbyProfileModalProps) {
   const router = useRouter();
-  const [photoIdx, setPhotoIdx] = useState(0);
   const [busy, setBusy] = useState(false);
 
   if (!person) return null;
 
   const photos =
     person.media && person.media.length > 0
-      ? person.media.map((m) => m.url)
+      ? [...person.media]
+          .sort((a, b) => a.slotIndex - b.slotIndex)
+          .map((m) => m.url)
       : person.primaryPhoto
         ? [person.primaryPhoto]
         : [];
-  const currentPhoto = photos[photoIdx % Math.max(1, photos.length)] ?? null;
 
   const handleAction = async (type: 'SKIP' | 'INTERESTED') => {
     if (busy) return;
@@ -68,6 +68,12 @@ export function NearbyProfileModal({
     });
     onClose();
   };
+
+  const renderPhotoCard = (url: string, idx: number) => (
+    <View key={`photo-${idx}`} style={styles.photoBox}>
+      <Image source={{ uri: url }} style={styles.photo} resizeMode="cover" />
+    </View>
+  );
 
   return (
     <Modal
@@ -98,52 +104,24 @@ export function NearbyProfileModal({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollBody}>
-          {/* Photo Carousel */}
-          <View style={styles.photoBox}>
-            {currentPhoto ? (
-              <Image source={{ uri: currentPhoto }} style={styles.photo} />
-            ) : (
+        <ScrollView
+          contentContainerStyle={styles.scrollBody}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Photo 1 (clean, zero overlays on top of photo) */}
+          {photos[0] ? (
+            renderPhotoCard(photos[0], 0)
+          ) : (
+            <View style={styles.photoBox}>
               <View style={styles.photoPlaceholder}>
                 <Text style={styles.photoInitial}>
                   {person.name.slice(0, 1).toUpperCase()}
                 </Text>
               </View>
-            )}
-
-            {photos.length > 1 ? (
-              <>
-                <View style={styles.dotsRow}>
-                  {photos.map((_, idx) => (
-                    <View
-                      key={idx}
-                      style={[
-                        styles.dotBar,
-                        idx === photoIdx % photos.length && styles.dotBarActive,
-                      ]}
-                    />
-                  ))}
-                </View>
-                <Pressable
-                  style={styles.tapLeft}
-                  onPress={() =>
-                    setPhotoIdx((i) => (i - 1 + photos.length) % photos.length)
-                  }
-                />
-                <Pressable
-                  style={styles.tapRight}
-                  onPress={() => setPhotoIdx((i) => (i + 1) % photos.length)}
-                />
-              </>
-            ) : null}
-
-            <View style={styles.activeNowPill}>
-              <View style={styles.activeDot} />
-              <Text style={styles.activeNowText}>Active now</Text>
             </View>
-          </View>
+          )}
 
-          {/* Identity */}
+          {/* Identity & Status Card BELOW Photo 1 */}
           <View style={styles.identityCard}>
             <View style={styles.nameRow}>
               <Text style={styles.nameText}>
@@ -154,25 +132,62 @@ export function NearbyProfileModal({
                 <CheckBadgeIcon size={20} color="#16A34A" />
               ) : null}
             </View>
-            <Text style={styles.distanceText}>
-              {person.distanceBand} away · {person.sharedTopicsCount} shared
-              topics
-            </Text>
+
+            <View style={styles.badgesRow}>
+              <View style={styles.activeNowPill}>
+                <View style={styles.activeDot} />
+                <Text style={styles.activeNowText}>Active now</Text>
+              </View>
+              <View style={styles.metaPill}>
+                <Text style={styles.metaPillText}>
+                  {person.distanceBand} away
+                </Text>
+              </View>
+              {person.gender ? (
+                <View style={styles.metaPill}>
+                  <Text style={styles.metaPillText}>{person.gender}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            {person.about_me ? (
+              <Text style={styles.subHeadline}>
+                {person.about_me.occupation} · {person.about_me.livesIn}
+              </Text>
+            ) : null}
           </View>
 
+          {/* About me Card */}
           {person.about_me ? (
             <View style={styles.sectionCard}>
               <Text style={styles.sectionLabel}>About me</Text>
               <Text style={styles.sectionValue}>
-                {person.about_me.occupation} · {person.about_me.livesIn}
+                {person.about_me.relationshipGoal}
               </Text>
-              <Text style={styles.sectionMeta}>
-                {person.about_me.relationshipGoal} · {person.about_me.workout} ·{' '}
-                {person.about_me.drinking}
-              </Text>
+              <View style={styles.chipsWrap}>
+                {[
+                  person.about_me.workout,
+                  person.about_me.drinking,
+                  person.about_me.smoking,
+                  person.about_me.pets,
+                  person.about_me.diet,
+                  person.about_me.personalityType,
+                  ...(person.about_me.languages ?? []),
+                ]
+                  .filter(Boolean)
+                  .map((chip, idx) => (
+                    <View key={`am-${idx}`} style={styles.infoChip}>
+                      <Text style={styles.infoChipText}>{chip}</Text>
+                    </View>
+                  ))}
+              </View>
             </View>
           ) : null}
 
+          {/* Photo 2 */}
+          {photos[1] ? renderPhotoCard(photos[1], 1) : null}
+
+          {/* Date vibes Card */}
           {person.date_vibes ? (
             <View style={styles.sectionCard}>
               <Text style={styles.sectionLabel}>Date vibes</Text>
@@ -181,23 +196,75 @@ export function NearbyProfileModal({
                 {person.date_vibes.bestTimeOfDay} ·{' '}
                 {person.date_vibes.budgetVibe}
               </Text>
-              <Text style={styles.sectionMeta}>
-                {person.date_vibes.perfectFirstDate}
-              </Text>
+              <View style={styles.chipsWrap}>
+                {[
+                  person.date_vibes.whoPays,
+                  person.date_vibes.meetingPlace,
+                  `Ready in ${person.date_vibes.readyWithin}`,
+                ].map((chip, idx) => (
+                  <View key={`dv-${idx}`} style={styles.infoChip}>
+                    <Text style={styles.infoChipText}>{chip}</Text>
+                  </View>
+                ))}
+              </View>
+              {person.date_vibes.perfectFirstDate ? (
+                <Text style={styles.promptQuote}>
+                  “{person.date_vibes.perfectFirstDate}”
+                </Text>
+              ) : null}
+              {person.date_vibes.goToDateSpot ? (
+                <Text style={styles.sectionMeta}>
+                  Go-to spot: {person.date_vibes.goToDateSpot}
+                </Text>
+              ) : null}
+              {person.date_vibes.winMeOver ? (
+                <Text style={styles.sectionMeta}>
+                  Win me over: {person.date_vibes.winMeOver}
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
+          {/* Photo 3 */}
+          {photos[2] ? renderPhotoCard(photos[2], 2) : null}
+
+          {/* Let's chat about Card */}
           {person.lets_chat_about ? (
             <View style={styles.sectionCard}>
               <Text style={styles.sectionLabel}>Let's chat about</Text>
-              <Text style={styles.sectionValue}>
-                {person.lets_chat_about.topics.join(' · ')}
-              </Text>
+              <View style={styles.chipsWrap}>
+                {person.lets_chat_about.topics.map((topic) => (
+                  <View key={topic} style={styles.topicChip}>
+                    <Text style={styles.topicChipText}>{topic}</Text>
+                  </View>
+                ))}
+              </View>
               <Text style={styles.sectionMeta}>
-                Ask me about: {person.lets_chat_about.askMeAbout}
+                {person.lets_chat_about.chatPreference} · Replies{' '}
+                {person.lets_chat_about.replySpeed} ·{' '}
+                {person.lets_chat_about.humor} humor
               </Text>
+              {person.lets_chat_about.askMeAbout ? (
+                <Text style={styles.sectionMeta}>
+                  Ask me about: {person.lets_chat_about.askMeAbout}
+                </Text>
+              ) : null}
+              {person.lets_chat_about.debateMeOn ? (
+                <Text style={styles.sectionMeta}>
+                  Debate me on: {person.lets_chat_about.debateMeOn}
+                </Text>
+              ) : null}
+              {person.lets_chat_about.talkForHoursAbout ? (
+                <Text style={styles.sectionMeta}>
+                  Can talk for hours about:{' '}
+                  {person.lets_chat_about.talkForHoursAbout}
+                </Text>
+              ) : null}
             </View>
           ) : null}
+
+          {/* Photo 4 (and any extra media) */}
+          {photos.slice(3).map((url, idx) => renderPhotoCard(url, idx + 3))}
         </ScrollView>
 
         <View style={styles.footerActions}>
@@ -251,13 +318,12 @@ const styles = StyleSheet.create({
   },
   menuBtn: { paddingVertical: 6, paddingHorizontal: 8 },
   menuText: { fontFamily: fonts.bold, fontSize: 13, color: '#DC2626' },
-  scrollBody: { paddingHorizontal: 18, paddingBottom: 24 },
+  scrollBody: { paddingHorizontal: 18, paddingBottom: 28, gap: 12 },
   photoBox: {
-    height: 360,
+    height: 410,
     borderRadius: radii.card,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSelectedBand,
-    marginBottom: 14,
   },
   photo: { width: '100%', height: '100%' },
   photoPlaceholder: {
@@ -270,50 +336,38 @@ const styles = StyleSheet.create({
     fontSize: 56,
     color: colors.brandPrimary,
   },
-  dotsRow: {
-    position: 'absolute',
-    top: 10,
-    left: 12,
-    right: 12,
+  identityCard: {
+    backgroundColor: colors.white,
+    borderRadius: radii.card,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.borderDivider,
+    gap: 8,
+  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameText: {
+    fontFamily: fonts.extraBold,
+    fontSize: 24,
+    color: colors.brandPrimary,
+  },
+  badgesRow: {
     flexDirection: 'row',
-    gap: 6,
-  },
-  dotBar: {
-    flex: 1,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-  dotBarActive: { backgroundColor: '#FFFFFF' },
-  tapLeft: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: '40%',
-  },
-  tapRight: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: '60%',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
   },
   activeNowPill: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: '#DCFCE7',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radii.pill,
   },
   activeDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: '#16A34A',
   },
@@ -322,45 +376,77 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#15803D',
   },
-  identityCard: {
+  metaPill: {
+    backgroundColor: colors.surfaceSelectedBand,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  metaPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.brandPrimary,
+  },
+  subHeadline: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  sectionCard: {
     backgroundColor: colors.white,
     borderRadius: radii.card,
     padding: 16,
     borderWidth: 1,
     borderColor: colors.borderDivider,
-    marginBottom: 12,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nameText: {
-    fontFamily: fonts.extraBold,
-    fontSize: 24,
-    color: colors.brandPrimary,
-  },
-  distanceText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginTop: 4,
-  },
-  sectionCard: {
-    backgroundColor: colors.white,
-    borderRadius: radii.card,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: colors.borderDivider,
-    marginBottom: 10,
+    gap: 8,
   },
   sectionLabel: {
     fontFamily: fonts.bold,
     fontSize: 12,
     color: colors.textMuted,
-    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   sectionValue: {
-    fontFamily: fonts.bold,
-    fontSize: 15,
+    fontFamily: fonts.extraBold,
+    fontSize: 16,
     color: colors.brandPrimary,
-    marginBottom: 4,
+  },
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  infoChip: {
+    backgroundColor: colors.cardCompletedBg,
+    borderWidth: 1,
+    borderColor: colors.borderChipSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  infoChipText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    color: colors.brandPrimary,
+  },
+  topicChip: {
+    backgroundColor: colors.surfaceSelectedBand,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  topicChipText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.brandPrimary,
+  },
+  promptQuote: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.brandPrimary,
+    marginTop: 2,
   },
   sectionMeta: {
     fontFamily: fonts.regular,

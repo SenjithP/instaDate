@@ -298,4 +298,12 @@ export const discoveryRepository = {
       { upsert: true }
     );
   },
+
+  async unsubscribeAreaNotify(userId: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      mockNotifySubs.delete(userId);
+      return;
+    }
+    await AreaNotifyModel.deleteMany({ userId });
+  },
 };

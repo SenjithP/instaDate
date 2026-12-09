@@ -48,8 +48,10 @@ export const discoveryService = {
     const session = await discoveryRepository.startSession({
       userId,
       vibe: input.vibe as DiscoveryVibe,
-      verifiedOnly: input.verifiedOnly,
-      womenFirstOnly: input.womenFirstOnly,
+      verifiedOnly:
+        input.verifiedOnly ?? user.settings?.verifiedOnly ?? false,
+      womenFirstOnly:
+        input.womenFirstOnly ?? user.settings?.womenFirstOnly ?? false,
       expiresAt,
     });
 
@@ -100,13 +102,35 @@ export const discoveryService = {
     };
   },
 
+  async getStatus(userId: string) {
+    const active = await discoveryRepository.findActiveByUserId(userId);
+    return {
+      session: active
+        ? {
+            id: active.id,
+            vibe: active.vibe,
+            verifiedOnly: active.verifiedOnly,
+            womenFirstOnly: active.womenFirstOnly,
+            expiresAt: active.expiresAt.toISOString(),
+          }
+        : null,
+    };
+  },
+
   async stop(userId: string) {
     await discoveryRepository.stopActiveSessions(userId);
     await cache.del(getDiscoveryCacheKey(userId));
     return { stopped: true };
   },
 
-  async notifyMe(userId: string) {
+  async notifyMe(userId: string, enabled = true) {
+    if (!enabled) {
+      await discoveryRepository.unsubscribeAreaNotify(userId);
+      return {
+        notifyWhenNearby: false,
+        subscribed: false,
+      };
+    }
     const loc = await radarRepository.findByUserId(userId);
     const geohashPrefix = loc ? loc.geohash.slice(0, 5) : 'global';
     const expiresAt = new Date(Date.now() + 4 * 60 * 60 * 1000);
@@ -116,6 +140,7 @@ export const discoveryService = {
       expiresAt,
     });
     return {
+      notifyWhenNearby: true,
       subscribed: true,
       geohashPrefix,
       expiresAt: expiresAt.toISOString(),

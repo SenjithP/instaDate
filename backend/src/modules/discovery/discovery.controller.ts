@@ -17,8 +17,15 @@ export const discoveryController = {
     res.status(200).json({ success: true, data });
   },
 
+  async getStatus(req: Request, res: Response): Promise<void> {
+    const data = await discoveryService.getStatus(req.auth!.userId);
+    res.status(200).json({ success: true, data });
+  },
+
   async notifyMe(req: Request, res: Response): Promise<void> {
-    const data = await discoveryService.notifyMe(req.auth!.userId);
+    const enabled =
+      typeof req.body?.enabled === 'boolean' ? req.body.enabled : true;
+    const data = await discoveryService.notifyMe(req.auth!.userId, enabled);
     res.status(200).json({ success: true, data });
   },
 };

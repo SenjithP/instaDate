@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '../config/api';
 import { authStorage } from './authStorage';
+import { updateSocketToken } from './socketClient';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -56,6 +57,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
       }
 
       await authStorage.saveTokens(json.data.tokens);
+      updateSocketToken(json.data.tokens.accessToken);
       return json.data.tokens.accessToken;
     } catch {
       return null;

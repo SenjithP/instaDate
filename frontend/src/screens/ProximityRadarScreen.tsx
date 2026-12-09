@@ -77,6 +77,8 @@ export function ProximityRadarScreen() {
   const hasLoadedOnceRef = useRef(false);
   const [notifyWhenNearby, setNotifyWhenNearby] = useState(false);
   const [selectedDot, setSelectedDot] = useState<NearbyRadarUser | null>(null);
+  const selectedDotRef = useRef<NearbyRadarUser | null>(null);
+  selectedDotRef.current = selectedDot;
   const [profileModalPerson, setProfileModalPerson] =
     useState<NearbyRadarUser | null>(null);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
@@ -166,10 +168,11 @@ export function ProximityRadarScreen() {
     void getConnectedSocket().then((socket) => {
       if (!socket || !active) return;
       const onMatchCreated = (payload: { matchId: string }) => {
+        const current = selectedDotRef.current;
         setMatchPopup({
           matchId: payload.matchId,
-          partnerName: selectedDot?.name ?? 'Your Match',
-          partnerPhotoUrl: selectedDot?.primaryPhoto ?? null,
+          partnerName: current?.name ?? 'Your Match',
+          partnerPhotoUrl: current?.primaryPhoto ?? null,
         });
       };
       socket.on('match_created', onMatchCreated);
@@ -204,13 +207,20 @@ export function ProximityRadarScreen() {
   };
 
   const handleInterested = async (userId: string) => {
+    const targetPerson = nearby.find((p) => p.userId === userId) ?? selectedDot;
     const res = await proximityApi.sendInterest({
       toUserId: userId,
       action: 'INTERESTED',
     });
     setNearby((prev) => prev.filter((p) => p.userId !== userId));
     setSelectedDot(null);
-    if (res.interest) {
+    if (res.matched && res.match) {
+      setMatchPopup({
+        matchId: res.match.id,
+        partnerName: targetPerson?.name ?? 'Your Match',
+        partnerPhotoUrl: targetPerson?.primaryPhoto ?? null,
+      });
+    } else if (res.interest) {
       setBannerText('Interest sent! If they accept, chat unlocks for 15 min.');
       setTimeout(() => setBannerText(null), 4000);
     }

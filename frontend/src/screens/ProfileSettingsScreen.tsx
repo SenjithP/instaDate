@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -81,16 +82,30 @@ export function ProfileSettingsScreen() {
   const updatePartialSettings = async (
     patch: Parameters<typeof proximityApi.updateSettings>[0]
   ) => {
-    const res = await proximityApi.updateSettings(patch);
-    setSettings(res.settings);
+    try {
+      const res = await proximityApi.updateSettings(patch);
+      setSettings(res.settings);
+    } catch (err) {
+      Alert.alert(
+        'Update failed',
+        err instanceof Error ? err.message : 'Could not update setting.'
+      );
+    }
   };
 
   const confirmDeleteAccount = async () => {
-    await proximityApi.deleteAccount(exitReason.trim() || undefined);
-    setShowDeleteModal(false);
-    disconnectSocket();
-    await logout();
-    router.replace('/');
+    try {
+      await proximityApi.deleteAccount(exitReason.trim() || undefined);
+      setShowDeleteModal(false);
+      disconnectSocket();
+      await logout();
+      router.replace('/');
+    } catch (err) {
+      Alert.alert(
+        'Delete failed',
+        err instanceof Error ? err.message : 'Could not delete account.'
+      );
+    }
   };
 
   return (

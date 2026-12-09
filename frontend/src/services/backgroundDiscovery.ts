@@ -49,7 +49,9 @@ if (Platform.OS !== 'web') {
   }
 }
 
-export async function pushCurrentLocationOnce(): Promise<{
+export async function pushCurrentLocationOnce(
+  highAccuracy = false
+): Promise<{
   latitude: number;
   longitude: number;
 } | null> {
@@ -58,7 +60,9 @@ export async function pushCurrentLocationOnce(): Promise<{
     if (fg.status !== 'granted') return lastKnownCoords;
 
     const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
+      accuracy: highAccuracy
+        ? Location.Accuracy.BestForNavigation
+        : Location.Accuracy.Balanced,
     });
     lastKnownCoords = {
       latitude: pos.coords.latitude,

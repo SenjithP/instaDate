@@ -208,6 +208,9 @@ export const discoverService = {
 
     for (const candidate of candidates) {
       if (candidate.settings?.privacy?.incognito) continue;
+      if (currentUser.settings?.verifiedOnly && !candidate.isPhotoVerified) {
+        continue;
+      }
       if (!isMutualGenderMatch(currentUser, candidate)) continue;
 
       const age = candidate.dateOfBirth
@@ -318,9 +321,10 @@ export const discoverService = {
       throw new BadRequestError('Cannot swipe on yourself', 'INVALID_SWIPE');
     }
 
-    const [currentUser, targetUser] = await Promise.all([
+    const [currentUser, targetUser, blockedIds] = await Promise.all([
       userRepository.findById(userId),
       userRepository.findById(input.targetUserId),
+      safetyRepository.getAllBlockedPeerIds(userId),
     ]);
 
     if (!currentUser) {
@@ -328,6 +332,12 @@ export const discoverService = {
     }
     if (!targetUser || !targetUser.isActive || targetUser.deletedAt) {
       throw new NotFoundError('Target user not found', 'TARGET_NOT_FOUND');
+    }
+    if (blockedIds.includes(input.targetUserId)) {
+      throw new ForbiddenError(
+        'Cannot swipe on a blocked user',
+        'USER_BLOCKED'
+      );
     }
 
     const existingSwipe = await discoverRepository.findSwipe(

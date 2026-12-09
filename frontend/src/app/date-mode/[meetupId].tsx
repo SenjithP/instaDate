@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Linking,
   Modal,
   Platform,
@@ -110,9 +111,9 @@ export default function ActiveDateModeRoute() {
 
       if (sosLocationTimerRef.current) clearInterval(sosLocationTimerRef.current);
       sosLocationTimerRef.current = setInterval(() => {
-        void getCoords().then((c) =>
-          proximityApi.updateSosLocation(res.sosEvent.id, c)
-        );
+        void getCoords()
+          .then((c) => proximityApi.updateSosLocation(res.sosEvent.id, c))
+          .catch(() => {});
       }, 30_000);
     } catch {
       // Offline SMS Fallback
@@ -132,7 +133,7 @@ export default function ActiveDateModeRoute() {
       }
       await Linking.openURL(
         `sms:${recipient[0] ?? ''}?body=${encodeURIComponent(body)}`
-      );
+      ).catch(() => {});
     }
   }, [emergencyContact?.phone, getCoords, meetupId, peerName, venueName]);
 
@@ -156,11 +157,18 @@ export default function ActiveDateModeRoute() {
 
   const handleCheckin = async (status: 'ALL_GOOD' | 'NEED_HELP') => {
     if (!meetupId) return;
-    const res = await proximityApi.checkinMeetup(meetupId, status);
-    if (status === 'ALL_GOOD') {
-      setCheckinMessage('Checked in! Next reminder in 20 minutes.');
-    } else if (res.sosRecommended) {
-      await triggerSosWithOfflineFallback();
+    try {
+      const res = await proximityApi.checkinMeetup(meetupId, status);
+      if (status === 'ALL_GOOD') {
+        setCheckinMessage('Checked in! Next reminder in 20 minutes.');
+      } else if (res.sosRecommended) {
+        await triggerSosWithOfflineFallback();
+      }
+    } catch (err) {
+      Alert.alert(
+        'Check-in failed',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
     }
   };
 
@@ -169,23 +177,37 @@ export default function ActiveDateModeRoute() {
       clearInterval(sosLocationTimerRef.current);
       sosLocationTimerRef.current = null;
     }
-    if (activeSosId) {
-      await proximityApi.cancelSos(activeSosId);
+    try {
+      if (activeSosId) {
+        await proximityApi.cancelSos(activeSosId);
+      }
+      setActiveSosId(null);
+      setSosTrackingUrl(null);
+    } catch (err) {
+      Alert.alert(
+        'Could not cancel SOS',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
     }
-    setActiveSosId(null);
-    setSosTrackingUrl(null);
   };
 
   const handleEndDate = async () => {
     if (!meetupId) return;
-    await proximityApi.endMeetup(meetupId, {
-      reachedHomeSafely: true,
-      notifyEmergencyContact: notifyContactOnEnd,
-      feltSafe,
-      wouldMeetAgain,
-    });
-    setEndModalOpen(false);
-    router.replace('/(tabs)');
+    try {
+      await proximityApi.endMeetup(meetupId, {
+        reachedHomeSafely: true,
+        notifyEmergencyContact: notifyContactOnEnd,
+        feltSafe,
+        wouldMeetAgain,
+      });
+      setEndModalOpen(false);
+      router.replace('/(tabs)');
+    } catch (err) {
+      Alert.alert(
+        'Could not end date',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
   };
 
   const openVenueMaps = () => {

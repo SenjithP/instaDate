@@ -38,6 +38,9 @@ export default function IndexRoute() {
     if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
       return <Redirect href="/photo-verification" />;
     }
+    if (onboardingStep === 'PROFILE_BASIC_COMPLETED') {
+      return <Redirect href="/media-prompts" />;
+    }
 
     const handleComplete = async (profile: CompletedProfileData) => {
       await completeProfileSetup(profile);

@@ -24,6 +24,14 @@ export async function getConnectedSocket(): Promise<Socket | null> {
   return socket;
 }
 
+export function updateSocketToken(accessToken: string): void {
+  if (!socket) return;
+  socket.auth = { token: accessToken };
+  if (socket.connected) {
+    socket.disconnect().connect();
+  }
+}
+
 export function disconnectSocket(): void {
   if (socket) {
     socket.disconnect();

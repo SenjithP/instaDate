@@ -13,7 +13,7 @@ import {
 } from '../users/user.repository.js';
 import { radarRepository } from './radar.repository.js';
 
-const MIN_RADAR_METERS = 200;
+const MIN_RADAR_METERS = 0; // Temporarily 0 for local testing; revert to 200 for production
 const MAX_RADAR_METERS = 500;
 const LOCATION_FRESHNESS_MS = 3 * 60_000; // 3 minutes
 
@@ -139,12 +139,17 @@ export interface NearbyRadarUser {
   userId: string;
   name: string;
   age: number | null;
+  gender?: string;
   primaryPhoto: string | null;
+  media: NonNullable<UserRecord['media']>;
   isPhotoVerified: boolean;
   vibe: string;
   distanceBand: string;
   approximateAngleDeg: number;
   sharedTopicsCount: number;
+  about_me: NonNullable<UserRecord['prompts']>['about_me'] | null;
+  date_vibes: NonNullable<UserRecord['prompts']>['date_vibes'] | null;
+  lets_chat_about: NonNullable<UserRecord['prompts']>['lets_chat_about'] | null;
 }
 
 export const radarService = {
@@ -295,15 +300,24 @@ export const radarService = {
       nearby.push({
         userId: candidate.id,
         name: candidate.displayName ?? '',
-        age: candidate.dateOfBirth
-          ? computeAge(new Date(candidate.dateOfBirth))
-          : null,
+        age: candidate.settings?.privacy?.hideAge
+          ? null
+          : candidate.dateOfBirth
+            ? computeAge(new Date(candidate.dateOfBirth))
+            : null,
+        ...(candidate.showGenderOnProfile && candidate.gender
+          ? { gender: candidate.gender }
+          : {}),
         primaryPhoto: sortedMedia[0]?.url ?? null,
+        media: sortedMedia,
         isPhotoVerified: Boolean(candidate.isPhotoVerified),
         vibe: cSession.vibe,
         distanceBand: `~${roundedMeters} m`,
         approximateAngleDeg,
         sharedTopicsCount: countSharedTopics(currentUser, candidate),
+        about_me: candidate.prompts?.about_me ?? null,
+        date_vibes: candidate.prompts?.date_vibes ?? null,
+        lets_chat_about: candidate.prompts?.lets_chat_about ?? null,
       });
     }
 

@@ -89,6 +89,22 @@ export const authRepository = {
     };
   },
 
+  async consumeSessionIfActive(sessionId: string): Promise<boolean> {
+    const now = new Date();
+    if (!isDatabaseEnabled()) {
+      const s = mockSessions.get(sessionId);
+      if (!s || s.revoked) return false;
+      s.revoked = true;
+      s.revokedAt = now;
+      return true;
+    }
+    const updated = await RefreshSessionModel.findOneAndUpdate(
+      { _id: sessionId, revoked: false },
+      { $set: { revoked: true, revokedAt: now } }
+    ).lean();
+    return Boolean(updated);
+  },
+
   async revokeSessionById(sessionId: string): Promise<void> {
     const now = new Date();
     if (!isDatabaseEnabled()) {

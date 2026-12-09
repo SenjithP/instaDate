@@ -102,6 +102,41 @@ function getOnboardingMediaFolder(userId: string): string {
   return `users/${userId}/onboarding`;
 }
 
+function assertValidUserMedia(
+  items: UserMediaItem[],
+  userId: string
+): void {
+  const requiredPrefix = `${getOnboardingMediaFolder(userId)}/`;
+  for (const item of items) {
+    if (
+      !item.publicId.startsWith(requiredPrefix) ||
+      item.publicId.includes('..')
+    ) {
+      throw new ForbiddenError(
+        'Media asset does not belong to the authenticated user',
+        'INVALID_MEDIA_OWNERSHIP'
+      );
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(item.url);
+    } catch {
+      throw new BadRequestError('Invalid media URL', 'INVALID_MEDIA_URL');
+    }
+
+    if (
+      parsedUrl.protocol !== 'https:' ||
+      parsedUrl.hostname !== 'res.cloudinary.com'
+    ) {
+      throw new ForbiddenError(
+        'Media URL must be an HTTPS Cloudinary URL',
+        'INVALID_MEDIA_URL'
+      );
+    }
+  }
+}
+
 export const profileService = {
   async getProfile(userId: string): Promise<PublicUserProfile> {
     return userService.getProfileById(userId);
@@ -184,18 +219,7 @@ export const profileService = {
       throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
     }
 
-    const requiredPrefix = `${getOnboardingMediaFolder(userId)}/`;
-    for (const item of input.media) {
-      if (
-        !item.publicId.startsWith(requiredPrefix) ||
-        item.publicId.includes('..')
-      ) {
-        throw new ForbiddenError(
-          'Media asset does not belong to the authenticated user',
-          'INVALID_MEDIA_OWNERSHIP'
-        );
-      }
-    }
+    assertValidUserMedia(input.media, userId);
 
     const sortedMedia = [...input.media].sort(
       (a, b) => a.slotIndex - b.slotIndex
@@ -518,21 +542,19 @@ export const profileService = {
 
     let sortedMedia = existing.media;
     let orphanedAssets: UserMediaItem[] = [];
+    let mediaChanged = false;
 
     if (input.media) {
-      const requiredPrefix = `${getOnboardingMediaFolder(userId)}/`;
-      for (const item of input.media) {
-        if (
-          !item.publicId.startsWith(requiredPrefix) ||
-          item.publicId.includes('..')
-        ) {
-          throw new ForbiddenError(
-            'Media asset does not belong to the authenticated user',
-            'INVALID_MEDIA_OWNERSHIP'
-          );
-        }
-      }
+      assertValidUserMedia(input.media, userId);
       sortedMedia = [...input.media].sort((a, b) => a.slotIndex - b.slotIndex);
+      const prevSig = (existing.media ?? [])
+        .map((m) => `${m.slotIndex}:${m.publicId}:${m.url}`)
+        .join('|');
+      const nextSig = sortedMedia
+        .map((m) => `${m.slotIndex}:${m.publicId}:${m.url}`)
+        .join('|');
+      mediaChanged = prevSig !== nextSig;
+
       const nextIds = new Set(sortedMedia.map((m) => m.publicId));
       orphanedAssets = (existing.media ?? []).filter(
         (prev) => !nextIds.has(prev.publicId)
@@ -543,6 +565,19 @@ export const profileService = {
     const dateVibesSource = input.date_vibes ?? existing.prompts?.date_vibes;
     const letsChatSource =
       input.lets_chat_about ?? existing.prompts?.lets_chat_about;
+
+    const requestedPromptEdit = Boolean(
+      input.about_me || input.date_vibes || input.lets_chat_about
+    );
+    if (
+      requestedPromptEdit &&
+      (!aboutMeSource || !dateVibesSource || !letsChatSource)
+    ) {
+      throw new BadRequestError(
+        'Complete all three prompt sections before editing individual prompts',
+        'PROMPTS_INCOMPLETE'
+      );
+    }
 
     const nextPrompts =
       aboutMeSource && dateVibesSource && letsChatSource
@@ -569,6 +604,9 @@ export const profileService = {
     const updated = await userRepository.updateById(userId, {
       ...(sortedMedia ? { media: sortedMedia } : {}),
       ...(nextPrompts ? { prompts: nextPrompts } : {}),
+      ...(mediaChanged && existing.isPhotoVerified
+        ? { isPhotoVerified: false }
+        : {}),
     });
 
     if (!updated) {

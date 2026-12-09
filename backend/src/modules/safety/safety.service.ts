@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { cache } from '../../config/cache.js';
 import { logger } from '../../config/logger.js';
+import { emitToMatch } from '../../realtime/socket.js';
 import {
   BadRequestError,
   NotFoundError,
@@ -165,6 +166,27 @@ export const safetyService = {
       ...(input.details ? { details: input.details } : {}),
       isBlocked: input.blockUser,
     });
+
+    if (input.blockUser) {
+      const userMatches = await matchesRepository.findForUser(userId);
+      for (const m of userMatches) {
+        if (
+          m.users.includes(input.targetUserId) &&
+          m.status !== 'EXPIRED' &&
+          m.status !== 'UNMATCHED'
+        ) {
+          await matchesRepository.unmatch(m.id, userId);
+          emitToMatch(m.id, 'location_share_stopped', {
+            matchId: m.id,
+            stoppedBy: userId,
+          });
+          emitToMatch(m.id, 'match_unmatched', {
+            matchId: m.id,
+            unmatchedBy: userId,
+          });
+        }
+      }
+    }
 
     return {
       reported: true,

@@ -144,11 +144,7 @@ export const interestsRepository = {
         if (item.fromUserId !== fromUserId) continue;
         const isActivePending =
           item.status === 'PENDING' && item.expiresAt > now;
-        if (
-          isActivePending ||
-          item.status === 'ACCEPTED' ||
-          item.status === 'SKIPPED'
-        ) {
+        if (isActivePending || item.status === 'SKIPPED') {
           ids.add(item.toUserId);
         }
       }
@@ -160,7 +156,7 @@ export const interestsRepository = {
         fromUserId,
         $or: [
           { status: 'PENDING', expiresAt: { $gt: now } },
-          { status: { $in: ['ACCEPTED', 'SKIPPED'] } },
+          { status: 'SKIPPED' },
         ],
       },
       { toUserId: 1 }

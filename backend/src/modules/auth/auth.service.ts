@@ -359,6 +359,15 @@ export const authService = {
     }
 
     if (existing.revoked) {
+      const revokedAgoMs = existing.revokedAt
+        ? Date.now() - existing.revokedAt.getTime()
+        : Infinity;
+      if (revokedAgoMs < 5_000) {
+        throw new UnauthorizedError(
+          'Refresh already in progress',
+          'REFRESH_CONCURRENT'
+        );
+      }
       logger.warn(
         { userId: existing.userId, familyId: existing.familyId },
         'Refresh token reuse detected; revoking session family'
@@ -381,7 +390,13 @@ export const authService = {
       throw new UnauthorizedError('Account unavailable', 'ACCOUNT_UNAVAILABLE');
     }
 
-    await authRepository.revokeSessionById(existing.id);
+    const consumed = await authRepository.consumeSessionIfActive(existing.id);
+    if (!consumed) {
+      throw new UnauthorizedError(
+        'Refresh already in progress',
+        'REFRESH_CONCURRENT'
+      );
+    }
     return issueAuthSession(user, meta, existing.familyId);
   },
 

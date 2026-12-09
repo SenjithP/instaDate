@@ -33,6 +33,7 @@ export interface NearbyRadarUser {
   userId: string;
   name: string;
   age: number | null;
+  gender?: string;
   primaryPhoto: string | null;
   media?: MediaItemPayload[];
   isPhotoVerified: boolean;
@@ -160,6 +161,13 @@ export const proximityApi = {
   },
 
   // Discovery (90-min session)
+  getDiscoveryStatus() {
+    return apiRequest<{ session: DiscoverySession | null }>(
+      '/api/v1/discovery/status',
+      { method: 'GET', authenticated: true }
+    );
+  },
+
   startDiscovery(body: {
     vibe: DiscoveryVibe;
     verifiedOnly?: boolean;
@@ -227,6 +235,7 @@ export const proximityApi = {
     return apiRequest<{
       action: 'INTERESTED' | 'SKIP';
       skipped?: boolean;
+      matched?: boolean;
       alreadyPending?: boolean;
       interest?: {
         id: string;
@@ -235,6 +244,13 @@ export const proximityApi = {
         status: string;
         expiresAt: string;
       };
+      match?: {
+        id: string;
+        users: [string, string];
+        status: string;
+        firstMessageExpiresAt?: string;
+      };
+      icebreakers?: string[];
     }>('/api/v1/interest', {
       method: 'POST',
       authenticated: true,
@@ -264,6 +280,13 @@ export const proximityApi = {
     return apiRequest<{ unmatched: boolean; matchId: string }>(
       `/api/v1/matches/${matchId}/unmatch`,
       { method: 'POST', authenticated: true, body: {} }
+    );
+  },
+
+  getLocationConsent(matchId: string) {
+    return apiRequest<LocationConsentResponse>(
+      `/api/v1/matches/${matchId}/location-consent`,
+      { method: 'GET', authenticated: true }
     );
   },
 

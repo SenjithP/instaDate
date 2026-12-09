@@ -1,10 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { datingApi, type ChatConversation } from '../services/datingApi';
+import { getConnectedSocket } from '../services/socketClient';
 import { colors, fonts } from '../theme/tokens';
 
 function formatShortTimer(sec: number): string {
@@ -27,26 +29,49 @@ export function ChatsListScreen() {
   const { width } = useWindowDimensions();
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
     ? Math.max(36, Math.round((width - 420) / 2))
     : 20;
 
+  const loadChats = useCallback(async () => {
+    try {
+      const res = await datingApi.getChats();
+      setConversations(res.conversations);
+    } catch {
+      // Non-blocking chat list fetch
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadChats();
+    }, [loadChats])
+  );
+
   useEffect(() => {
     let active = true;
-    void datingApi
-      .getChats()
-      .then((res) => {
-        if (active) setConversations(res.conversations);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    let cleanup: (() => void) | undefined;
+    void getConnectedSocket().then((sock) => {
+      if (!sock || !active) return;
+      const onRefresh = () => void loadChats();
+      sock.on('new_message', onRefresh);
+      sock.on('match_created', onRefresh);
+      cleanup = () => {
+        sock.off('new_message', onRefresh);
+        sock.off('match_created', onRefresh);
+      };
+    });
     return () => {
       active = false;
+      cleanup?.();
     };
-  }, []);
+  }, [loadChats]);
 
   return (
     <LinearGradient colors={colors.canvasGradient} style={styles.root}>
@@ -54,6 +79,16 @@ export function ChatsListScreen() {
 
       <ScrollView
         style={styles.flex}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void loadChats();
+            }}
+            tintColor={colors.brandPrimary}
+          />
+        }
         contentContainerStyle={[
           styles.content,
           {
@@ -90,7 +125,7 @@ export function ChatsListScreen() {
                   key={`av-${c.matchId}`}
                   onPress={() =>
                     router.push(
-                      `/chat/${encodeURIComponent(c.matchId)}?peerId=${encodeURIComponent(c.peer.id)}&peerName=${encodeURIComponent(c.peer.name)}`
+                      `/chat/${encodeURIComponent(c.matchId)}?peerId=${encodeURIComponent(c.peer.id)}&peerName=${encodeURIComponent(c.peer.name)}&verified=${String(c.peer.isPhotoVerified)}`
                     )
                   }
                   style={styles.avatarItem}
@@ -116,7 +151,7 @@ export function ChatsListScreen() {
                   key={conv.matchId}
                   onPress={() =>
                     router.push(
-                      `/chat/${encodeURIComponent(conv.matchId)}?peerId=${encodeURIComponent(conv.peer.id)}&peerName=${encodeURIComponent(conv.peer.name)}`
+                      `/chat/${encodeURIComponent(conv.matchId)}?peerId=${encodeURIComponent(conv.peer.id)}&peerName=${encodeURIComponent(conv.peer.name)}&verified=${String(conv.peer.isPhotoVerified)}`
                     )
                   }
                   style={styles.chatRow}
