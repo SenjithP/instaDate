@@ -159,6 +159,7 @@ export function MediaPromptsBackground({
 const styles = StyleSheet.create({
   sparkle: {
     position: 'absolute',
-    zIndex: 1,
+    zIndex: 0,
+    opacity: 0.35,
   },
 });

@@ -95,7 +95,7 @@ export const matchesRepository = {
     if (!isDatabaseEnabled()) {
       for (const m of mockMatches.values()) {
         if (m.userPairKey === userPairKey) {
-          if (m.status === 'EXPIRED') {
+          if (m.status === 'EXPIRED' || m.status === 'UNMATCHED') {
             const now = new Date();
             const revived: MatchRecord = {
               id: m.id,
@@ -136,7 +136,7 @@ export const matchesRepository = {
 
     const existing = await MatchModel.findOne({ userPairKey }).lean();
     if (existing) {
-      if (existing.status === 'EXPIRED') {
+      if (existing.status === 'EXPIRED' || existing.status === 'UNMATCHED') {
         const revived = await MatchModel.findByIdAndUpdate(
           existing._id,
           {
@@ -151,6 +151,7 @@ export const matchesRepository = {
             $unset: {
               confirmedAt: 1,
               firstMessageSentAt: 1,
+              unmatchedBy: 1,
               locationShareExpiresAt: 1,
               ...(!options?.firstMessageExpiresAt
                 ? { firstMessageExpiresAt: 1 }
@@ -227,7 +228,7 @@ export const matchesRepository = {
   async getMatchedUserIds(userId: string): Promise<string[]> {
     const matches = await this.findForUser(userId);
     return matches
-      .filter((m) => m.status !== 'EXPIRED')
+      .filter((m) => m.status !== 'EXPIRED' && m.status !== 'UNMATCHED')
       .map((m) => (m.users[0] === userId ? m.users[1] : m.users[0]));
   },
 

@@ -24,6 +24,9 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { ProfileBackground } from '../../components/ProfileBackground';
+import { AnimatedPressable } from '../../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../../components/ui/ResponsiveContainer';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { useDiscovery } from '../../context/DiscoveryContext';
 import { getLastKnownDiscoveryCoords } from '../../services/backgroundDiscovery';
 import { proximityApi } from '../../services/proximityApi';
@@ -225,8 +228,9 @@ export default function ActiveDateModeRoute() {
       <ProfileBackground />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.scrollBody}>
+          <ResponsiveContainer style={{ gap: 14 }}>
           {/* Header */}
-          <View style={styles.headerCard}>
+          <SurfaceCard style={styles.headerCard}>
             <View style={styles.liveRow}>
               <View style={styles.redDot} />
               <Text style={styles.liveLabel}>DATE MODE ACTIVE</Text>
@@ -238,29 +242,29 @@ export default function ActiveDateModeRoute() {
             <Pressable onPress={openVenueMaps} style={styles.mapsChip}>
               <Text style={styles.mapsChipText}>Open in Maps</Text>
             </Pressable>
-          </View>
+          </SurfaceCard>
 
           {/* 20-Minute Safety Check-In */}
-          <View style={styles.checkinCard}>
+          <SurfaceCard style={styles.checkinCard} delayMs={60}>
             <Text style={styles.checkinTitle}>Safety check-in: all good?</Text>
             <View style={styles.checkinRow}>
-              <Pressable
+              <AnimatedPressable
                 onPress={() => void handleCheckin('ALL_GOOD')}
                 style={styles.allGoodBtn}
               >
                 <Text style={styles.allGoodText}>Yes, all good</Text>
-              </Pressable>
-              <Pressable
+              </AnimatedPressable>
+              <AnimatedPressable
                 onPress={() => void handleCheckin('NEED_HELP')}
                 style={styles.needHelpBtn}
               >
                 <Text style={styles.needHelpText}>Need help</Text>
-              </Pressable>
+              </AnimatedPressable>
             </View>
             {checkinMessage ? (
               <Text style={styles.checkinSaved}>{checkinMessage}</Text>
             ) : null}
-          </View>
+          </SurfaceCard>
 
           {/* Press-and-Hold SOS */}
           <View style={styles.sosCard}>
@@ -306,7 +310,7 @@ export default function ActiveDateModeRoute() {
 
           {/* Fake Call & End Date */}
           <View style={styles.bottomTools}>
-            <Pressable
+            <AnimatedPressable
               onPress={() => {
                 Vibration.vibrate([0, 400, 300, 400]);
                 setFakeCallOpen(true);
@@ -314,15 +318,16 @@ export default function ActiveDateModeRoute() {
               style={styles.fakeCallBtn}
             >
               <Text style={styles.fakeCallText}>Fake Call (Discreet Exit)</Text>
-            </Pressable>
+            </AnimatedPressable>
 
-            <Pressable
+            <AnimatedPressable
               onPress={() => setEndModalOpen(true)}
               style={styles.endDateBtn}
             >
               <Text style={styles.endDateText}>End Date & Check Home</Text>
-            </Pressable>
+            </AnimatedPressable>
           </View>
+          </ResponsiveContainer>
         </ScrollView>
 
         {/* Active SOS Screen Modal */}

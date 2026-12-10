@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,7 @@ import {
   type ChatMessage,
   type DateInviteRecord,
 } from '../../services/datingApi';
+import { setActiveChatMatchId } from '../../services/localNotifications';
 import { proximityApi } from '../../services/proximityApi';
 import { getConnectedSocket } from '../../services/socketClient';
 import { colors, fonts } from '../../theme/tokens';
@@ -58,6 +59,15 @@ export default function ChatRoomRoute() {
   );
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setActiveChatMatchId(matchId ?? null);
+      return () => {
+        setActiveChatMatchId(null);
+      };
+    }, [matchId])
+  );
 
   useEffect(() => {
     if (!matchId) return;

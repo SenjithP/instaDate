@@ -1,9 +1,18 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 type NotificationsModule = typeof import('expo-notifications');
 
 let initialized = false;
+let activeChatMatchId: string | null = null;
+
+export function setActiveChatMatchId(matchId: string | null): void {
+  activeChatMatchId = matchId;
+}
+
+export function getActiveChatMatchId(): string | null {
+  return activeChatMatchId;
+}
 
 function getNotificationsModule(): NotificationsModule | null {
   if (
@@ -27,12 +36,22 @@ export async function initPhoneNotifications(): Promise<void> {
 
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
+      handleNotification: async (notification) => {
+        const data = notification.request.content.data as
+          | { matchId?: string }
+          | undefined;
+        const isViewingThisChat =
+          AppState.currentState === 'active' &&
+          Boolean(data?.matchId) &&
+          data?.matchId === activeChatMatchId;
+
+        return {
+          shouldShowBanner: !isViewingThisChat,
+          shouldShowList: !isViewingThisChat,
+          shouldPlaySound: !isViewingThisChat,
+          shouldSetBadge: !isViewingThisChat,
+        };
+      },
     });
 
     if (Platform.OS === 'android') {
@@ -56,6 +75,15 @@ export async function showPhoneNotification(params: {
 }): Promise<void> {
   const Notifications = getNotificationsModule();
   if (!Notifications) return;
+
+  const targetMatchId = params.data?.matchId;
+  if (
+    AppState.currentState === 'active' &&
+    typeof targetMatchId === 'string' &&
+    targetMatchId === activeChatMatchId
+  ) {
+    return;
+  }
 
   try {
     await initPhoneNotifications();

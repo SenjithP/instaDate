@@ -20,8 +20,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Polygon } from 'react-native-svg';
-import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
 import { ProfileBackground } from '../../components/ProfileBackground';
+import { AnimatedPressable } from '../../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../../components/ui/ResponsiveContainer';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { useAuth } from '../../context/AuthContext';
 import { pushCurrentLocationOnce } from '../../services/backgroundDiscovery';
 import {
@@ -204,20 +207,16 @@ export default function LocationShareCompassRoute() {
     <LinearGradient colors={colors.canvasGradient} style={{ flex: 1 }}>
       <ProfileBackground />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <BackArrowIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Share location</Text>
-            <Text style={styles.subtitle}>
-              Works only if BOTH of you agree.
-            </Text>
-          </View>
-        </View>
+        <ResponsiveContainer>
+          <ScreenHeader
+            title="Share location"
+            subtitle="Works only if BOTH of you agree."
+            onBack={() => router.back()}
+          />
+        </ResponsiveContainer>
 
-        <View style={styles.content}>
-          <View style={styles.consentCard}>
+        <ResponsiveContainer style={styles.content}>
+          <SurfaceCard style={styles.consentCard}>
             <View style={styles.consentRow}>
               <View>
                 <Text style={styles.consentName}>You</Text>
@@ -260,7 +259,7 @@ export default function LocationShareCompassRoute() {
                 </Text>
               </View>
             </View>
-          </View>
+          </SurfaceCard>
 
           {loading ? (
             <ActivityIndicator
@@ -300,23 +299,23 @@ export default function LocationShareCompassRoute() {
                 Approximate direction only — auto-stops in 60 min.
               </Text>
 
-              <Pressable
+              <AnimatedPressable
                 onPress={() => void updateConsent(false)}
                 style={styles.stopBtn}
               >
                 <Text style={styles.stopBtnText}>Stop sharing</Text>
-              </Pressable>
+              </AnimatedPressable>
             </View>
           ) : (
-            <View style={styles.waitingCard}>
+            <SurfaceCard style={styles.waitingCard}>
               <Text style={styles.waitingTitle}>Compass is locked</Text>
               <Text style={styles.waitingBody}>
                 Toggle your switch ON and wait for {partnerLabel} to accept. No
                 location is shared until both agree.
               </Text>
-            </View>
+            </SurfaceCard>
           )}
-        </View>
+        </ResponsiveContainer>
       </SafeAreaView>
     </LinearGradient>
   );

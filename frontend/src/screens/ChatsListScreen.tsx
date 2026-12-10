@@ -2,7 +2,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   RefreshControl,
@@ -14,9 +13,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
+import { AnimatedPressable } from '../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../components/ui/ResponsiveContainer';
+import { SkeletonCard } from '../components/ui/SkeletonCard';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { datingApi, type ChatConversation } from '../services/datingApi';
 import { getConnectedSocket } from '../services/socketClient';
-import { colors, fonts } from '../theme/tokens';
+import { colors, fonts, shadows } from '../theme/tokens';
 
 function formatShortTimer(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -99,19 +102,22 @@ export function ChatsListScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        <ResponsiveContainer>
         <Text style={styles.title}>Chats</Text>
 
         {loading ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={colors.brandPrimary} />
+          <View style={{ marginTop: 8 }}>
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </View>
         ) : conversations.length === 0 ? (
-          <View style={styles.emptyCard}>
+          <SurfaceCard style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No matches yet</Text>
             <Text style={styles.emptySub}>
-              Like someone in Discover to start an instant date chat.
+              Turn Discovery ON on Home or Radar to meet people nearby.
             </Text>
-          </View>
+          </SurfaceCard>
         ) : (
           <>
             <Text style={styles.sectionLabel}>New matches</Text>
@@ -147,14 +153,14 @@ export function ChatsListScreen() {
 
             <View style={styles.listStack}>
               {conversations.map((conv) => (
-                <Pressable
+                <AnimatedPressable
                   key={conv.matchId}
                   onPress={() =>
                     router.push(
                       `/chat/${encodeURIComponent(conv.matchId)}?peerId=${encodeURIComponent(conv.peer.id)}&peerName=${encodeURIComponent(conv.peer.name)}&verified=${String(conv.peer.isPhotoVerified)}`
                     )
                   }
-                  style={styles.chatRow}
+                  style={[styles.chatRow, shadows.card]}
                 >
                   <View style={styles.rowAvatar}>
                     {conv.peer.primaryPhotoUrl ? (
@@ -186,11 +192,12 @@ export function ChatsListScreen() {
                       <Text style={styles.unreadText}>{conv.unreadCount}</Text>
                     </View>
                   )}
-                </Pressable>
+                </AnimatedPressable>
               ))}
             </View>
           </>
         )}
+        </ResponsiveContainer>
       </ScrollView>
     </LinearGradient>
   );

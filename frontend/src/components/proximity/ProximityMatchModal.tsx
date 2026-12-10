@@ -13,8 +13,9 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { colors, fonts, radii } from '../../theme/tokens';
+import { colors, fonts, radii, shadows } from '../../theme/tokens';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
+import { ResponsiveContainer } from '../ui/ResponsiveContainer';
 
 interface ProximityMatchModalProps {
   visible: boolean;
@@ -60,7 +61,8 @@ export function ProximityMatchModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <Animated.View style={[styles.card, cardStyle]}>
+        <ResponsiveContainer maxWidth={440}>
+        <Animated.View style={[styles.card, shadows.floating, cardStyle]}>
           <View style={styles.timerBadge}>
             <Text style={styles.timerText}>15-min first message window</Text>
           </View>
@@ -105,6 +107,7 @@ export function ProximityMatchModal({
             </Pressable>
           </View>
         </Animated.View>
+        </ResponsiveContainer>
       </View>
     </Modal>
   );

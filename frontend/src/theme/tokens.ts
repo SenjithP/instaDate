@@ -167,8 +167,46 @@ export const layout = {
 } as const;
 
 export const radii = {
+  sm: 8,
   md: 12,
+  lg: 16,
   card: 20,
   modal: 24,
   pill: 999,
+} as const;
+
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
+} as const;
+
+export const typography = {
+  pageTitle: { fontSize: 26, lineHeight: 32, letterSpacing: -0.3 },
+  sectionTitle: { fontSize: 18, lineHeight: 24, letterSpacing: -0.1 },
+  cardTitle: { fontSize: 16, lineHeight: 22 },
+  body: { fontSize: 14, lineHeight: 20 },
+  caption: { fontSize: 12, lineHeight: 16 },
+  micro: { fontSize: 11, lineHeight: 14, letterSpacing: 0.4 },
+} as const;
+
+export const shadows = {
+  card: {
+    shadowColor: '#3D1472',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  floating: {
+    shadowColor: '#2A0C52',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    elevation: 6,
+  },
 } as const;

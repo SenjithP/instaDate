@@ -9,7 +9,7 @@ import {
 } from '../../components/AppIcons';
 import { useAuth } from '../../context/AuthContext';
 import { datingApi } from '../../services/datingApi';
-import { colors, fonts } from '../../theme/tokens';
+import { colors, fonts, shadows } from '../../theme/tokens';
 
 export default function TabsLayout() {
   const {
@@ -81,12 +81,13 @@ export default function TabsLayout() {
           fontSize: 11,
         },
         tabBarStyle: {
-          backgroundColor: 'rgba(255, 255, 255, 0.96)',
-          borderTopColor: '#E8D5FD',
+          backgroundColor: 'rgba(255, 255, 255, 0.97)',
+          borderTopColor: '#EAD7FC',
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 64,
+          height: Platform.OS === 'ios' ? 84 : 66,
           paddingTop: 6,
           paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+          ...shadows.floating,
         },
       }}
     >

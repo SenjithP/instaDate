@@ -2,7 +2,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   RefreshControl,
@@ -15,6 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileBackground } from '../components/ProfileBackground';
 import { EmergencyContactModal } from '../components/proximity/EmergencyContactModal';
 import { SparkleIcon } from '../components/SparkleIcon';
+import { AnimatedPressable } from '../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../components/ui/ResponsiveContainer';
+import { SkeletonCard } from '../components/ui/SkeletonCard';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
 import { ApiError } from '../services/apiClient';
@@ -24,7 +27,7 @@ import {
   type MatchItem,
 } from '../services/datingApi';
 import type { DiscoveryVibe } from '../services/proximityApi';
-import { colors, fonts, radii } from '../theme/tokens';
+import { colors, fonts, radii, shadows } from '../theme/tokens';
 import { safeImpact } from '../utils/safeHaptics';
 
 const VIBE_OPTIONS: DiscoveryVibe[] = [
@@ -134,6 +137,7 @@ export function HomeControlCentreScreen() {
           }
           showsVerticalScrollIndicator={false}
         >
+          <ResponsiveContainer>
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -142,20 +146,21 @@ export function HomeControlCentreScreen() {
                 Meet verified people around you in real life
               </Text>
             </View>
-            <Pressable
+            <AnimatedPressable
               onPress={() => router.push('/(tabs)/chats')}
-              style={styles.bellButton}
+              style={[styles.bellButton, shadows.card]}
+              accessibilityRole="button"
               accessibilityLabel="Notifications and Chats"
             >
               <SparkleIcon size={18} color={colors.brandPrimary} />
               {chats.some((c) => c.unreadCount > 0) ? (
                 <View style={styles.unreadDot} />
               ) : null}
-            </Pressable>
+            </AnimatedPressable>
           </View>
 
           {/* Discovery Control Card */}
-          <View style={styles.controlCard}>
+          <SurfaceCard style={styles.controlCard} delayMs={40}>
             <View style={styles.controlTopRow}>
               <View
                 style={[
@@ -200,13 +205,15 @@ export function HomeControlCentreScreen() {
                   {VIBE_OPTIONS.map((vibe) => {
                     const active = selectedVibe === vibe;
                     return (
-                      <Pressable
+                      <AnimatedPressable
                         key={vibe}
                         onPress={() => setSelectedVibe(vibe)}
                         style={[
                           styles.vibePill,
                           active && styles.vibePillActive,
                         ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
                       >
                         <Text
                           style={[
@@ -216,7 +223,7 @@ export function HomeControlCentreScreen() {
                         >
                           {vibe}
                         </Text>
-                      </Pressable>
+                      </AnimatedPressable>
                     );
                   })}
                 </View>
@@ -225,13 +232,11 @@ export function HomeControlCentreScreen() {
                   <Text style={styles.errorText}>{errorText}</Text>
                 ) : null}
 
-                <Pressable
+                <AnimatedPressable
                   onPress={() => void handleTurnOn()}
                   disabled={isLoadingState}
-                  style={({ pressed }) => [
-                    styles.ctaWrap,
-                    pressed && { opacity: 0.9 },
-                  ]}
+                  style={styles.ctaWrap}
+                  accessibilityRole="button"
                 >
                   <LinearGradient
                     colors={colors.primaryCtaGradient}
@@ -245,7 +250,7 @@ export function HomeControlCentreScreen() {
                         : 'Turn ON (auto-off 90 min)'}
                     </Text>
                   </LinearGradient>
-                </Pressable>
+                </AnimatedPressable>
               </>
             ) : (
               <>
@@ -258,30 +263,30 @@ export function HomeControlCentreScreen() {
                 </Text>
 
                 <View style={styles.activeActionRow}>
-                  <Pressable
+                  <AnimatedPressable
                     onPress={() => router.push('/(tabs)/radar' as never)}
                     style={styles.openRadarBtn}
                   >
                     <Text style={styles.openRadarText}>Open Radar</Text>
-                  </Pressable>
-                  <Pressable
+                  </AnimatedPressable>
+                  <AnimatedPressable
                     onPress={() => void extendDiscovery()}
                     disabled={isLoadingState}
                     style={styles.secondaryBtn}
                   >
                     <Text style={styles.secondaryBtnText}>Extend</Text>
-                  </Pressable>
-                  <Pressable
+                  </AnimatedPressable>
+                  <AnimatedPressable
                     onPress={() => void stopDiscovery()}
                     disabled={isLoadingState}
                     style={styles.stopBtn}
                   >
                     <Text style={styles.stopBtnText}>Turn OFF</Text>
-                  </Pressable>
+                  </AnimatedPressable>
                 </View>
               </>
             )}
-          </View>
+          </SurfaceCard>
 
           {/* Quick Activity Preview */}
           <View style={styles.sectionHeader}>
@@ -292,25 +297,25 @@ export function HomeControlCentreScreen() {
           </View>
 
           {loadingActivity ? (
-            <ActivityIndicator
-              color={colors.brandPrimary}
-              style={{ marginVertical: 20 }}
-            />
+            <View>
+              <SkeletonCard />
+              <SkeletonCard />
+            </View>
           ) : matches.length === 0 && chats.length === 0 ? (
-            <View style={styles.emptyActivityCard}>
+            <SurfaceCard style={styles.emptyActivityCard} delayMs={100}>
               <Text style={styles.emptyTitle}>No active matches yet</Text>
               <Text style={styles.emptyBody}>
                 Turn Discovery ON when you are at a café, park, or high street
                 to spot verified people nearby.
               </Text>
-            </View>
+            </SurfaceCard>
           ) : (
             <View style={styles.activityList}>
               {matches.slice(0, 4).map((m) => (
-                <Pressable
+                <AnimatedPressable
                   key={m.id}
                   onPress={() => router.push(`/chat/${m.id}`)}
-                  style={styles.activityRow}
+                  style={[styles.activityRow, shadows.card]}
                 >
                   {m.peer.primaryPhotoUrl ? (
                     <Image
@@ -338,10 +343,11 @@ export function HomeControlCentreScreen() {
                   <View style={styles.openChatChip}>
                     <Text style={styles.openChatText}>Chat</Text>
                   </View>
-                </Pressable>
+                </AnimatedPressable>
               ))}
             </View>
           )}
+          </ResponsiveContainer>
         </ScrollView>
 
         <EmergencyContactModal

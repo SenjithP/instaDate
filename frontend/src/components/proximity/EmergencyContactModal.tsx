@@ -9,8 +9,9 @@ import {
 } from 'react-native';
 import { useDiscovery } from '../../context/DiscoveryContext';
 import { proximityApi } from '../../services/proximityApi';
-import { colors, fonts, radii } from '../../theme/tokens';
+import { colors, fonts, radii, shadows } from '../../theme/tokens';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
+import { ResponsiveContainer } from '../ui/ResponsiveContainer';
 
 interface EmergencyContactModalProps {
   visible: boolean;
@@ -70,7 +71,8 @@ export function EmergencyContactModal({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        <ResponsiveContainer maxWidth={440}>
+        <View style={[styles.card, shadows.floating]}>
           <Text style={styles.title}>Add Emergency Contact</Text>
           <Text style={styles.subtitle}>
             Required before turning Discovery ON. We only alert them if you
@@ -118,6 +120,7 @@ export function EmergencyContactModal({
             </Pressable>
           </View>
         </View>
+        </ResponsiveContainer>
       </View>
     </Modal>
   );

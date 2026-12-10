@@ -157,56 +157,43 @@ export function ProfileBackground() {
         <SparkleIcon size={26} color={colors.sparkleLavender} animated delayMs={200} />
       </View>
 
-      {/* Top-center sparkle above title */}
+      {/* Subtle top-right sparkle (kept clear of header text) */}
       <View
         style={[
           styles.sparkle,
           {
-            top: insets.top + 48,
-            alignSelf: 'center',
+            top: insets.top + 10,
+            right: 16,
           },
         ]}
       >
-        <SparkleIcon size={24} color={colors.sparkleLavender} animated delayMs={0} />
+        <SparkleIcon size={18} color={colors.sparkleLavender} animated delayMs={0} />
       </View>
 
-      {/* Left-middle sparkle */}
+      {/* Subtle bottom-left edge sparkle */}
       <View
         style={[
           styles.sparkle,
           {
-            top: Math.round(height * 0.245),
-            left: Math.round(width * 0.05),
+            bottom: Math.max(insets.bottom + 96, Math.round(height * 0.13)),
+            left: 8,
           },
         ]}
       >
-        <SparkleIcon size={18} color={colors.sparkleLavender} animated delayMs={450} />
+        <SparkleIcon size={16} color={colors.sparkleLavender} animated delayMs={450} />
       </View>
 
-      {/* Right-middle sparkle */}
+      {/* Subtle bottom-right edge sparkle */}
       <View
         style={[
           styles.sparkle,
           {
-            top: Math.round(height * 0.43),
-            right: Math.round(width * 0.045),
+            bottom: Math.max(insets.bottom + 84, Math.round(height * 0.11)),
+            right: 8,
           },
         ]}
       >
-        <SparkleIcon size={18} color={colors.sparkleLavender} animated delayMs={700} />
-      </View>
-
-      {/* Bottom-right sparkle near Continue button */}
-      <View
-        style={[
-          styles.sparkle,
-          {
-            bottom: Math.max(insets.bottom + 96, Math.round(height * 0.135)),
-            right: Math.round(width * 0.045),
-          },
-        ]}
-      >
-        <SparkleIcon size={20} color={colors.sparkleLavender} animated delayMs={950} />
+        <SparkleIcon size={18} color={colors.sparkleLavender} animated delayMs={950} />
       </View>
     </View>
   );
@@ -221,6 +208,7 @@ const styles = StyleSheet.create({
   },
   sparkle: {
     position: 'absolute',
-    zIndex: 1,
+    zIndex: 0,
+    opacity: 0.35,
   },
 });

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
+  FadeInUp,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -25,6 +26,10 @@ import { ProfileBackground } from '../components/ProfileBackground';
 import { EmergencyContactModal } from '../components/proximity/EmergencyContactModal';
 import { NearbyProfileModal } from '../components/proximity/NearbyProfileModal';
 import { ProximityMatchModal } from '../components/proximity/ProximityMatchModal';
+import { AnimatedPressable } from '../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../components/ui/ResponsiveContainer';
+import { SkeletonCard } from '../components/ui/SkeletonCard';
+import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
 import { ApiError } from '../services/apiClient';
@@ -33,7 +38,7 @@ import {
   type NearbyRadarUser,
 } from '../services/proximityApi';
 import { getConnectedSocket } from '../services/socketClient';
-import { colors, fonts, radii } from '../theme/tokens';
+import { colors, fonts, radii, shadows } from '../theme/tokens';
 
 const RADAR_SIZE = 300;
 const CENTER = RADAR_SIZE / 2;
@@ -201,20 +206,25 @@ export function ProximityRadarScreen() {
   };
 
   const handleSkip = async (userId: string) => {
-    await proximityApi.sendInterest({ toUserId: userId, action: 'SKIP' });
-    setNearby((prev) => prev.filter((p) => p.userId !== userId));
+    const remaining = nearby.filter((p) => p.userId !== userId);
+    setNearby(remaining);
     setSelectedDot(null);
+    setProfileModalPerson(remaining[0] ?? null);
+    await proximityApi.sendInterest({ toUserId: userId, action: 'SKIP' });
   };
 
   const handleInterested = async (userId: string) => {
     const targetPerson = nearby.find((p) => p.userId === userId) ?? selectedDot;
+    const remaining = nearby.filter((p) => p.userId !== userId);
+    setNearby(remaining);
+    setSelectedDot(null);
+    setProfileModalPerson(remaining[0] ?? null);
     const res = await proximityApi.sendInterest({
       toUserId: userId,
       action: 'INTERESTED',
     });
-    setNearby((prev) => prev.filter((p) => p.userId !== userId));
-    setSelectedDot(null);
     if (res.matched && res.match) {
+      setProfileModalPerson(null);
       setMatchPopup({
         matchId: res.match.id,
         partnerName: targetPerson?.name ?? 'Your Match',
@@ -237,27 +247,30 @@ export function ProximityRadarScreen() {
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         {!isDiscoveryOn ? (
           <View style={styles.lockedWrap}>
-            <View style={styles.lockedCard}>
-              <Text style={styles.lockedTitle}>Proximity Radar</Text>
-              <Text style={styles.lockedSubtitle}>
-                Turn ON to discover people 200–500 m away.
-              </Text>
-              <Pressable
-                onPress={() => void handleTurnOn()}
-                disabled={isLoadingState}
-                style={styles.turnOnBtn}
-              >
-                <Text style={styles.turnOnBtnText}>
-                  {isLoadingState ? 'Turning ON...' : 'Turn ON'}
+            <ResponsiveContainer>
+              <SurfaceCard style={styles.lockedCard}>
+                <Text style={styles.lockedTitle}>Proximity Radar</Text>
+                <Text style={styles.lockedSubtitle}>
+                  Turn ON to discover people 200–500 m away.
                 </Text>
-              </Pressable>
-            </View>
+                <AnimatedPressable
+                  onPress={() => void handleTurnOn()}
+                  disabled={isLoadingState}
+                  style={styles.turnOnBtn}
+                >
+                  <Text style={styles.turnOnBtnText}>
+                    {isLoadingState ? 'Turning ON...' : 'Turn ON'}
+                  </Text>
+                </AnimatedPressable>
+              </SurfaceCard>
+            </ResponsiveContainer>
           </View>
         ) : (
           <ScrollView
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            <ResponsiveContainer>
             {/* Top Bar */}
             <View style={styles.topBar}>
               <View style={styles.livePill}>
@@ -378,22 +391,27 @@ export function ProximityRadarScreen() {
                 </View>
 
                 {selectedDot ? (
-                  <Pressable
-                    onPress={() => setProfileModalPerson(selectedDot)}
-                    style={styles.floatingCard}
+                  <Animated.View
+                    entering={reducedMotion ? undefined : FadeInUp.duration(220)}
+                    style={{ width: '100%' }}
                   >
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.floatingName}>
-                        {selectedDot.name}
-                        {selectedDot.age ? `, ${selectedDot.age}` : ''} ·{' '}
-                        {selectedDot.distanceBand}
-                      </Text>
-                      <Text style={styles.floatingVibe}>
-                        {selectedDot.vibe} · Tap to view profile
-                      </Text>
-                    </View>
-                    <Text style={styles.floatingArrow}>View →</Text>
-                  </Pressable>
+                    <AnimatedPressable
+                      onPress={() => setProfileModalPerson(selectedDot)}
+                      style={[styles.floatingCard, shadows.floating]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.floatingName}>
+                          {selectedDot.name}
+                          {selectedDot.age ? `, ${selectedDot.age}` : ''} ·{' '}
+                          {selectedDot.distanceBand}
+                        </Text>
+                        <Text style={styles.floatingVibe}>
+                          {selectedDot.vibe} · Tap to view profile
+                        </Text>
+                      </View>
+                      <Text style={styles.floatingArrow}>View →</Text>
+                    </AnimatedPressable>
+                  </Animated.View>
                 ) : null}
               </View>
             ) : (
@@ -433,12 +451,11 @@ export function ProximityRadarScreen() {
 
             {/* Hybrid Empty State */}
             {loadingNearby && nearby.length === 0 ? (
-              <ActivityIndicator
-                color={colors.brandPrimary}
-                style={{ marginVertical: 16 }}
-              />
+              <View style={{ marginVertical: 12 }}>
+                <SkeletonCard />
+              </View>
             ) : nearby.length === 0 ? (
-              <View style={styles.emptyCard}>
+              <SurfaceCard style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>No one around right now</Text>
                 <Text style={styles.emptySub}>
                   {recentAreaCount} people active in your area earlier today
@@ -451,20 +468,21 @@ export function ProximityRadarScreen() {
                     value={notifyWhenNearby}
                     onValueChange={(val) => {
                       setNotifyWhenNearby(val);
-                      void proximityApi.setNotifyMe(val);
+                      void proximityApi.setNotifyMe(val).catch(() => {});
                     }}
                     trackColor={{ false: '#E2C9F9', true: colors.brandPrimary }}
                   />
                 </View>
-              </View>
+              </SurfaceCard>
             ) : null}
 
-            <Pressable
+            <AnimatedPressable
               onPress={() => void stopDiscovery()}
               style={styles.bottomOffBtn}
             >
               <Text style={styles.bottomOffText}>Turn OFF discovery</Text>
-            </Pressable>
+            </AnimatedPressable>
+            </ResponsiveContainer>
           </ScrollView>
         )}
 

@@ -14,9 +14,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
 import { PrimaryGradientButton } from '../../components/PrimaryGradientButton';
 import { ProfileBackground } from '../../components/ProfileBackground';
+import { AnimatedPressable } from '../../components/ui/AnimatedPressable';
+import { ResponsiveContainer } from '../../components/ui/ResponsiveContainer';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { SkeletonCard } from '../../components/ui/SkeletonCard';
 import {
   proximityApi,
   type MeetupRecord,
@@ -162,25 +165,22 @@ export default function MeetNowVenuesRoute() {
     <LinearGradient colors={colors.canvasGradient} style={{ flex: 1 }}>
       <ProfileBackground />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn}>
-            <BackArrowIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Meet now</Text>
-            <Text style={styles.subtitle}>
-              3 public places near the midpoint.
-            </Text>
-          </View>
-        </View>
+        <ResponsiveContainer>
+          <ScreenHeader
+            title="Meet now"
+            subtitle="3 public places near the midpoint."
+            onBack={() => router.back()}
+          />
+        </ResponsiveContainer>
 
         <ScrollView contentContainerStyle={styles.scrollBody}>
+          <ResponsiveContainer>
           {loading ? (
-            <ActivityIndicator
-              size="large"
-              color={colors.brandPrimary}
-              style={{ marginVertical: 24 }}
-            />
+            <View style={{ marginTop: 8 }}>
+              <SkeletonCard rows={3} />
+              <SkeletonCard rows={3} />
+              <SkeletonCard rows={3} />
+            </View>
           ) : (
             <>
               {venues.map((v) => {
@@ -190,7 +190,7 @@ export default function MeetNowVenuesRoute() {
                   Math.round(v.distanceFromMidpointMeters / 75)
                 );
                 return (
-                  <Pressable
+                  <AnimatedPressable
                     key={v.venueId}
                     onPress={() => {
                       setShowCustom(false);
@@ -213,7 +213,7 @@ export default function MeetNowVenuesRoute() {
                       {v.category.toUpperCase()} · {walkMins} min from both
                     </Text>
                     <Text style={styles.venueAddress}>{v.address}</Text>
-                  </Pressable>
+                  </AnimatedPressable>
                 );
               })}
 
@@ -274,15 +274,18 @@ export default function MeetNowVenuesRoute() {
               ) : null}
             </>
           )}
+          </ResponsiveContainer>
         </ScrollView>
 
-        <View style={styles.footer}>
-          <PrimaryGradientButton
-            label={submitting ? 'Confirming...' : 'Confirm place'}
-            onPress={() => void handleConfirm()}
-            disabled={submitting || loading}
-          />
-        </View>
+        <ResponsiveContainer>
+          <View style={styles.footer}>
+            <PrimaryGradientButton
+              label={submitting ? 'Confirming...' : 'Confirm place'}
+              onPress={() => void handleConfirm()}
+              disabled={submitting || loading}
+            />
+          </View>
+        </ResponsiveContainer>
       </SafeAreaView>
     </LinearGradient>
   );
