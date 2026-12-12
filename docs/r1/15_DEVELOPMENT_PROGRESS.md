@@ -37,3 +37,10 @@
 - Added DB-to-State-Machine consistency mapping (`05_DATABASE_ARCHITECTURE.md`) and expanded Phase 1 safeguards (`1.1`–`1.20`).
 - Created `20_PHASE_0_2_SEMANTIC_VALIDATION.md` and `21_PHASE_0_FINAL_SIGNOFF.md`.
 - **0** application source files, test files, dependencies, or configuration files modified.
+
+## Entry 04 — 2026-12-13 — Phase 0.3A–0.3F Final Remediation, Traceability & Certification
+- Repaired and enriched `19_STATE_TRANSITION_MATRIX.csv` (`SM01`–`SM34` -> added `SM35` Password Recovery `SM35-T01`–`SM35-T08`, totaling **145** transitions across **35** state machines and **267** story-to-transition associations; `1.070` preserved as conditional `PD-018` dependency).
+- Extended `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` to **43 columns** with bidirectional state-machine (`267`), development-task (`242` associations across `104` referenced impl tasks; **`FULL_COVERAGE`: 95, `PARTIAL_COVERAGE`: 0, `MAPPING_GAP`: 0**), and boundary-test (`73` direct + `46` supplementary = `119` combined) traceability.
+- Synchronized `18_TEST_COVERAGE_MATRIX.csv` (**148** rows: `95` primary + `53` boundary) and `11_ACCEPTANCE_TEST_CASES.md` + `acceptance-tests/*.md` (**148** unique anchors, **9** enhanced primary tests, **5** new boundary tests `TC-BND-049`–`TC-BND-053`).
+- Completed independent semantic validation and created [22_PHASE_0_FINAL_VALIDATION.md](./22_PHASE_0_FINAL_VALIDATION.md).
+- **Status:** `PHASE_0_DOCUMENTATION_COMPLETE` | `PHASE_0_VERIFICATION_COMPLETE` | `PENDING_PRODUCT_OWNER_SIGNOFF` | `PHASE_1_NOT_AUTHORIZED`.

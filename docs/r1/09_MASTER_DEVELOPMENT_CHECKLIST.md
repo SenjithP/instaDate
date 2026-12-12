@@ -108,6 +108,7 @@
   - [ ] `3.1` **Backend & Frontend:** Implement `1.010` Age Restriction block screen + persisted underage lock (`<18`) + support link.
   - [ ] `3.2` **Backend & Frontend:** Implement `1.011` Community Rules screen & `communityRulesAcceptedAt` server gate.
   - [ ] `3.3` **Backend & Frontend:** Update `mediaPromptsSchema.ts`, `profile.schemas.ts`, and `user.repository.ts` to allow **1 photo minimum** (up to 4) and make prompts optional (`1.012`).
+  - [ ] `3.4` **Frontend (`1.009`):** Remove unapproved mandatory `showGender` Yes/No field and `MAX_AGE_YEARS=100` cap from `ProfileSetupScreen.tsx` and `profileSetupSchema.ts`, preserving `>=18` validation and `<18` routing to `1.010` (`TC-1.009`, `TC-BND-001`, `TC-BND-002`).
 - **Exit Criteria:** `<18` blocked, `18` today allowed, community rules enforced, 1-photo upload completes onboarding step.
 
 ---
@@ -121,6 +122,9 @@
   - [ ] `4.3` **Backend & Frontend:** Implement `1.016` Review Status (`PENDING`/`APPROVED`/`REJECTED`) ensuring pending != approved.
   - [ ] `4.4` **Backend & Frontend:** Implement `1.017` Verification Failed (retry + alternate method) and `1.018` Appeal Verification.
   - [ ] `4.5` **Frontend:** Add explicit `"no safety guarantee"` notice on `1.019` Verified screen.
+  - [ ] `4.6` **Frontend (`1.013`):** Add explicit camera-rationale copy and OS-settings recovery/auto-refresh on `1.013` Camera Permission (`TC-1.013`).
+  - [ ] `4.7` **Backend (`1.014`, `PD-004`):** Implement authoritative server-side liveness gesture validation and challenge expiry/replay protection on live-selfie verification (`TC-1.014`; acceptance thresholds conditional on pending `PD-004`).
+  - [ ] `4.8` **Backend & Frontend (`1.016`, `1.018`, `PD-002`, `PD-003`):** Add asynchronous verification status polling/push updates on `1.016` Review Status and appeal evidence-upload handling on `1.018` (`TC-1.016`, `TC-1.018`, `TC-BND-007`–`TC-BND-009`).
 - **Exit Criteria:** Pending/failed verification never grants discovery access; appeal flow works end-to-end.
 
 ---
@@ -132,6 +136,8 @@
   - [ ] `5.1` **Frontend:** Remove mandatory emergency contact gate from `HomeControlCentreScreen.tsx` (`1.020`).
   - [ ] `5.2` **Frontend:** Add pre-discovery `1.021` Location Permission & `1.022` Location Unavailable screens (keeping existing chats).
   - [ ] `5.3` **Backend & Frontend:** Mount `1.023` Explore (non-broadcasting browse strictly `<= 3 km`), retiring >3 km `DiscoverScreen` behavior.
+  - [ ] `5.4` **Frontend (`1.021`):** Add explicit OS-settings recovery link on `1.021` Location Permission (`TC-1.021`, `TC-BND-011`).
+  - [ ] `5.5` **Backend & Frontend (`1.023`):** Remove unapproved daily like limit from `1.023` Explore while preserving strict `<=3 km` non-broadcasting discovery (`TC-1.023`).
 - **Exit Criteria:** Discovery works without trusted contact; denied/stale GPS blocks discovery while keeping chats.
 
 ---
@@ -143,6 +149,7 @@
   - [ ] `6.1` **Backend & Frontend:** Implement `1.024` Intentions & `1.025` More Intentions screens + `User` fields.
   - [ ] `6.2` **Backend & Frontend:** Implement `1.026` Relationship Preferences (`structure`, `reciprocal preferences`).
   - [ ] `6.3` **Backend & Frontend:** Add `Now` / `15` / `30` / `60 minutes` availability + activity selector to `1.027`.
+  - [ ] `6.4` **Frontend & Backend (`1.024`, `PD-006`):** Replace legacy `relationshipGoal` options with the six R1 intentions pre-Live and remove legacy intention selection from onboarding `AboutMeFlowModal` (`TC-1.024`).
 - **Exit Criteria:** All 4 intent/availability screens persist and feed into `Go Live`.
 
 ---
@@ -155,6 +162,8 @@
   - [ ] `7.2` **Frontend:** Display R1 intentions on `NearbyProfileModal.tsx` (`1.029`).
   - [ ] `7.3` **Frontend & Backend:** Wire `1.030` Filters (`max 3 km`) to Radar & Explore.
   - [ ] `7.4` **Frontend:** Add `Adjust filters`, `local future plans`, `existing chats` to `1.031` No Nearby People; add `1.032` Live Session Ended screen.
+  - [ ] `7.5` **Frontend (`1.029`):** Add swipe/interest failure recovery (plain-English error and Retry without false match/like state) on `NearbyProfileModal.tsx` (`TC-1.029`).
+  - [ ] `7.6` **Frontend (`1.032`, `PD-025`):** Implement both `Restart Live` and `Remain Offline` actions on `1.032` Live Session Ended (`TC-1.032`, `TC-BND-022`).
 - **Exit Criteria:** Boundary tests at 2,999 m / 3,000 m / 3,001 m pass; paused/blocked users excluded.
 
 ---
@@ -166,6 +175,8 @@
   - [ ] `8.1` **Frontend & Backend:** Unhide `Likes` tab, remove `isPremium` blur gate, enforce mutual eligibility & `<= 3 km` (`1.033`).
   - [ ] `8.2` **Backend & Frontend:** Add `POST /api/v1/interest/:id/withdraw` + 15-min pending countdown UI (`1.034`).
   - [ ] `8.3` **Frontend:** Implement `1.035` Interest Expired recovery screen.
+  - [ ] `8.4` **Frontend (`1.034`):** Add user-facing `Withdraw` button and atomic withdrawal confirmation/retry interaction on `1.034` Interest Sent (`TC-1.034`, `TC-BND-020`).
+  - [ ] `8.5` **Frontend (`1.035`):** Add `Explore` recovery action on `1.035` Interest Expired (`TC-1.035`, `TC-BND-021`).
 - **Exit Criteria:** Free Likes work; pending interest expires at 15 min; withdraw cancels cleanly.
 
 ---
@@ -177,6 +188,7 @@
   - [ ] `9.1` **Frontend:** Remove 15m/30m match countdowns from `ProximityMatchModal.tsx` & `MatchModal.tsx` (`1.036`).
   - [ ] `9.2` **Frontend & Backend:** Remove `FIRST_MESSAGE_TIMEOUT` alerts in `chat/[matchId].tsx`; verify remote chat `> 3 km` (`1.038`).
   - [ ] `9.3` **Backend & Frontend:** Add `Mute` conversation option and planned-dates filter (`1.037`, `1.039`).
+  - [ ] `9.4` **Frontend (`1.037`):** Add loading failure/Retry state and remove remaining `formatShortTimer(conv.remainingSeconds)` countdown UI from `ChatsListScreen.tsx` (`TC-1.037`).
 - **Exit Criteria:** Matches never auto-expire; remote messaging works; mute persists.
 
 ---
@@ -188,6 +200,10 @@
   - [ ] `10.1` **Frontend & Backend:** Build `1.040` Meet Now or Later (time, activity, budget) & `1.041` real Venue Options (no fabricated venues).
   - [ ] `10.2` **Frontend & Backend:** Build `1.042` Date Proposal, `1.043` Incoming Invite, `1.044` Counterproposal, `1.045` Declined/Expired.
   - [ ] `10.3` **Frontend & Backend:** Build `1.046` Confirmed Date (mutual approval required) & `1.047` Upcoming Dates list.
+  - [ ] `10.4` **Backend & Frontend (`1.041`, `PD-010`):** Expose real venue provider status, opening hours, accessibility details, and fail-closed unavailable error/Retry state on `1.041` Venue Options (`TC-1.041`, `TC-BND-029`).
+  - [ ] `10.5` **Frontend (`1.042`, `1.043`):** Enforce mandatory proposal review before sending on `1.042` (removing `meetups` skip) and wire `Accept`, `Counter`, and `Decline` actions on `1.043` Incoming Invite (`TC-1.042`, `TC-1.043`, `TC-BND-024`, `TC-BND-028`).
+  - [ ] `10.6` **Backend & Frontend (`1.044`, `1.045`, `PD-008`, `PD-009`):** Add time, venue, and budget editing UI on `1.044` Counterproposal and background proposal expiration job feeding `1.045` (`TC-1.044`, `TC-1.045`, `TC-BND-026`, `TC-BND-027`).
+  - [ ] `10.7` **Backend & Frontend (`1.046`, `1.047`):** Add `Cancel` plan action on `1.046` Confirmed Date and `GET` upcoming-dates endpoint on `1.047` (`TC-1.046`, `TC-1.047`, `TC-BND-030`).
 - **Exit Criteria:** Sending invite does not confirm date; revisions require mutual approval; real venue failure handled cleanly.
 
 ---
@@ -198,6 +214,8 @@
 - **Checklist:**
   - [ ] `11.1` **Frontend & Backend:** Add leave-time/route summary (`1.048`) and independent per-user `En route`/`arrived`/`cancel` (`1.049`).
   - [ ] `11.2` **Frontend & Backend:** Align `1.050` Compass Consent (no silent renewal on GPS refresh, immediate revocation) & `1.051` Compass Active.
+  - [ ] `11.3` **Backend (`1.049`):** Implement per-participant arrival status `PATCH` API and Socket.IO room event (`TC-1.049`, `TC-BND-050`).
+  - [ ] `11.4` **Frontend & Backend (`1.050`, `1.051`, `PD-011`):** Implement configurable consent, direction-only sharing, accessible alternative, and honest unavailable state on `1.050`/`1.051` (`TC-1.050`, `TC-1.051`, `TC-BND-031`, `TC-BND-032`).
 - **Exit Criteria:** One-sided consent never shares direction; revocation stops immediately.
 
 ---
@@ -209,6 +227,8 @@
   - [ ] `12.1` **Backend & Frontend:** Unify `SafetyCenterScreen` & `TrustedContacts` with add/edit/remove & real contact consent (`1.056`, `1.057`).
   - [ ] `12.2` **Backend & Frontend:** Upgrade `1.058` Share Date Plan with contact picker, selectable expiry, and immediate revocation.
   - [ ] `12.3` **Backend & Frontend:** Remove Bengaluru fallback coords, integrate regional emergency numbers, real SOS delivery status (`Sent`/`failed`), and revocable `1.061` Live Safety Link (`1.059`–`1.061`).
+  - [ ] `12.4` **Backend & Frontend (`1.057`, `PD-012`):** Require consent reconfirmation (`PENDING`) whenever trusted-contact details are edited (`TC-1.057`).
+  - [ ] `12.5` **Backend & Frontend (`1.060`, `PD-013`):** Record provider submission acknowledgement timestamps (`ackAt`), handle cancelled offline SMS drafts honestly as `FAILED`, and prevent unverified delivery claims (`TC-1.060`, `TC-BND-037`, `TC-BND-038`).
 - **Exit Criteria:** Failed SOS never shows success; cancelled SMS/revoked link stops access; no hardcoded fallback coords.
 
 ---
@@ -220,6 +240,8 @@
   - [ ] `13.1` **Backend & Frontend:** Require explicit `Start date` action (`1.052`); stop auto-activating on venue confirm.
   - [ ] `13.2` **Backend & Frontend:** Fix 20-min check-in (`1.053`) so unanswered never becomes `ALL_GOOD`; preserve `1.054` Fake Call.
   - [ ] `13.3` **Frontend & Backend:** Update `1.055` End Date to allow ending without reaching home + report link.
+  - [ ] `13.4` **Frontend (`1.054`):** Wire `QuickCheckInModal` `NEED_A_CALL` action to actually launch `1.054` Fake Call and return safely to the originating screen (`TC-1.054`).
+  - [ ] `13.5` **Frontend & Backend (`1.055`):** Replace hardcoded `reachedHomeSafely: true` with an explicit user choice on `1.055` End Date (`TC-1.055`, `TC-BND-041`).
 - **Exit Criteria:** Explicit start/end; 20m check-in & unanswered escalation verified.
 
 ---
@@ -230,6 +252,9 @@
 - **Checklist:**
   - [ ] `14.1` **Frontend & Backend:** Decouple `1.062` Report & `1.063` Block Confirmation; enable reporting after `1.084` Unmatch.
   - [ ] `14.2` **Frontend & Backend:** Implement `1.064` Report Status, `1.065` Appeal Moderation, `1.066` Private Date Feedback, `1.067` Date History.
+  - [ ] `14.3` **Frontend & Backend (`1.062`, `1.063`, `1.084`):** Add report evidence upload (`1.062`), standalone `1.063` Block Confirmation UI with optional report, and optional unmatch reason UI (`1.084`) (`TC-1.062`, `TC-1.063`, `TC-1.084`).
+  - [ ] `14.4` **Backend (`1.064`, `1.065`, `PD-020`):** Implement `GET /api/v1/safety/reports` (`1.064`) and `POST /api/v1/safety/appeals` (`1.065`) conditional on pending `PD-020` (`TC-1.064`, `TC-1.065`).
+  - [ ] `14.5` **Frontend & Backend (`1.066`, `1.067`):** Wire `1.066` Private Date Feedback (with unselected defaults & explicit `Skip`) into End Date & Date History, and add `GET` date-history endpoint + post-date report entry on `1.067` (`TC-1.066`, `TC-1.067`).
 - **Exit Criteria:** Report without block works; post-unmatch report works; feedback is private & skippable.
 
 ---
@@ -240,6 +265,10 @@
 - **Checklist:**
   - [ ] `15.1` **Frontend & Backend:** Implement `1.069` Edit Essentials and `1.070` Media Manager (add/reorder/delete 1–4 photos).
   - [ ] `15.2` **Frontend & Backend:** Make `1.072` About Me, `1.073` Date Vibes, `1.074` Lets Chat, `1.075` Personal Details optional & skippable.
+  - [ ] `15.3` **Frontend (`1.068`, `1.071`):** Fix `1.068` Me hub Profile Preview link and `1.071` Profile Preview completed-user access, `Edit` action, and `Done` -> `1.068` return navigation (removing `/home` and `/permissions` redirects) (`TC-1.068`, `TC-1.071`).
+  - [ ] `15.4` **Backend (`1.069`):** Implement required `/profile/edit` endpoint field updates for `1.069` Edit Essentials (`TC-1.069`).
+  - [ ] `15.5` **Frontend & Backend (`1.070`, `PD-018`):** Remove misleading `"Photos and prompts"` subtitle on `1.070` Media Manager and implement conditional photo-change reverification behavior once `PD-018` is approved (`TC-1.070`, `TC-BND-004`, `TC-BND-005`).
+  - [ ] `15.6` **Frontend (`1.075`):** Build dedicated optional `1.075` Personal Details screen separated from `AboutMeFlowModal` (`TC-1.075`).
 - **Exit Criteria:** Post-onboarding photo reorder/delete (min 1) and optional prompt skip verified.
 
 ---
@@ -250,6 +279,10 @@
 - **Checklist:**
   - [ ] `16.1` **Frontend & Backend:** Add `visibility`/`lastActive` (`1.077`), `promotions`/`quietHours` (`1.078`), `1.079` Accessibility settings.
   - [ ] `16.2` **Frontend & Backend:** Add unblock confirmation (`1.080`), `1.082` Export Data, retention/identity confirmation on `1.083` Delete Account, and `1.085` Logout confirm.
+  - [ ] `16.3` **Frontend (`1.076`):** Update `1.076` Settings hub navigation (`Privacy`, `Notifications`, `Accessibility`, `Account`, `Export data`, `Help`) (`TC-1.076`).
+  - [ ] `16.4` **Backend & Frontend (`1.077`, `1.078`, `1.079`):** Enforce coarse-distance privacy (`1.077`), quiet-hours push delivery filtering (`1.078`), and app-wide reduced-motion/text-size/contrast/haptics integration (`1.079`) (`TC-1.077`–`TC-1.079`, `TC-BND-051`).
+  - [ ] `16.5` **Frontend (`1.081`):** Add pause-toggle failure rollback and error recovery UI (`1.093`) on `1.081` Pause Account (`TC-1.081`, `TC-BND-043`).
+  - [ ] `16.6` **Backend (`1.082`, `1.083`, `PD-021`, `PD-022`):** Implement asynchronous data export job conditional on `PD-022` (`1.082`) and persist optional `exitReason` on `1.083` Delete Account preserving `PD-021` (`TC-1.082`, `TC-1.083`, `TC-BND-044`, `TC-BND-045`).
 - **Exit Criteria:** All settings persist; export & delete require identity confirmation.
 
 ---
@@ -261,6 +294,8 @@
   - [ ] `17.1` **Frontend & Backend:** Implement `1.086` Help Center & `1.087` Support Ticket.
   - [ ] `17.2` **Frontend & Backend:** Implement `1.088` Offline (no stale location), `1.089` Service Unavailable, `1.090` Update Required.
   - [ ] `17.3` **Frontend & Backend:** Replace `app/premium.tsx` & `modules/premium/` with no-purchase `1.091` Premium Preview.
+  - [ ] `17.4` **Frontend & Backend (`1.086`, `1.087`, `PD-023`):** Populate FAQ and safety-help content + support navigation on `1.086`, and implement `1.087` Support Ticket submission UI, backend API, and ticket status tracking conditional on `PD-023` (`TC-1.086`, `TC-1.087`).
+  - [ ] `17.5` **Frontend & Backend (`1.089`, `1.090`):** Implement HTTP `503` outage routing (`SM34-T04`) with `Retry`/`status`/`support` (`1.089`) and minimum-version check endpoint + blocking gate (`1.090`) (`TC-1.089`, `TC-1.090`, `TC-BND-052`, `TC-BND-053`).
 - **Exit Criteria:** Offline blocks stale discovery; no purchase path exists in R1.
 
 ---
@@ -270,6 +305,7 @@
 - **Stories:** `1.092`–`1.095` | **Dependencies:** Phase 17.
 - **Checklist:**
   - [ ] `18.1` **Frontend:** Build shared `1.092`–`1.095` recovery components and audit all screens for idempotency & draft retention.
+  - [ ] `18.2` **Frontend (`1.092`–`1.095`):** Implement safe cancellation (`1.092`), plain-English error copy/retry preserving safe input only (`1.093`), empty/denied explanations & recovery actions (`1.094`), and confirmed-success-only gating with safe `Undo` & return navigation (`1.095`) (`TC-1.092`–`TC-1.095`).
 - **Exit Criteria:** Zero duplicate submissions; drafts retained on network errors across all forms.
 
 ---

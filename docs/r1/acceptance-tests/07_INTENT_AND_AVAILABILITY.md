@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-024"></a>
 ## TC-1.024 — Intentions (`1.024`)
 
 - **Test Case ID:** `TC-1.024`
@@ -32,10 +33,11 @@
 - **Story-Specific Failure & Recovery:** Save failure retains selected chips and offers Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** R1 6 intention options pre-Live
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-006` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-025"></a>
 ## TC-1.025 — More intentions (`1.025`)
 
 - **Test Case ID:** `TC-1.025`
@@ -66,10 +68,11 @@
 - **Story-Specific Failure & Recovery:** Network error preserves selection and shows Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** More intentions screen + persistence
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-006` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-026"></a>
 ## TC-1.026 — Relationship preferences (`1.026`)
 
 - **Test Case ID:** `TC-1.026`
@@ -100,10 +103,11 @@
 - **Story-Specific Failure & Recovery:** Save error keeps selections and shows Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Relationship structure + reciprocal preferences screen
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-007` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-027"></a>
 ## TC-1.027 — Availability (`1.027`)
 
 - **Test Case ID:** `TC-1.027`
@@ -134,6 +138,6 @@
 - **Story-Specific Failure & Recovery:** API failure keeps user offline and offers Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Availability window (Now/15/30/60m) selector
-- **Related Boundary Test IDs:** `TC-BND-010;TC-BND-022`
+- **Related Boundary Test IDs:** [TC-BND-010](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-010); [TC-BND-022](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-022)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

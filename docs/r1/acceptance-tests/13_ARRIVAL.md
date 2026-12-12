@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-048"></a>
 ## TC-1.048 — Directions (`1.048`)
 
 - **Test Case ID:** `TC-1.048`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Offline device shows saved venue address and Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** In-app leave time & route summary
-- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-049"></a>
 ## TC-1.049 — Arrival status (`1.049`)
 
 - **Test Case ID:** `TC-1.049`
@@ -68,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Offline failure retains selected status and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Per-user arrival status UI + API + socket event
-- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Boundary Test IDs:** [TC-BND-050](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-050)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-050"></a>
 ## TC-1.050 — Compass consent (`1.050`)
 
 - **Test Case ID:** `TC-1.050`
@@ -104,10 +107,11 @@
 - **Story-Specific Failure & Recovery:** Offline revoke queues clear stop intent and disables local compass immediately.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (location-consent truth table)
 - **Missing Automated Coverage:** Configurable consent + accessible alternative; never renew silently on GPS refresh
-- **Related Boundary Test IDs:** `TC-BND-031;TC-BND-032`
+- **Related Boundary Test IDs:** [TC-BND-031](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-031); [TC-BND-032](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-032)
 - **Related Product Decisions:** `PD-011` | **Related Technical Risks:** `TR-015`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-051"></a>
 ## TC-1.051 — Compass active (`1.051`)
 
 - **Test Case ID:** `TC-1.051`
@@ -140,6 +144,6 @@
 - **Story-Specific Failure & Recovery:** Lost magnetometer falls back to accessible text direction or honest unavailable state.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (compass bearing)
 - **Missing Automated Coverage:** Non-renewing consent check during live refresh; honest unavailable state instead of placeholder values; direction-only accessible alternative
-- **Related Boundary Test IDs:** `TC-BND-031;TC-BND-032`
+- **Related Boundary Test IDs:** [TC-BND-031](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-031); [TC-BND-032](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-032)
 - **Related Product Decisions:** `PD-011` | **Related Technical Risks:** `TR-015`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

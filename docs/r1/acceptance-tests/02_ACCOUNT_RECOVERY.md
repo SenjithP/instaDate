@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-005"></a>
 ## TC-1.005 — Forgot password (`1.005`)
 
 - **Test Case ID:** `TC-1.005`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** SMTP outage shows honest failure/retry without claiming reset link was sent.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Forgot password screen and API
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-006"></a>
 ## TC-1.006 — Reset password (`1.006`)
 
 - **Test Case ID:** `TC-1.006`
@@ -68,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains form safely without marking password saved.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Reset password screen and API
-- **Related Boundary Test IDs:** `TC-BND-047`
+- **Related Boundary Test IDs:** [TC-BND-049](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-049)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-007"></a>
 ## TC-1.007 — Session expired (`1.007`)
 
 - **Test Case ID:** `TC-1.007`
@@ -103,10 +106,11 @@
 - **Story-Specific Failure & Recovery:** Network offline during re-auth keeps draft and displays Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated Session Expired screen + draft preservation
-- **Related Boundary Test IDs:** `TC-BND-047`
+- **Related Boundary Test IDs:** [TC-BND-047](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-047)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-008"></a>
 ## TC-1.008 — Device sessions (`1.008`)
 
 - **Test Case ID:** `TC-1.008`
@@ -125,6 +129,7 @@
 | 1 | Open `1.008` Device sessions on Device A. | Lists Current device (labeled clearly) and Device B as other session. |
 | 2 | Tap `Revoke` on Device B and confirm. | Device B session is marked revoked and disappears from active list. |
 | 3 | Trigger an authenticated API request on Device B. | Device B receives `401` and transitions to `1.007` Session expired. |
+| 4 | Submit a repeated `DELETE /api/v1/auth/sessions/:id` for already-revoked Device B and verify Device A (current session) cannot be unintentionally revoked. | Repeated revoke is idempotent (safe `200`/`404` without error crash); Device A current session remains active and unrelated sessions remain intact. |
 
 - **Expected Final UI State:** Device A remains active; Device B revoked.
 - **Expected Frontend Navigation:** Follows approved transition on `Device sessions (`1.008`) opened from Settings / Security.` or returns to originating screen on Back/Cancel.
@@ -138,6 +143,6 @@
 - **Story-Specific Failure & Recovery:** API failure keeps Device B listed and shows Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Device sessions list and revoke API/UI
-- **Related Boundary Test IDs:** `TC-BND-047`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

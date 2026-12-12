@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-028"></a>
 ## TC-1.028 — Live radar (`1.028`)
 
 - **Test Case ID:** `TC-1.028`
@@ -34,10 +35,11 @@
 - **Story-Specific Failure & Recovery:** Offline device shows `1.088` and stops showing stale radar pins.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/nearby 500m; MIN_RADAR_METERS=0 conflict)
 - **Missing Automated Coverage:** Support up to 3 km radius + remove MIN_RADAR_METERS=0 hack
-- **Related Boundary Test IDs:** `TC-BND-014;TC-BND-015;TC-BND-016;TC-BND-017;TC-BND-018;TC-BND-022`
+- **Related Boundary Test IDs:** [TC-BND-014](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-014); [TC-BND-015](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-015); [TC-BND-016](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-016); [TC-BND-017](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-017); [TC-BND-018](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-018); [TC-BND-022](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-022)
 - **Related Product Decisions:** `PD-024` | **Related Technical Risks:** `TR-005;TR-007;TR-010`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-029"></a>
 ## TC-1.029 — Nearby profile (`1.029`)
 
 - **Test Case ID:** `TC-1.029`
@@ -70,10 +72,11 @@
 - **Story-Specific Failure & Recovery:** Failed Like keeps card open with Retry rather than silent `.catch(()=>{})`.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/interest send)
 - **Missing Automated Coverage:** R1 dating-intention display (1.024/1.025); error recovery on swipe/interest failure
-- **Related Boundary Test IDs:** `TC-BND-018;TC-BND-019`
+- **Related Boundary Test IDs:** [TC-BND-018](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-018); [TC-BND-019](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-019)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-030"></a>
 ## TC-1.030 — Filters (`1.030`)
 
 - **Test Case ID:** `TC-1.030`
@@ -105,10 +108,11 @@
 - **Story-Specific Failure & Recovery:** Save error preserves edited filters and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Wire to Radar/Explore with strict 3 km cap
-- **Related Boundary Test IDs:** `TC-BND-014;TC-BND-015;TC-BND-016`
+- **Related Boundary Test IDs:** [TC-BND-014](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-014); [TC-BND-015](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-015); [TC-BND-016](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-016)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-005`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-031"></a>
 ## TC-1.031 — No nearby people (`1.031`)
 
 - **Test Case ID:** `TC-1.031`
@@ -140,6 +144,6 @@
 - **Story-Specific Failure & Recovery:** Offline state switches to `1.088`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Adjust filters / local future plans / existing chats actions
-- **Related Boundary Test IDs:** `TC-BND-016`
+- **Related Boundary Test IDs:** [TC-BND-016](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-016)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -1,8 +1,8 @@
 # MeetNow Release 1 — Phase 0 Completion Report (`16_PHASE_0_COMPLETION_REPORT.md`)
 
 **Document ID:** `16_PHASE_0_COMPLETION_REPORT`  
-**Phase:** Phase 0 + Phase 0.1 + Phase 0.2 Final Sign-Off  
-**Date:** 2026-12-12  
+**Phase:** Phase 0 + Phase 0.1 + Phase 0.2 + Phase 0.3A–0.3F Final Certification  
+**Date:** 2026-12-13  
 
 | Dimension | Status |
 |---|---|
@@ -14,7 +14,7 @@
 
 ---
 
-*See full Phase 0.2 sign-off details in [21_PHASE_0_FINAL_SIGNOFF.md](./21_PHASE_0_FINAL_SIGNOFF.md) and semantic validation measurements in [20_PHASE_0_2_SEMANTIC_VALIDATION.md](./20_PHASE_0_2_SEMANTIC_VALIDATION.md).*
+*See full Phase 0.3F certification and independent validation details in [22_PHASE_0_FINAL_VALIDATION.md](./22_PHASE_0_FINAL_VALIDATION.md), sign-off summary in [21_PHASE_0_FINAL_SIGNOFF.md](./21_PHASE_0_FINAL_SIGNOFF.md), and Phase 0.2 semantic validation in [20_PHASE_0_2_SEMANTIC_VALIDATION.md](./20_PHASE_0_2_SEMANTIC_VALIDATION.md).*
 
 ---
 

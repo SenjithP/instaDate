@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-032"></a>
 ## TC-1.032 — Live session ended (`1.032`)
 
 - **Test Case ID:** `TC-1.032`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** If socket missed expiry, next focus/status check transitions to `1.032`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated Live session ended screen with Restart/Remain offline
-- **Related Boundary Test IDs:** `TC-BND-022`
+- **Related Boundary Test IDs:** [TC-BND-022](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-022)
 - **Related Product Decisions:** `PD-025` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-033"></a>
 ## TC-1.033 — Likes (`1.033`)
 
 - **Test Case ID:** `TC-1.033`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Fetch error shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (legacy blurred /likes — must ungate)
 - **Missing Automated Coverage:** Unhide Likes tab + remove premium blur gate + <=3 km check
-- **Related Boundary Test IDs:** `TC-BND-018;TC-BND-019;TC-BND-020`
+- **Related Boundary Test IDs:** [TC-BND-018](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-018); [TC-BND-019](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-019); [TC-BND-020](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-020)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-013`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-034"></a>
 ## TC-1.034 — Interest sent (`1.034`)
 
 - **Test Case ID:** `TC-1.034`
@@ -105,10 +108,11 @@
 - **Story-Specific Failure & Recovery:** Network failure during `Like` or `Withdraw` shows `1.093` Retry without falsely changing timer.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (30m expiry — update to 15m)
 - **Missing Automated Coverage:** 15-min TTL (not 30-min) + withdraw endpoint and UI
-- **Related Boundary Test IDs:** `TC-BND-020;TC-BND-021`
+- **Related Boundary Test IDs:** [TC-BND-020](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-020); [TC-BND-021](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-021)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-011`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-035"></a>
 ## TC-1.035 — Interest expired (`1.035`)
 
 - **Test Case ID:** `TC-1.035`
@@ -140,6 +144,6 @@
 - **Story-Specific Failure & Recovery:** If app was closed at expiry, opening app hydrates `EXPIRED` state.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Interest expired screen + Explore action
-- **Related Boundary Test IDs:** `TC-BND-021`
+- **Related Boundary Test IDs:** [TC-BND-021](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-021)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-011`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

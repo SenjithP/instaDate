@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-084"></a>
 ## TC-1.084 — Unmatch (`1.084`)
 
 - **Test Case ID:** `TC-1.084`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Offline error keeps match active with Retry.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/matches/:id/unmatch)
 - **Missing Automated Coverage:** Optional reason UI + post-unmatch report entry
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** [TC-BND-042](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-042)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-009`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-085"></a>
 ## TC-1.085 — Log out (`1.085`)
 
 - **Test Case ID:** `TC-1.085`
@@ -67,10 +69,11 @@
 - **Story-Specific Failure & Recovery:** Offline logout still clears local tokens safely.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Explicit confirmation dialog before logout
-- **Related Boundary Test IDs:** `TC-BND-047`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-086"></a>
 ## TC-1.086 — Help center (`1.086`)
 
 - **Test Case ID:** `TC-1.086`
@@ -102,10 +105,11 @@
 - **Story-Specific Failure & Recovery:** Bundle fallback works offline.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Help center screen with FAQ & safety help
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-087"></a>
 ## TC-1.087 — Support ticket (`1.087`)
 
 - **Test Case ID:** `TC-1.087`
@@ -136,6 +140,6 @@
 - **Story-Specific Failure & Recovery:** Offline failure retains draft and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Support ticket UI + API + status tracking
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-023` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-064"></a>
 ## TC-1.064 — Report status (`1.064`)
 
 - **Test Case ID:** `TC-1.064`
@@ -32,10 +33,11 @@
 - **Story-Specific Failure & Recovery:** Empty state shows `1.094`; error shows `1.093`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Report status screen + GET endpoint
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `PD-020` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-065"></a>
 ## TC-1.065 — Appeal moderation (`1.065`)
 
 - **Test Case ID:** `TC-1.065`
@@ -51,8 +53,9 @@
 
 | Step | User Action | Expected Result |
 |---|---|---|
-| 1 | Enter reason and attach evidence, tap `Submit`. | Saves appeal and displays submitted review state. |
+| 1 | Enter reason and attach evidence, tap `Submit`. | Saves appeal and displays submitted review state (review SLA remains pending `PD-020`). |
 | 2 | Attempt to submit with empty reason. | Validation error blocks submit. |
+| 3 | Attach an unsupported/oversized file or simulate network failure during evidence upload, then retry once restored. | Invalid attachment is rejected cleanly; network failure retains draft without false confirmation, and retry succeeds without creating a duplicate appeal. |
 
 - **Expected Final UI State:** Moderation appeal queued for review.
 - **Expected Frontend Navigation:** Follows approved transition on `Appeal moderation (`1.065`).` or returns to originating screen on Back/Cancel.
@@ -66,10 +69,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains draft and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Moderation appeal UI + API
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `PD-020` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-066"></a>
 ## TC-1.066 — Private date feedback (`1.066`)
 
 - **Test Case ID:** `TC-1.066`
@@ -85,7 +89,7 @@
 
 | Step | User Action | Expected Result |
 |---|---|---|
-| 1 | Open `1.066` after ending date and tap `Skip`. | Skips cleanly without penalty or prompting partner. |
+| 1 | Open `1.066` after ending date and inspect initial controls, then tap `Skip`. | Both `Meet again?` and `Respectful?` start **unselected** (no preselected positive feedback); `Skip` submits no feedback and closes without penalty. |
 | 2 | Open feedback for another completed date, answer both questions, tap `Submit`. | Saves private feedback. |
 | 3 | Verify from partner account. | Partner **never** sees feedback answers. |
 
@@ -101,10 +105,11 @@
 - **Story-Specific Failure & Recovery:** Offline failure retains selections with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Wire private feedback to End Date & History with Skip
-- **Related Boundary Test IDs:** `TC-BND-041`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-067"></a>
 ## TC-1.067 — Date history (`1.067`)
 
 - **Test Case ID:** `TC-1.067`
@@ -135,6 +140,6 @@
 - **Story-Specific Failure & Recovery:** Offline error shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Date history screen + GET endpoint + report link
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** [TC-BND-042](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-042)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

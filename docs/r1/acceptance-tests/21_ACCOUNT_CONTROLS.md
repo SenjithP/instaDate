@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-080"></a>
 ## TC-1.080 — Blocked list (`1.080`)
 
 - **Test Case ID:** `TC-1.080`
@@ -19,7 +20,7 @@
 |---|---|---|
 | 1 | Open `1.080`. | Displays blocked User B with `Unblock` option. |
 | 2 | Tap `Unblock` and select `Cancel` on confirmation dialog. | User B remains blocked. |
-| 3 | Tap `Unblock` and confirm. | Removes `Block` record; does NOT auto-restore old match. |
+| 3 | Tap `Unblock` and confirm. | Removes `Block` record (`SM27-T02`); does NOT auto-restore old match, does NOT restore previously withdrawn sharing consent, and compass sharing does not silently resume without fresh consent. |
 
 - **Expected Final UI State:** Blocked list accurately updated.
 - **Expected Frontend Navigation:** Follows approved transition on `Blocked list (`1.080`).` or returns to originating screen on Back/Cancel.
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Network error keeps User B in list with Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (/safety/blocked)
 - **Missing Automated Coverage:** Confirmation dialog before unblocking
-- **Related Boundary Test IDs:** `TC-BND-018`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-081"></a>
 ## TC-1.081 — Pause account (`1.081`)
 
 - **Test Case ID:** `TC-1.081`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Failed toggle surfaces explicit error.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (settings pause)
 - **Missing Automated Coverage:** Pause guard inside discovery.service.start(); stop active DiscoverySession on pause; error recovery UI on toggle failure
-- **Related Boundary Test IDs:** `TC-BND-043`
+- **Related Boundary Test IDs:** [TC-BND-017](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-017); [TC-BND-043](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-043)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-016`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-082"></a>
 ## TC-1.082 — Export data (`1.082`)
 
 - **Test Case ID:** `TC-1.082`
@@ -103,10 +106,11 @@
 - **Story-Specific Failure & Recovery:** Offline failure shows Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Export data screen + identity confirmation + async export job
-- **Related Boundary Test IDs:** `TC-BND-044`
+- **Related Boundary Test IDs:** [TC-BND-044](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-044)
 - **Related Product Decisions:** `PD-022` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-083"></a>
 ## TC-1.083 — Delete account (`1.083`)
 
 - **Test Case ID:** `TC-1.083`
@@ -138,6 +142,6 @@
 - **Story-Specific Failure & Recovery:** Failed deletion leaves account active and shows Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (settings/account DELETE)
 - **Missing Automated Coverage:** Retention explanation + identity re-confirmation + persist exitReason
-- **Related Boundary Test IDs:** `TC-BND-045`
+- **Related Boundary Test IDs:** [TC-BND-045](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-045)
 - **Related Product Decisions:** `PD-021` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

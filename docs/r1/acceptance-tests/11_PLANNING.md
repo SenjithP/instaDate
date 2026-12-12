@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-040"></a>
 ## TC-1.040 — Meet now or later (`1.040`)
 
 - **Test Case ID:** `TC-1.040`
@@ -18,7 +19,8 @@
 | Step | User Action | Expected Result |
 |---|---|---|
 | 1 | Choose time (`Tonight 7:00 PM`), activity (`Coffee`), and budget (`Moderate`). | Selections displayed clearly. |
-| 2 | Tap `Continue`. | Advances to Venue options (`1.041`) carrying selected filters. |
+| 2 | Switch timing mode from `Now` to `Later` (and back), then test invalid/unselected activity or budget input. | Compatible valid selections are preserved across mode switching; invalid activity/budget inputs show inline validation without submitting a proposal. |
+| 3 | Tap `Continue`. | Advances to Venue options (`1.041`) carrying selected filters without premature proposal submission. |
 
 - **Expected Final UI State:** Draft criteria passed to `1.041`.
 - **Expected Frontend Navigation:** Follows approved transition on `Meet now or later (`1.040`).` or returns to originating screen on Back/Cancel.
@@ -32,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains time/activity/budget selections.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Unified time/activity/budget screen
-- **Related Boundary Test IDs:** `TC-BND-024`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-041"></a>
 ## TC-1.041 — Venue options (`1.041`)
 
 - **Test Case ID:** `TC-1.041`
@@ -67,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Provider failure offers Retry or returning to chat.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/meetup/suggest)
 - **Missing Automated Coverage:** Real venue provider status/hours/accessibility; fail closed if unavailable
-- **Related Boundary Test IDs:** `TC-BND-029`
+- **Related Boundary Test IDs:** [TC-BND-029](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-029)
 - **Related Product Decisions:** `PD-010` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-042"></a>
 ## TC-1.042 — Date proposal (`1.042`)
 
 - **Test Case ID:** `TC-1.042`
@@ -101,10 +105,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains draft and offers Retry without duplicate invite.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Unified proposal review before send
-- **Related Boundary Test IDs:** `TC-BND-024`
+- **Related Boundary Test IDs:** [TC-BND-024](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-024)
 - **Related Product Decisions:** `PD-008` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-043"></a>
 ## TC-1.043 — Incoming invite (`1.043`)
 
 - **Test Case ID:** `TC-1.043`
@@ -137,6 +142,6 @@
 - **Story-Specific Failure & Recovery:** Concurrent conflicting response rejected safely (`409`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated incoming invite UI screen/modal
-- **Related Boundary Test IDs:** `TC-BND-024;TC-BND-025;TC-BND-028;TC-BND-030`
+- **Related Boundary Test IDs:** [TC-BND-024](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-024); [TC-BND-025](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-025); [TC-BND-028](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-028); [TC-BND-030](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-030)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

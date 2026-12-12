@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-036"></a>
 ## TC-1.036 — Mutual match (`1.036`)
 
 - **Test Case ID:** `TC-1.036`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Restarting app shows match safely in `1.037`.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (mutual match_created)
 - **Missing Automated Coverage:** Remove unrequested 15m/30m first-message countdowns
-- **Related Boundary Test IDs:** `TC-BND-019;TC-BND-023`
+- **Related Boundary Test IDs:** [TC-BND-019](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-019); [TC-BND-023](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-023)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-006`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-037"></a>
 ## TC-1.037 — Chats list (`1.037`)
 
 - **Test Case ID:** `TC-1.037`
@@ -68,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Offline device shows cached headers with `1.088` banner rather than fake empty state.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated planned-dates view/filter; error/retry state on load failure; remove match countdown timer
-- **Related Boundary Test IDs:** `TC-BND-023`
+- **Related Boundary Test IDs:** [TC-BND-023](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-023)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-038"></a>
 ## TC-1.038 — Conversation (`1.038`)
 
 - **Test Case ID:** `TC-1.038`
@@ -103,10 +106,11 @@
 - **Story-Specific Failure & Recovery:** Offline send retains text draft with Retry (`1.093`); no duplicate message on retry.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (chat safety warning)
 - **Missing Automated Coverage:** Remove FIRST_MESSAGE_TIMEOUT match expiry
-- **Related Boundary Test IDs:** `TC-BND-023`
+- **Related Boundary Test IDs:** [TC-BND-023](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-023)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-006`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-039"></a>
 ## TC-1.039 — Chat options (`1.039`)
 
 - **Test Case ID:** `TC-1.039`
@@ -138,6 +142,6 @@
 - **Story-Specific Failure & Recovery:** Toggle failure reverts cleanly with error toast.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Mute conversation option + decoupled report/block
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** [TC-BND-042](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-042)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

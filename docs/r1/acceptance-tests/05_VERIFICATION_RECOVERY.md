@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-017"></a>
 ## TC-1.017 — Verification failed (`1.017`)
 
 - **Test Case ID:** `TC-1.017`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Rate-limit exceeded shows cooldown time clearly.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Alternate approved method option
-- **Related Boundary Test IDs:** `TC-BND-008`
+- **Related Boundary Test IDs:** [TC-BND-008](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-008)
 - **Related Product Decisions:** `PD-003` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-018"></a>
 ## TC-1.018 — Appeal verification (`1.018`)
 
 - **Test Case ID:** `TC-1.018`
@@ -68,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Offline submit keeps reason draft intact and shows Retry (`1.093`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Appeal verification screen + API + evidence upload
-- **Related Boundary Test IDs:** `TC-BND-009`
+- **Related Boundary Test IDs:** [TC-BND-009](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-009)
 - **Related Product Decisions:** `PD-003` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-019"></a>
 ## TC-1.019 — Verified (`1.019`)
 
 - **Test Case ID:** `TC-1.019`
@@ -102,6 +105,6 @@
 - **Story-Specific Failure & Recovery:** Network error on `Enter app` keeps user on `1.019` with Retry.
 - **Existing Automated Test Coverage:** backend/tests/profilePreviewPermissions.test.ts (/profile/preview)
 - **Missing Automated Coverage:** Explicit no-safety-guarantee notice screen
-- **Related Boundary Test IDs:** `TC-BND-007`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

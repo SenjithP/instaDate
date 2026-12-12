@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-076"></a>
 ## TC-1.076 — Settings (`1.076`)
 
 - **Test Case ID:** `TC-1.076`
@@ -17,8 +18,8 @@
 
 | Step | User Action | Expected Result |
 |---|---|---|
-| 1 | Inspect Settings hub. | Shows dedicated entries for `Privacy` (`1.077`), `notifications` (`1.078`), `accessibility` (`1.079`), and `account` (`1.080`–`1.083`). |
-| 2 | Tap each entry. | Navigates to the matching settings screen cleanly. |
+| 1 | Inspect Settings hub. | Shows dedicated entries for `Privacy` (`1.077`), `notifications` (`1.078`), `accessibility` (`1.079`), `account` (`1.080`–`1.083`, including `Export data` `1.082`), and `Help` (`1.086`). |
+| 2 | Tap each entry (`Privacy`, `Notifications`, `Accessibility`, `Account` -> `Export data`, and `Help`). | Navigates to the matching settings, export (`1.082`), or Help Center (`1.086`) screen cleanly; `Back` returns to `1.068` Me. |
 
 - **Expected Final UI State:** All 4 settings sections reachable.
 - **Expected Frontend Navigation:** Follows approved transition on `Settings (`1.076`).` or returns to originating screen on Back/Cancel.
@@ -32,10 +33,11 @@
 - **Story-Specific Failure & Recovery:** Load failure offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Accessibility settings entry; dedicated Privacy/Notifications/Account navigation; Export data and Help links
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-077"></a>
 ## TC-1.077 — Privacy (`1.077`)
 
 - **Test Case ID:** `TC-1.077`
@@ -66,10 +68,11 @@
 - **Story-Specific Failure & Recovery:** Offline error offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Visibility + last active toggles + enforce coarse distance
-- **Related Boundary Test IDs:** `TC-BND-043`
+- **Related Boundary Test IDs:** [TC-BND-051](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-051)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-078"></a>
 ## TC-1.078 — Notifications (`1.078`)
 
 - **Test Case ID:** `TC-1.078`
@@ -100,10 +103,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains toggles.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Promotions toggle + quiet hours schedule & push enforcement
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-079"></a>
 ## TC-1.079 — Accessibility (`1.079`)
 
 - **Test Case ID:** `TC-1.079`
@@ -134,6 +138,6 @@
 - **Story-Specific Failure & Recovery:** Offline save persists locally and syncs on reconnect.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Accessibility settings UI + backend prefs + theme/haptics integration
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

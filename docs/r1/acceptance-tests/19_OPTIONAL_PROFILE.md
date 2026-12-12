@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-072"></a>
 ## TC-1.072 — About Me (`1.072`)
 
 - **Test Case ID:** `TC-1.072`
@@ -32,10 +33,11 @@
 - **Story-Specific Failure & Recovery:** Network failure retains draft answers with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Make optional and skippable
-- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Boundary Test IDs:** [TC-BND-006](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-006)
 - **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-073"></a>
 ## TC-1.073 — Date Vibes (`1.073`)
 
 - **Test Case ID:** `TC-1.073`
@@ -66,10 +68,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Make optional and skippable
-- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Boundary Test IDs:** [TC-BND-006](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-006)
 - **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-074"></a>
 ## TC-1.074 — Lets Chat (`1.074`)
 
 - **Test Case ID:** `TC-1.074`
@@ -100,10 +103,11 @@
 - **Story-Specific Failure & Recovery:** Offline error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Make optional and skippable
-- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Boundary Test IDs:** [TC-BND-006](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-006)
 - **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-075"></a>
 ## TC-1.075 — Personal details (`1.075`)
 
 - **Test Case ID:** `TC-1.075`
@@ -134,6 +138,6 @@
 - **Story-Specific Failure & Recovery:** Network error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated optional Personal Details view
-- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Boundary Test IDs:** [TC-BND-006](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-006)
 - **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

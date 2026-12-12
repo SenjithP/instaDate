@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-009"></a>
 ## TC-1.009 — Basic details (`1.009`)
 
 - **Test Case ID:** `TC-1.009`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Network failure keeps entered values in form and displays Retry (`1.093`).
 - **Existing Automated Test Coverage:** backend/tests/profileOnboarding.test.ts (onboarding validation, 18+ UTC)
 - **Missing Automated Coverage:** Route <18 to 1.010 Age Restriction screen instead of inline error
-- **Related Boundary Test IDs:** `TC-BND-001;TC-BND-002`
+- **Related Boundary Test IDs:** [TC-BND-001](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-001); [TC-BND-002](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-002)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-010"></a>
 ## TC-1.010 — Age restriction (`1.010`)
 
 - **Test Case ID:** `TC-1.010`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Offline tap on `support if incorrect` shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** backend/tests/profileOnboarding.test.ts (underage <18 rejection)
 - **Missing Automated Coverage:** Dedicated Age Restriction screen + persisted underage block + support link
-- **Related Boundary Test IDs:** `TC-BND-001`
+- **Related Boundary Test IDs:** [TC-BND-001](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-001)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-011"></a>
 ## TC-1.011 — Community rules (`1.011`)
 
 - **Test Case ID:** `TC-1.011`
@@ -104,10 +107,11 @@
 - **Story-Specific Failure & Recovery:** Network failure shows Retry (`1.093`) and does not advance.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Community rules screen + persisted acceptance
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-012"></a>
 ## TC-1.012 — Photo upload (`1.012`)
 
 - **Test Case ID:** `TC-1.012`
@@ -139,6 +143,6 @@
 - **Story-Specific Failure & Recovery:** Upload failure shows `1.093` Retry without losing other uploaded slots.
 - **Existing Automated Test Coverage:** backend/tests/mediaPrompts.test.ts (needs update: currently asserts 4 photos)
 - **Missing Automated Coverage:** Allow 1 photo minimum instead of 4
-- **Related Boundary Test IDs:** `TC-BND-003;TC-BND-004;TC-BND-005`
+- **Related Boundary Test IDs:** [TC-BND-003](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-003); [TC-BND-004](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-004); [TC-BND-005](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-005)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-012`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

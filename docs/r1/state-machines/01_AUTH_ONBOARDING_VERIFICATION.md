@@ -81,3 +81,36 @@ stateDiagram-v2
 - **Transitions:**
   - `SM08-T1` `NOT_ACCEPTED` -> `ACCEPTED` | Trigger: Tap `Agree` (`1.011`) | API: Proposed `POST /profile/community-rules`.
 - **Invalid:** Advancing to `1.012` without explicit `ACCEPTED` timestamp for current rules version.
+
+## 5A. Conditional Media Reverification Dependency (`1.070` / `PD-018` — PENDING)
+- **Current Implementation:** Any `/profile/edit` media change unconditionally resets `isPhotoVerified: false`.
+- **Permitted R1 Media Management (`1.070`):** Authenticated user may add, reorder, and delete up to 4 photos (minimum 1 photo enforced).
+- **Decision-Dependent Behavior (`PD-018` — PENDING):** Whether removing or replacing a verified photo triggers photo reverification (`SM05`) remains unresolved under `PD-018`. No unapproved state transition is introduced prior to `PD-018` sign-off; once approved, update `SM05` and `TC-1.070` accordingly (tracked by conditional checklist task `15.5`).
+
+## 35. Password Recovery (`SM35` — `1.005`, `1.006`)
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> REQUEST_SUBMITTED : Submit email [1.005]
+    REQUEST_SUBMITTED --> TOKEN_ISSUED : Token persisted & email sent
+    REQUEST_SUBMITTED --> DELIVERY_FAILED : Provider error/timeout
+    TOKEN_ISSUED --> TOKEN_VALIDATED : Open valid unconsumed link [1.006]
+    TOKEN_ISSUED --> TOKEN_INVALID_OR_EXPIRED : Expired/consumed/invalid token
+    TOKEN_VALIDATED --> TOKEN_VALIDATED : Mismatch or invalid password
+    TOKEN_VALIDATED --> RESET_CONFIRMED : Valid password -> consume & revoke sessions
+    TOKEN_VALIDATED --> RESET_FAILED : Network/DB error
+    RESET_FAILED --> RESET_CONFIRMED : Retry succeeds
+    REQUEST_SUBMITTED --> CANCELLED : Back / Cancel
+    TOKEN_VALIDATED --> CANCELLED : Back / Cancel
+    RESET_FAILED --> CANCELLED : Back / Cancel
+```
+- **Owner:** `auth` service | **Initial:** `IDLE` | **Permitted:** `IDLE`, `REQUEST_SUBMITTED`, `TOKEN_ISSUED`, `DELIVERY_FAILED`, `TOKEN_VALIDATED`, `TOKEN_INVALID_OR_EXPIRED`, `UPDATING_PASSWORD`, `RESET_CONFIRMED`, `RESET_FAILED`, `CANCELLED` | **Terminal:** `RESET_CONFIRMED`, `TOKEN_INVALID_OR_EXPIRED`, `CANCELLED` | **Persistence:** `AuthChallenge` (`purpose='password_reset'`), `User.passwordHash`, `RefreshSession`.
+- `SM35-T01` `IDLE` -> `REQUEST_SUBMITTED` | Trigger: Submit email on `1.005` Forgot password | Actor: Unauthenticated user | Validates email format, enforces rate limits, returns honest generic acknowledgement without account enumeration.
+- `SM35-T02` `REQUEST_SUBMITTED` -> `TOKEN_ISSUED` / `DELIVERY_FAILED` | Trigger: Email delivery attempt | Actor: System | Issues single-use hashed reset `AuthChallenge` token (no unapproved expiry duration prescribed) or records honest `DELIVERY_FAILED` with Retry.
+- `SM35-T03` `TOKEN_ISSUED` -> `TOKEN_VALIDATED` / `TOKEN_INVALID_OR_EXPIRED` | Trigger: Open reset link (`1.006`) | Actor: Unauthenticated user | Validates token hash, unconsumed status, and expiration; expired/consumed/invalid tokens link back to `1.005` without mandatory resend screens.
+- `SM35-T04` `TOKEN_VALIDATED` -> `TOKEN_VALIDATED` | Trigger: Submit mismatched confirmation or weak password (`1.006`) | Actor: Unauthenticated user | Rejects inline without consuming token or mutating `User.passwordHash`.
+- `SM35-T05` `TOKEN_VALIDATED` -> `UPDATING_PASSWORD` -> `RESET_CONFIRMED` | Trigger: Submit valid matching new password (`1.006`) | Actor: Unauthenticated user | Atomically verifies token, updates `User.passwordHash`, consumes `AuthChallenge`, revokes all prior `RefreshSession`s, disconnects active sockets, and routes to `1.002`/`1.007`.
+- `SM35-T06` `TOKEN_VALIDATED` -> `RESET_FAILED` | Trigger: Network/DB error during password save (`1.006`) | Actor: System | Retains safe state without false confirmation or consuming token; offers Retry.
+- `SM35-T07` `RESET_FAILED` -> `RESET_CONFIRMED` | Trigger: Tap `Retry` (`1.006`) | Actor: Unauthenticated user | Idempotently retries password update if token remains valid and unconsumed.
+- `SM35-T08` `REQUEST_SUBMITTED`/`TOKEN_VALIDATED`/`RESET_FAILED` -> `CANCELLED` | Trigger: Tap `Back` / `Cancel` (`1.005`/`1.006`) | Actor: Unauthenticated user | Cancels safely without changing `User.passwordHash` and returns to `1.002`.
+- **Invalid:** Account-enumeration responses on `1.005`; reusing consumed/expired tokens; leaving prior `RefreshSession`s active after password reset.

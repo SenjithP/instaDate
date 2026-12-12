@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-068"></a>
 ## TC-1.068 — Me (`1.068`)
 
 - **Test Case ID:** `TC-1.068`
@@ -19,6 +20,7 @@
 |---|---|---|
 | 1 | Inspect Me hub. | Displays profile summary, `Edit profile` (`1.069`), `settings` (`1.076`), `safety` (`1.056`), and `preview` (`1.071`). |
 | 2 | Tap `preview`. | Opens Profile preview (`1.071`) — must **NOT** redirect back to `/home`. |
+| 3 | Return to `1.068` and tap `Edit profile`, `settings`, and `safety` individually. | Each entry navigates cleanly to `1.069` Edit essentials, `1.076` Settings, and `1.056` Safety Center respectively. |
 
 - **Expected Final UI State:** All 4 hub destinations reachable.
 - **Expected Frontend Navigation:** Follows approved transition on `Me (`1.068`) at `/(tabs)/profile`.` or returns to originating screen on Back/Cancel.
@@ -32,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** API failure offers Retry without blank screen.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Working Profile Preview link from Me hub (currently redirects completed users to /home)
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-010`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-069"></a>
 ## TC-1.069 — Edit essentials (`1.069`)
 
 - **Test Case ID:** `TC-1.069`
@@ -66,10 +69,11 @@
 - **Story-Specific Failure & Recovery:** Offline failure retains edits and shows Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Edit essentials UI + backend fields on /profile/edit
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-070"></a>
 ## TC-1.070 — Media manager (`1.070`)
 
 - **Test Case ID:** `TC-1.070`
@@ -102,10 +106,11 @@
 - **Story-Specific Failure & Recovery:** Upload failure leaves existing photos intact.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Post-onboarding photo add/reorder/delete UI + min 1 validation
-- **Related Boundary Test IDs:** `TC-BND-003;TC-BND-004;TC-BND-005`
+- **Related Boundary Test IDs:** [TC-BND-003](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-003); [TC-BND-004](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-004); [TC-BND-005](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-005)
 - **Related Product Decisions:** `PD-018` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-071"></a>
 ## TC-1.071 — Profile preview (`1.071`)
 
 - **Test Case ID:** `TC-1.071`
@@ -137,6 +142,6 @@
 - **Story-Specific Failure & Recovery:** Load failure shows `1.093` Retry.
 - **Existing Automated Test Coverage:** backend/tests/profilePreviewPermissions.test.ts (/profile/preview)
 - **Missing Automated Coverage:** Post-onboarding accessibility; Edit action; Done return navigation
-- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-060"></a>
 ## TC-1.060 — SOS status (`1.060`)
 
 - **Test Case ID:** `TC-1.060`
@@ -35,10 +36,11 @@
 - **Story-Specific Failure & Recovery:** Retry re-attempts delivery without duplicating `SosEvent`.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (mock alert dispatcher)
 - **Missing Automated Coverage:** Real delivery status tracking; never show false success
-- **Related Boundary Test IDs:** `TC-BND-037;TC-BND-038;TC-BND-039;TC-BND-040`
+- **Related Boundary Test IDs:** [TC-BND-037](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-037); [TC-BND-038](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-038)
 - **Related Product Decisions:** `PD-013;PD-014` | **Related Technical Risks:** `TR-002;TR-003`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-061"></a>
 ## TC-1.061 — Live safety link (`1.061`)
 
 - **Test Case ID:** `TC-1.061`
@@ -70,10 +72,11 @@
 - **Story-Specific Failure & Recovery:** Offline revoke disables local sharing state and retries server revoke.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/sos/live/:token HTML)
 - **Missing Automated Coverage:** Revoke share-date links + link expiry + dynamic emergency number
-- **Related Boundary Test IDs:** `TC-BND-039;TC-BND-040`
+- **Related Boundary Test IDs:** [TC-BND-039](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-039); [TC-BND-040](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-040)
 - **Related Product Decisions:** `PD-015` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-062"></a>
 ## TC-1.062 — Report (`1.062`)
 
 - **Test Case ID:** `TC-1.062`
@@ -105,10 +108,11 @@
 - **Story-Specific Failure & Recovery:** Offline submit keeps reason & details draft with Retry (`1.093`).
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (/safety/report-block — coupled)
 - **Missing Automated Coverage:** Decouple from block + evidence upload + post-unmatch report entry
-- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Boundary Test IDs:** [TC-BND-042](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-042)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-009`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-063"></a>
 ## TC-1.063 — Block confirmation (`1.063`)
 
 - **Test Case ID:** `TC-1.063`
@@ -140,6 +144,6 @@
 - **Story-Specific Failure & Recovery:** Network failure does not show blocked confirmation; offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Standalone block confirmation screen with optional report
-- **Related Boundary Test IDs:** `TC-BND-018;TC-BND-042`
+- **Related Boundary Test IDs:** [TC-BND-018](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-018)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-009`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

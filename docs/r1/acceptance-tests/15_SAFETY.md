@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-056"></a>
 ## TC-1.056 — Safety center (`1.056`)
 
 - **Test Case ID:** `TC-1.056`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Partial load failure displays `1.093` Retry for failed section only.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Unified single safety center hub
-- **Related Boundary Test IDs:** `TC-BND-010`
+- **Related Boundary Test IDs:** [TC-BND-010](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-010)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-007`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-057"></a>
 ## TC-1.057 — Trusted contacts (`1.057`)
 
 - **Test Case ID:** `TC-1.057`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Network failure retains form values and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Unified model + edit contact + real consent dispatch
-- **Related Boundary Test IDs:** `TC-BND-010`
+- **Related Boundary Test IDs:** [TC-BND-010](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-010)
 - **Related Product Decisions:** `PD-012;PD-026` | **Related Technical Risks:** `TR-007`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-058"></a>
 ## TC-1.058 — Share date plan (`1.058`)
 
 - **Test Case ID:** `TC-1.058`
@@ -105,10 +108,11 @@
 - **Story-Specific Failure & Recovery:** Offline failure shows Retry without falsely claiming plan was shared.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Contact picker + configurable expiry + revoke UI/API
-- **Related Boundary Test IDs:** `TC-BND-039;TC-BND-040`
+- **Related Boundary Test IDs:** [TC-BND-039](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-039); [TC-BND-040](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-040)
 - **Related Product Decisions:** `PD-016` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-059"></a>
 ## TC-1.059 — SOS (`1.059`)
 
 - **Test Case ID:** `TC-1.059`
@@ -141,6 +145,6 @@
 - **Story-Specific Failure & Recovery:** Offline device hands off to `1.060` offline SMS/call recovery.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/sos/trigger)
 - **Missing Automated Coverage:** Remove Bengaluru fallback coords; dynamic regional emergency number
-- **Related Boundary Test IDs:** `TC-BND-036;TC-BND-037`
+- **Related Boundary Test IDs:** [TC-BND-036](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-036); [TC-BND-037](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-037)
 - **Related Product Decisions:** `PD-013;PD-014` | **Related Technical Risks:** `TR-002;TR-003`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

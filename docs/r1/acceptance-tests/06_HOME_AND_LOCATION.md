@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-020"></a>
 ## TC-1.020 — Live home (`1.020`)
 
 - **Test Case ID:** `TC-1.020`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Status API failure shows cached offline notice (`1.088`) and blocks stale Live indicator.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (needs update: emergencyContact gate)
 - **Missing Automated Coverage:** Remove mandatory emergency-contact prerequisite
-- **Related Boundary Test IDs:** `TC-BND-010`
+- **Related Boundary Test IDs:** [TC-BND-010](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-010)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-021"></a>
 ## TC-1.021 — Location permission (`1.021`)
 
 - **Test Case ID:** `TC-1.021`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Returning from OS settings re-checks permission automatically.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Dedicated pre-discovery location permission gate + settings link
-- **Related Boundary Test IDs:** `TC-BND-011`
+- **Related Boundary Test IDs:** [TC-BND-011](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-011)
 - **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-022"></a>
 ## TC-1.022 — Location unavailable (`1.022`)
 
 - **Test Case ID:** `TC-1.022`
@@ -104,10 +107,11 @@
 - **Story-Specific Failure & Recovery:** Offline device shows `1.088` alongside retry guidance.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Location unavailable recovery screen + fresh-coords gate
-- **Related Boundary Test IDs:** `TC-BND-012;TC-BND-013`
+- **Related Boundary Test IDs:** [TC-BND-011](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-011); [TC-BND-012](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-012); [TC-BND-013](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-013)
 - **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-023"></a>
 ## TC-1.023 — Explore (`1.023`)
 
 - **Test Case ID:** `TC-1.023`
@@ -139,6 +143,6 @@
 - **Story-Specific Failure & Recovery:** Network failure shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (legacy /discover — update to <=3km)
 - **Missing Automated Coverage:** Mount Explore <=3 km mode without live broadcast
-- **Related Boundary Test IDs:** `TC-BND-014;TC-BND-015;TC-BND-016`
+- **Related Boundary Test IDs:** [TC-BND-014](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-014); [TC-BND-015](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-015); [TC-BND-016](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-016)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-005;TR-007`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

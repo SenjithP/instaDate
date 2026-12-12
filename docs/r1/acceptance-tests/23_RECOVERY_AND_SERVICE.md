@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-088"></a>
 ## TC-1.088 — Offline (`1.088`)
 
 - **Test Case ID:** `TC-1.088`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Reconnect re-validates session & GPS freshness.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Global offline recovery screen/banner + no stale location
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-013](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-013); [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-089"></a>
 ## TC-1.089 — Service unavailable (`1.089`)
 
 - **Test Case ID:** `TC-1.089`
@@ -67,10 +69,11 @@
 - **Story-Specific Failure & Recovery:** Exponential backoff or manual retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Service unavailable screen on 503/outage
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-052](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-052)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-090"></a>
 ## TC-1.090 — Update required (`1.090`)
 
 - **Test Case ID:** `TC-1.090`
@@ -101,10 +104,11 @@
 - **Story-Specific Failure & Recovery:** Offline check does not wrongly force update.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Min-version check endpoint + Update required gate
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-053](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-053)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-091"></a>
 ## TC-1.091 — Premium preview (`1.091`)
 
 - **Test Case ID:** `TC-1.091`
@@ -135,6 +139,6 @@
 - **Story-Specific Failure & Recovery:** Works cleanly offline.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Replace with no-purchase research preview
-- **Related Boundary Test IDs:** `TC-BND-048`
+- **Related Boundary Test IDs:** [TC-BND-048](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-048)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-013`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

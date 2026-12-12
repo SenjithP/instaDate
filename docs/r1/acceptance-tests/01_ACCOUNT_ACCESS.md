@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-001"></a>
 ## TC-1.001 — Welcome (`1.001`)
 
 - **Test Case ID:** `TC-1.001`
@@ -34,10 +35,11 @@
 - **Story-Specific Failure & Recovery:** If network is offline when selecting Google/WhatsApp OAuth, show `1.093` Error/offline with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Independent Phone SMS option
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `PD-001` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-002"></a>
 ## TC-1.002 — Email sign-in (`1.002`)
 
 - **Test Case ID:** `TC-1.002`
@@ -70,10 +72,11 @@
 - **Story-Specific Failure & Recovery:** Network timeout during login keeps email address filled, clears loading spinner, offers Retry.
 - **Existing Automated Test Coverage:** backend/tests/profileOnboarding.test.ts (email register/login)
 - **Missing Automated Coverage:** Email/password UI + forgot password link
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-003"></a>
 ## TC-1.003 — Phone sign-in (`1.003`)
 
 - **Test Case ID:** `TC-1.003`
@@ -106,10 +109,11 @@
 - **Story-Specific Failure & Recovery:** Provider delivery error keeps phone number intact, never advances to `1.004`, offers Retry or alternate channel.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** SMS phone OTP + OTP channel selector
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-001` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-004"></a>
 ## TC-1.004 — Code verification (`1.004`)
 
 - **Test Case ID:** `TC-1.004`
@@ -142,6 +146,6 @@
 - **Story-Specific Failure & Recovery:** Network failure during verify preserves entered contact and allows Retry without falsely showing verified.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Phone SMS channel OTP verification (email/WhatsApp change-contact already exists)
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `PD-001` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

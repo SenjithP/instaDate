@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-044"></a>
 ## TC-1.044 — Counterproposal (`1.044`)
 
 - **Test Case ID:** `TC-1.044`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Network error retains edited revision draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Counterproposal UI for time/venue/budget + mutual revision approval
-- **Related Boundary Test IDs:** `TC-BND-027;TC-BND-028`
+- **Related Boundary Test IDs:** [TC-BND-027](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-027); [TC-BND-028](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-028)
 - **Related Product Decisions:** `PD-009` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-045"></a>
 ## TC-1.045 — Plan declined or expired (`1.045`)
 
 - **Test Case ID:** `TC-1.045`
@@ -68,10 +70,11 @@
 - **Story-Specific Failure & Recovery:** Restart hydrates `DECLINED`/`EXPIRED` accurately.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Declined/expired plan screen + expiry job
-- **Related Boundary Test IDs:** `TC-BND-025;TC-BND-026`
+- **Related Boundary Test IDs:** [TC-BND-025](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-025); [TC-BND-026](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-026)
 - **Related Product Decisions:** `PD-008` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-046"></a>
 ## TC-1.046 — Confirmed date (`1.046`)
 
 - **Test Case ID:** `TC-1.046`
@@ -103,10 +106,11 @@
 - **Story-Specific Failure & Recovery:** Offline device shows last confirmed plan read-only with `1.088` notice.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Unified confirmed hub with cancel + share plan
-- **Related Boundary Test IDs:** `TC-BND-030;TC-BND-033`
+- **Related Boundary Test IDs:** [TC-BND-030](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-030); [TC-BND-033](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-033)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-047"></a>
 ## TC-1.047 — Upcoming dates (`1.047`)
 
 - **Test Case ID:** `TC-1.047`
@@ -125,6 +129,7 @@
 | 1 | Open `1.047`. | Lists both `Planned` and `confirmed` dates sorted chronologically. |
 | 2 | Tap `View plan`. | Opens `1.046` Confirmed date or `1.043` Incoming invite. |
 | 3 | Tap `reschedule`. | Opens Counterproposal (`1.044`). |
+| 4 | While viewing `1.047`, cancel or expire one listed plan via `date_invite_updated` event. | List refreshes immediately removing the cancelled/expired plan so no stale actionable plan remains. |
 
 - **Expected Final UI State:** Accurate upcoming dates view.
 - **Expected Frontend Navigation:** Follows approved transition on `Upcoming dates (`1.047`).` or returns to originating screen on Back/Cancel.
@@ -138,6 +143,6 @@
 - **Story-Specific Failure & Recovery:** Empty list shows `1.094` empty state; error shows `1.093`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Upcoming dates list screen + GET endpoint
-- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

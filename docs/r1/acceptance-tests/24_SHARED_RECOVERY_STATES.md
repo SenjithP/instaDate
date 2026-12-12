@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-092"></a>
 ## TC-1.092 — Loading / pending (`1.092`)
 
 - **Test Case ID:** `TC-1.092`
@@ -32,10 +33,11 @@
 - **Story-Specific Failure & Recovery:** Timeout transitions cleanly to `1.093`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Standardized idempotent/cancel-safe loading component
-- **Related Boundary Test IDs:** `TC-BND-046;TC-BND-047`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046); [TC-BND-047](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-047)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-093"></a>
 ## TC-1.093 — Error / offline (`1.093`)
 
 - **Test Case ID:** `TC-1.093`
@@ -67,10 +69,11 @@
 - **Story-Specific Failure & Recovery:** Clear Retry / Back / Help options.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Standardized draft-preserving error recovery component
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** [TC-BND-046](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-046)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-094"></a>
 ## TC-1.094 — Empty / denied (`1.094`)
 
 - **Test Case ID:** `TC-1.094`
@@ -101,10 +104,11 @@
 - **Story-Specific Failure & Recovery:** Re-checking permission after OS Settings updates view.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Standardized empty/denied component across all screens
-- **Related Boundary Test IDs:** `TC-BND-011;TC-BND-012`
+- **Related Boundary Test IDs:** [TC-BND-011](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-011); [TC-BND-012](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-012)
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-095"></a>
 ## TC-1.095 — Success / exit (`1.095`)
 
 - **Test Case ID:** `TC-1.095`
@@ -136,6 +140,6 @@
 - **Story-Specific Failure & Recovery:** Restart reflects persisted confirmed state.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Standardized success/undo/return component
-- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

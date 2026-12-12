@@ -2,6 +2,7 @@
 
 *(Back to master index: [11_ACCEPTANCE_TEST_CASES.md](../11_ACCEPTANCE_TEST_CASES.md))*
 
+<a id="tc-1-013"></a>
 ## TC-1.013 — Camera permission (`1.013`)
 
 - **Test Case ID:** `TC-1.013`
@@ -33,10 +34,11 @@
 - **Story-Specific Failure & Recovery:** Returning from OS settings refreshes permission state automatically.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Camera permission gate directly before 1.014
-- **Related Boundary Test IDs:** `TC-BND-011`
+- **Related Boundary Test IDs:** `NONE`
 - **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-014"></a>
 ## TC-1.014 — Live selfie (`1.014`)
 
 - **Test Case ID:** `TC-1.014`
@@ -69,10 +71,11 @@
 - **Story-Specific Failure & Recovery:** Upload timeout keeps challenge valid until expiry and offers Retry.
 - **Existing Automated Test Coverage:** backend/tests/photoVerification.test.ts (challenge, replay, 5/hr rate limit)
 - **Missing Automated Coverage:** Fail-closed MediaPipe model-load handling; authoritative server-side liveness gesture validation
-- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-008`
+- **Related Boundary Test IDs:** [TC-BND-007](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-007); [TC-BND-008](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-008)
 - **Related Product Decisions:** `PD-004` | **Related Technical Risks:** `None`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-015"></a>
 ## TC-1.015 — Age assurance (`1.015`)
 
 - **Test Case ID:** `TC-1.015`
@@ -105,10 +108,11 @@
 - **Story-Specific Failure & Recovery:** Vendor 503 shows `1.093` Retry and does not approve user.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (mock KYC only — must replace)
 - **Missing Automated Coverage:** Real approved age-assurance provider + privacy notice + UI
-- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-008`
+- **Related Boundary Test IDs:** [TC-BND-007](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-007); [TC-BND-008](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-008)
 - **Related Product Decisions:** `PD-002` | **Related Technical Risks:** `TR-004`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
+<a id="tc-1-016"></a>
 ## TC-1.016 — Review status (`1.016`)
 
 - **Test Case ID:** `TC-1.016`
@@ -140,6 +144,6 @@
 - **Story-Specific Failure & Recovery:** Network error during `Check status` keeps previous known status (`PENDING`/`REJECTED`), never assumes `APPROVED`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
 - **Missing Automated Coverage:** Review status UI + async status polling/push
-- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-047`
+- **Related Boundary Test IDs:** [TC-BND-007](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-007); [TC-BND-047](../11_ACCEPTANCE_TEST_CASES.md#tc-bnd-047)
 - **Related Product Decisions:** `PD-002;PD-003` | **Related Technical Risks:** `TR-004`
 - **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
