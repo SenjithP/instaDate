@@ -5,127 +5,138 @@
 ## TC-1.068 — Me (`1.068`)
 
 - **Test Case ID:** `TC-1.068`
-- **Related User Story ID:** `1.068` (Flowbook p. 20, User Stories p. 37)
+- **Related User Story:** `1.068` — Me
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 20; `MeetNow_R1_User_Stories.pdf` p. 37
 - **Workflow:** Profile
-- **Test Case Name:** Verify Me core workflow and recovery behavior
-- **Objective:** Validate that Me fulfills: Profile hub for profile/settings/safety/preview.
-- **Priority:** `P2` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.068`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Me`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Me behavior, validations, and recovery
+- **Specific Test Objective:** Profile hub for profile/settings/safety/preview
+- **Priority:** `P2` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** Authenticated onboarded user.
+- **Concrete Test Data:** User profile with verified badge.
+- **Exact Entry Point:** Me (`1.068`) at `/(tabs)/profile`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect Me hub. | Displays profile summary, `Edit profile` (`1.069`), `settings` (`1.076`), `safety` (`1.056`), and `preview` (`1.071`). |
+| 2 | Tap `preview`. | Opens Profile preview (`1.071`) — must **NOT** redirect back to `/home`. |
+
+- **Expected Final UI State:** All 4 hub destinations reachable.
+- **Expected Frontend Navigation:** Follows approved transition on `Me (`1.068`) at `/(tabs)/profile`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `GET /api/v1/profile` loads own summary.
+- **Expected Database Changes:** Read-only.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Profile hub for profile/settings/safety/preview; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Own private fields not displayed publicly.
+- **Story-Specific Negative Scenarios:** Offline error shows cached profile with `1.088` notice.
+- **Story-Specific Cancellation Behavior:** NOT_APPLICABLE (root tab).
+- **Story-Specific Failure & Recovery:** API failure offers Retry without blank screen.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Working Profile Preview link from Me hub (currently redirects completed users to /home)
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-010`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Working Profile Preview link from Me hub (currently redirects completed users to /home)
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-010`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.069 — Edit essentials (`1.069`)
 
 - **Test Case ID:** `TC-1.069`
-- **Related User Story ID:** `1.069` (Flowbook p. 20, User Stories p. 37)
+- **Related User Story:** `1.069` — Edit essentials
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 20; `MeetNow_R1_User_Stories.pdf` p. 37
 - **Workflow:** Profile
-- **Test Case Name:** Verify Edit essentials core workflow and recovery behavior
-- **Objective:** Validate that Edit essentials fulfills: Edit Name/photo/gender/preferences post-onboarding.
-- **Priority:** `P1` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Edit essentials screen` (`1.069`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Edit essentials`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Edit essentials behavior, validations, and recovery
+- **Specific Test Objective:** Edit Name/photo/gender/preferences post-onboarding
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User tapped `Edit profile` from `1.068`.
+- **Concrete Test Data:** Updated display name `Maya L.`, gender `Women`, preference `Men`.
+- **Exact Entry Point:** Edit essentials (`1.069`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Change Name to empty string and tap `Save`. | Validation error blocks save. |
+| 2 | Update Name, gender, and preferences to valid values, tap `Save`. | Saves confirmed changes and updates Profile preview (`1.071`). |
+
+- **Expected Final UI State:** Essentials updated cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Edit essentials (`1.069`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Extends `PATCH /api/v1/profile/edit` to validate and save essential fields.
+- **Expected Database Changes:** Updates `User` fields only on valid save.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Edit Name/photo/gender/preferences post-onboarding; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Does not allow editing DOB to bypass 18+ eligibility.
+- **Story-Specific Negative Scenarios:** Invalid characters in name rejected.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline failure retains edits and shows Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Edit essentials UI + backend fields on /profile/edit
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Edit essentials UI + backend fields on /profile/edit
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.070 — Media manager (`1.070`)
 
 - **Test Case ID:** `TC-1.070`
-- **Related User Story ID:** `1.070` (Flowbook p. 20, User Stories p. 38)
+- **Related User Story:** `1.070` — Media manager
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 20; `MeetNow_R1_User_Stories.pdf` p. 38
 - **Workflow:** Profile
-- **Test Case Name:** Verify Media manager core workflow and recovery behavior
-- **Objective:** Validate that Media manager fulfills: Add/reorder/delete up to 4 photo slots (min 1).
-- **Priority:** `P1` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068;PD-018); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/edit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Media manager screen` (`1.070`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Media manager`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/edit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Media manager behavior, validations, and recovery
+- **Specific Test Objective:** Add/reorder/delete up to 4 photo slots (min 1)
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User has 2 photos uploaded (`slotIndex 0, 1`).
+- **Concrete Test Data:** Add 2 photos (total 4), attempt 5th photo, reorder slots, attempt deleting last remaining photo.
+- **Exact Entry Point:** Media manager (`1.070`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Upload 2 more valid JPEGs (total 4). | All 4 slots save cleanly. |
+| 2 | Attempt adding a 5th photo. | Rejected; maximum is 4 slots. |
+| 3 | Reorder slot 2 to slot 0 and tap `Save`. | New order persists and reflects on `1.071`. |
+| 4 | Delete photos until 1 remains, then try deleting the last photo. | Blocked — minimum **1 photo** required. |
+
+- **Expected Final UI State:** Valid 1–4 ordered photos persisted.
+- **Expected Frontend Navigation:** Follows approved transition on `Media manager (`1.070`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Enforces `1 <= media.length <= 4`, ownership prefix, and reverification rule (`PD-018`).
+- **Expected Database Changes:** Updates `User.media[]` slot order.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Add/reorder/delete up to 4 photo slots (min 1); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Orphaned Cloudinary assets cleaned up only after DB commit.
+- **Story-Specific Negative Scenarios:** Deleting down to 0 blocked; 5th slot blocked.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved reorder.
+- **Story-Specific Failure & Recovery:** Upload failure leaves existing photos intact.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Post-onboarding photo add/reorder/delete UI + min 1 validation
-- **Linked Decisions / Risks:** Decisions: `PD-018` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Post-onboarding photo add/reorder/delete UI + min 1 validation
+- **Related Boundary Test IDs:** `TC-BND-003;TC-BND-004;TC-BND-005`
+- **Related Product Decisions:** `PD-018` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.071 — Profile preview (`1.071`)
 
 - **Test Case ID:** `TC-1.071`
-- **Related User Story ID:** `1.071` (Flowbook p. 20, User Stories p. 38)
+- **Related User Story:** `1.071` — Profile preview
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 20; `MeetNow_R1_User_Stories.pdf` p. 38
 - **Workflow:** Profile
-- **Test Case Name:** Verify Profile preview core workflow and recovery behavior
-- **Objective:** Validate that Profile preview fulfills: Preview how others see profile with edit link.
-- **Priority:** `P2` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/preview`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfilePreviewScreen` (`1.071`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Profile preview`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/preview` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Profile preview behavior, validations, and recovery
+- **Specific Test Objective:** Preview how others see profile with edit link
+- **Priority:** `P2` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** Onboarded user tapped `preview` from `1.068`.
+- **Concrete Test Data:** User with 2 photos and 1 optional prompt answered.
+- **Exact Entry Point:** Profile preview (`1.071`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open Profile preview (`1.071`) **after onboarding is complete**. | Renders public-facing preview — does **NOT** redirect to `/home`. |
+| 2 | Verify private fields (`email`, `phone`, exact `DOB`, exact GPS) are absent. | Only public profile fields appear. |
+| 3 | Tap `edit` -> returns to edit; tap `Done` -> returns to `1.068` Me (NOT `/permissions`). | Navigation matches post-onboarding flow. |
+
+- **Expected Final UI State:** Accurate post-onboarding preview.
+- **Expected Frontend Navigation:** Follows approved transition on `Profile preview (`1.071`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `GET /api/v1/profile/preview` returns public projection only.
+- **Expected Database Changes:** Read-only.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Preview how others see profile with edit link; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Exact DOB/email/phone/coords omitted.
+- **Story-Specific Negative Scenarios:** Missing optional prompts render cleanly without blank broken cards.
+- **Story-Specific Cancellation Behavior:** `Done` returns cleanly to Me (`1.068`).
+- **Story-Specific Failure & Recovery:** Load failure shows `1.093` Retry.
 - **Existing Automated Test Coverage:** backend/tests/profilePreviewPermissions.test.ts (/profile/preview)
-- **Missing Test Coverage:** Post-onboarding accessibility; Edit action; Done return navigation
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Post-onboarding accessibility; Edit action; Done return navigation
+- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

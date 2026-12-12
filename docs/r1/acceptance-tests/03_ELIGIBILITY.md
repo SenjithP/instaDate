@@ -5,127 +5,140 @@
 ## TC-1.009 — Basic details (`1.009`)
 
 - **Test Case ID:** `TC-1.009`
-- **Related User Story ID:** `1.009` (Flowbook p. 5, User Stories p. 7)
+- **Related User Story:** `1.009` — Basic details
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 5; `MeetNow_R1_User_Stories.pdf` p. 7
 - **Workflow:** Eligibility
-- **Test Case Name:** Verify Basic details core workflow and recovery behavior
-- **Objective:** Validate that Basic details fulfills: Enter name/DOB/gender/interested-in (18+ validation).
-- **Priority:** `P1` | **Target Phase:** Phase 3
-- **Preconditions:** Test user meets prerequisite workflow state (1.004); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/onboarding`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSetupScreen` (`1.009`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Basic details`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/onboarding` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding;Adult Eligibility`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding;Adult Eligibility` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Basic details behavior, validations, and recovery
+- **Specific Test Objective:** Enter name/DOB/gender/interested-in (18+ validation)
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 3
+- **Preconditions:** Authenticated user with `onboardingStep = NONE`.
+- **Concrete Test Data:** Name `Maya Lin`; DOB `today - 18 years` (valid) and `today - 18 years + 1 day` (underage); gender `Women`; interested in `Everyone`.
+- **Exact Entry Point:** Basic details (`1.009`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Leave Name empty and tap `Continue`. | Inline required-field error shown; submission blocked. |
+| 2 | Enter Name `Maya Lin`, valid 18+ DOB, gender `Women`, interested in `Everyone`, tap `Continue`. | Saves confirmed details and advances to Community rules (`1.011`). |
+| 3 | Repeat with DOB = `(today - 18y) + 1d`. | Server rejects underage eligibility and routes user to Age restriction (`1.010`). |
+
+- **Expected Final UI State:** Adult user reaches `1.011`; underage user locked at `1.010`.
+- **Expected Frontend Navigation:** Follows approved transition on `Basic details (`1.009`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `PATCH /api/v1/profile/onboarding` validates name, DOB >= 18 UTC, gender, interestedIn.
+- **Expected Database Changes:** Persists basic profile fields only when valid; sets `isUnderageBlocked=true` for `<18`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Enter name/DOB/gender/interested-in (18+ validation); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Exact DOB is never exposed on public profile cards (age computed server-side).
+- **Story-Specific Negative Scenarios:** Invalid calendar date `2000-02-30`; future DOB; name with digits; missing gender.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.001` without saving incomplete data.
+- **Story-Specific Failure & Recovery:** Network failure keeps entered values in form and displays Retry (`1.093`).
 - **Existing Automated Test Coverage:** backend/tests/profileOnboarding.test.ts (onboarding validation, 18+ UTC)
-- **Missing Test Coverage:** None
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Route <18 to 1.010 Age Restriction screen instead of inline error
+- **Related Boundary Test IDs:** `TC-BND-001;TC-BND-002`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.010 — Age restriction (`1.010`)
 
 - **Test Case ID:** `TC-1.010`
-- **Related User Story ID:** `1.010` (Flowbook p. 5, User Stories p. 7)
+- **Related User Story:** `1.010` — Age restriction
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 5; `MeetNow_R1_User_Stories.pdf` p. 7
 - **Workflow:** Eligibility
-- **Test Case Name:** Verify Age restriction core workflow and recovery behavior
-- **Objective:** Validate that Age restriction fulfills: Block underage (<18) with support escalation.
-- **Priority:** `P0` | **Target Phase:** Phase 3
-- **Preconditions:** Test user meets prerequisite workflow state (1.009;1.087); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/onboarding`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Age restriction screen` (`1.010`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Age restriction`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/onboarding` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Adult Eligibility`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Adult Eligibility` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Age restriction behavior, validations, and recovery
+- **Specific Test Objective:** Block underage (<18) with support escalation
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 3
+- **Preconditions:** User submitted a DOB less than 18 years old from `1.009`.
+- **Concrete Test Data:** DOB = `(today - 18 years) + 1 day`.
+- **Exact Entry Point:** Age restriction (`1.010`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Attempt to press Back or deep-link to `/(tabs)` or `/discovery`. | App refuses entry and keeps user blocked on `1.010`. |
+| 2 | Call `GET /api/v1/nearby` directly with the underage test token. | Backend returns `403` and exposes zero candidate profiles. |
+| 3 | Tap `support if incorrect`. | Opens Support ticket (`1.087`) pre-selected for age/eligibility inquiry. |
+| 4 | Tap `Exit`. | Signs out cleanly / exits onboarding without entering discovery. |
+
+- **Expected Final UI State:** User remains blocked from discovery and exited or awaiting support review.
+- **Expected Frontend Navigation:** Follows approved transition on `Age restriction (`1.010`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Server enforces adult-only gate across all onboarding, discovery, matching, and chat APIs.
+- **Expected Database Changes:** `User.isUnderageBlocked=true`; no discovery session or matches exist.
+- **Expected Real-Time Behavior:** No discovery socket events delivered to blocked user.
+- **Specific Validation Rules:** Block underage (<18) with support escalation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Underage DOB handled privately; no profile published publicly.
+- **Story-Specific Negative Scenarios:** Attempting to resubmit a different DOB without support review remains blocked.
+- **Story-Specific Cancellation Behavior:** `Exit` clears local session cleanly.
+- **Story-Specific Failure & Recovery:** Offline tap on `support if incorrect` shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** backend/tests/profileOnboarding.test.ts (underage <18 rejection)
-- **Missing Test Coverage:** Dedicated Age Restriction screen + persisted underage block + support link
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Dedicated Age Restriction screen + persisted underage block + support link
+- **Related Boundary Test IDs:** `TC-BND-001`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.011 — Community rules (`1.011`)
 
 - **Test Case ID:** `TC-1.011`
-- **Related User Story ID:** `1.011` (Flowbook p. 5, User Stories p. 8)
+- **Related User Story:** `1.011` — Community rules
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 5; `MeetNow_R1_User_Stories.pdf` p. 8
 - **Workflow:** Eligibility
-- **Test Case Name:** Verify Community rules core workflow and recovery behavior
-- **Objective:** Validate that Community rules fulfills: Accept respect/consent/public-meetings/terms before media.
-- **Priority:** `P0` | **Target Phase:** Phase 3
-- **Preconditions:** Test user meets prerequisite workflow state (1.009); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Community rules screen` (`1.011`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Community rules`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Community Rules`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Community Rules` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Community rules behavior, validations, and recovery
+- **Specific Test Objective:** Accept respect/consent/public-meetings/terms before media
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 3
+- **Preconditions:** Eligible adult (`>= 18`) completed `1.009`.
+- **Concrete Test Data:** Community rules version `r1-v1` covering respect, consent, public meetings, terms.
+- **Exact Entry Point:** Community rules (`1.011`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Verify `Continue` / `Agree` requires reviewing respect, consent, public meetings, and terms. | All four rule pillars are clearly displayed. |
+| 2 | Attempt to deep-link to Photo upload (`1.012`) before tapping `Agree`. | Blocked; user redirected back to `1.011`. |
+| 3 | Tap `Agree`. | Proposed `POST /api/v1/profile/community-rules` records acceptance and advances to `1.012`. |
+
+- **Expected Final UI State:** Community rules explicitly accepted; user enters `1.012`.
+- **Expected Frontend Navigation:** Follows approved transition on `Community rules (`1.011`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed endpoint stores explicit acceptance timestamp and rules version.
+- **Expected Database Changes:** Sets `User.communityRulesAcceptedAt` and `User.communityRulesVersion`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Accept respect/consent/public-meetings/terms before media; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Acceptance is auditable; no silent pre-checked consent.
+- **Story-Specific Negative Scenarios:** Declining or exiting prevents entering `1.012` or discovery.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.009` without recording acceptance.
+- **Story-Specific Failure & Recovery:** Network failure shows Retry (`1.093`) and does not advance.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Community rules screen + persisted acceptance
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Community rules screen + persisted acceptance
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.012 — Photo upload (`1.012`)
 
 - **Test Case ID:** `TC-1.012`
-- **Related User Story ID:** `1.012` (Flowbook p. 5, User Stories p. 8)
+- **Related User Story:** `1.012` — Photo upload
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 5; `MeetNow_R1_User_Stories.pdf` p. 8
 - **Workflow:** Eligibility
-- **Test Case Name:** Verify Photo upload core workflow and recovery behavior
-- **Objective:** Validate that Photo upload fulfills: Upload 1+ photo (up to 4) via camera or gallery.
-- **Priority:** `P1` | **Target Phase:** Phase 3
-- **Preconditions:** Test user meets prerequisite workflow state (1.011); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/media/upload-signature;/api/v1/profile/media-prompts`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `MediaPromptsScreen` (`1.012`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Photo upload`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/media/upload-signature;/api/v1/profile/media-prompts` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Photo upload behavior, validations, and recovery
+- **Specific Test Objective:** Upload 1+ photo (up to 4) via camera or gallery
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 3
+- **Preconditions:** Adult user accepted community rules (`1.011`); Cloudinary mock storage injected.
+- **Concrete Test Data:** 1 valid JPEG (`<10MB`), 3 additional JPEGs, 1 invalid `.mp4` video, 1 oversize `12MB` PNG.
+- **Exact Entry Point:** Photo upload (`1.012`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `Continue` with 0 photos uploaded. | Blocked with message stating at least 1 photo is required. |
+| 2 | Attempt to upload `.mp4` video and `12MB` PNG. | Rejected with plain-English file type / size error. |
+| 3 | Upload 1 valid JPEG via gallery or camera and tap `Continue`. | Accepted! User advances to Camera permission (`1.013`) with 1 photo (no 4-photo block). |
+
+- **Expected Final UI State:** 1–4 valid photos saved; advances to `1.013`.
+- **Expected Frontend Navigation:** Follows approved transition on `Photo upload (`1.012`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `POST /api/v1/profile/media/upload-signature` validates image type/size; save enforces min 1, max 4.
+- **Expected Database Changes:** Saves `User.media[]` with `slotIndex 0..3`, Cloudinary `publicId`, and URL.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Upload 1+ photo (up to 4) via camera or gallery; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Upload prefix scoped to `users/${userId}/onboarding/` to prevent IDOR.
+- **Story-Specific Negative Scenarios:** 0 photos; 5th photo rejected; duplicate asset rejected.
+- **Story-Specific Cancellation Behavior:** Back retains already uploaded photos safely.
+- **Story-Specific Failure & Recovery:** Upload failure shows `1.093` Retry without losing other uploaded slots.
 - **Existing Automated Test Coverage:** backend/tests/mediaPrompts.test.ts (needs update: currently asserts 4 photos)
-- **Missing Test Coverage:** Allow 1 photo minimum instead of 4
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-012`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Allow 1 photo minimum instead of 4
+- **Related Boundary Test IDs:** `TC-BND-003;TC-BND-004;TC-BND-005`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-012`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

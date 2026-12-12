@@ -5,127 +5,141 @@
 ## TC-1.048 — Directions (`1.048`)
 
 - **Test Case ID:** `TC-1.048`
-- **Related User Story ID:** `1.048` (Flowbook p. 15, User Stories p. 27)
+- **Related User Story:** `1.048` — Directions
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 15; `MeetNow_R1_User_Stories.pdf` p. 27
 - **Workflow:** Arrival
-- **Test Case Name:** Verify Directions core workflow and recovery behavior
-- **Objective:** Validate that Directions fulfills: View public venue route and leave time.
-- **Priority:** `P2` | **Target Phase:** Phase 11
-- **Preconditions:** Test user meets prerequisite workflow state (1.046); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `MeetNowScreen` (`1.048`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Directions`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Arrival`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Arrival` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Directions behavior, validations, and recovery
+- **Specific Test Objective:** View public venue route and leave time
+- **Priority:** `P2` | **Test Layer:** Component, E2E | **Implementation Phase:** Phase 11
+- **Preconditions:** Confirmed public `DatePlan` exists (`1.046`).
+- **Concrete Test Data:** Confirmed venue with coordinates; user with GPS enabled and user offline.
+- **Exact Entry Point:** Directions (`1.048`) opened from `1.046`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.048` Directions. | Displays public venue name, address, route summary, and leave time. |
+| 2 | Tap `Open directions`. | Launches device maps app or route view for the public venue. |
+| 3 | Simulate missing GPS or maps app failure. | Shows plain-English error with copyable venue address. |
+
+- **Expected Final UI State:** User navigates to public venue or proceeds to Arrival status (`1.049`).
+- **Expected Frontend Navigation:** Follows approved transition on `Directions (`1.048`) opened from `1.046`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** NOT_APPLICABLE — directions handoff uses client maps URL or provider route endpoint.
+- **Expected Database Changes:** NOT_APPLICABLE — no DB mutation.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** View public venue route and leave time; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Never exposes partner live location on Directions screen.
+- **Story-Specific Negative Scenarios:** Invalid venue coordinates handled gracefully without hardcoded fallback.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.046`.
+- **Story-Specific Failure & Recovery:** Offline device shows saved venue address and Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** In-app leave time & route summary
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** In-app leave time & route summary
+- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.049 — Arrival status (`1.049`)
 
 - **Test Case ID:** `TC-1.049`
-- **Related User Story ID:** `1.049` (Flowbook p. 15, User Stories p. 27)
+- **Related User Story:** `1.049` — Arrival status
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 15; `MeetNow_R1_User_Stories.pdf` p. 27
 - **Workflow:** Arrival
-- **Test Case Name:** Verify Arrival status core workflow and recovery behavior
-- **Objective:** Validate that Arrival status fulfills: Independently update En route / arrived / cancel.
-- **Priority:** `P1` | **Target Phase:** Phase 11
-- **Preconditions:** Test user meets prerequisite workflow state (1.048); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Arrival status screen` (`1.049`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Arrival status`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Arrival`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Arrival` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Arrival status behavior, validations, and recovery
+- **Specific Test Objective:** Independently update En route / arrived / cancel
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 11
+- **Preconditions:** Confirmed `DatePlan` exists; both users have independent devices.
+- **Concrete Test Data:** Statuses: `EN_ROUTE`, `ARRIVED`, `CANCELLED`.
+- **Exact Entry Point:** Arrival status (`1.049`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | User A selects `En route` and taps `Update`. | User A status updates to `EN_ROUTE`; User B status remains **unchanged**. |
+| 2 | User A selects `arrived` and taps `Update`. | User A status updates to `ARRIVED`; User B remains independent. |
+| 3 | Verify User B can independently update `En route` or `cancel`. | No cross-user overwriting occurs. |
+
+- **Expected Final UI State:** Independent arrival states persisted cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Arrival status (`1.049`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `PATCH /dates/:dateId/arrival` updates only authenticated participant key in `arrivalStatus[userId]`.
+- **Expected Database Changes:** Updates `DatePlan.arrivalStatus[userId]` independently.
+- **Expected Real-Time Behavior:** Emits arrival update event to match room.
+- **Specific Validation Rules:** Independently update En route / arrived / cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Arrival status is manual; no silent background arrival tracking.
+- **Story-Specific Negative Scenarios:** Unauthorized third user gets `403`.
+- **Story-Specific Cancellation Behavior:** `cancel` updates only the cancelling user / offers plan cancel confirmation.
+- **Story-Specific Failure & Recovery:** Offline failure retains selected status and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Per-user arrival status UI + API + socket event
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Per-user arrival status UI + API + socket event
+- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.050 — Compass consent (`1.050`)
 
 - **Test Case ID:** `TC-1.050`
-- **Related User Story ID:** `1.050` (Flowbook p. 15, User Stories p. 28)
+- **Related User Story:** `1.050` — Compass consent
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 15; `MeetNow_R1_User_Stories.pdf` p. 28
 - **Workflow:** Arrival
-- **Test Case Name:** Verify Compass consent core workflow and recovery behavior
-- **Objective:** Validate that Compass consent fulfills: Mutual opt-in limited direction sharing with revoke.
-- **Priority:** `P0` | **Target Phase:** Phase 11
-- **Preconditions:** Test user meets prerequisite workflow state (1.049;PD-011); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/matches/:matchId/location-consent`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `LocationShareScreen` (`1.050`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Compass consent`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/matches/:matchId/location-consent` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `Match` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Compass Consent`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Compass Consent` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Compass consent behavior, validations, and recovery
+- **Specific Test Objective:** Mutual opt-in limited direction sharing with revoke
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 11
+- **Preconditions:** Confirmed plan / active match; both devices open Compass consent (`1.050`).
+- **Concrete Test Data:** User A enables consent; User B initially OFF.
+- **Exact Entry Point:** Compass consent (`1.050`) at `/location-share/[matchId]`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | User A toggles sharing ON (`Enable`). | Status shows User A opted in, User B waiting; **compass stays locked (`active: false`)**. |
+| 2 | User B toggles sharing ON. | Both opted in; compass activates (`1.051`) with direction-only view. |
+| 3 | Trigger background GPS refresh after enabling. | Refresh **must NOT renew or extend** consent `expiresAt`. |
+| 4 | User A taps `Stop sharing` / revokes consent. | Sharing stops immediately on **both** devices; direction disappears. |
+
+- **Expected Final UI State:** Either locked (one-sided/revoked) or active (`1.051`).
+- **Expected Frontend Navigation:** Follows approved transition on `Compass consent (`1.050`) at `/location-share/[matchId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `POST /api/v1/matches/:matchId/location-consent` sets opt-in only; read-only `GET` checks status without renewing `expiresAt`.
+- **Expected Database Changes:** Updates `Match.compassConsent[userId]` independently; no raw coords exposed.
+- **Expected Real-Time Behavior:** Emits `location_consent_updated` and `location_share_stopped`.
+- **Specific Validation Rules:** Mutual opt-in limited direction sharing with revoke; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Mutual opt-in required; accessible non-compass alternative available.
+- **Story-Specific Negative Scenarios:** One-sided consent never returns bearing; periodic GPS push never re-enables revoked consent.
+- **Story-Specific Cancellation Behavior:** Immediate revocation at any time.
+- **Story-Specific Failure & Recovery:** Offline revoke queues clear stop intent and disables local compass immediately.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (location-consent truth table)
-- **Missing Test Coverage:** Configurable consent + accessible alternative; never renew silently on GPS refresh
-- **Linked Decisions / Risks:** Decisions: `PD-011` | Risks: `TR-015`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Configurable consent + accessible alternative; never renew silently on GPS refresh
+- **Related Boundary Test IDs:** `TC-BND-031;TC-BND-032`
+- **Related Product Decisions:** `PD-011` | **Related Technical Risks:** `TR-015`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.051 — Compass active (`1.051`)
 
 - **Test Case ID:** `TC-1.051`
-- **Related User Story ID:** `1.051` (Flowbook p. 15, User Stories p. 28)
+- **Related User Story:** `1.051` — Compass active
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 15; `MeetNow_R1_User_Stories.pdf` p. 28
 - **Workflow:** Arrival
-- **Test Case Name:** Verify Compass active core workflow and recovery behavior
-- **Objective:** Validate that Compass active fulfills: Direction-only compass with Stop sharing.
-- **Priority:** `P1` | **Target Phase:** Phase 11
-- **Preconditions:** Test user meets prerequisite workflow state (1.050); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/matches/:matchId/location-consent`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `LocationShareScreen` (`1.051`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Compass active`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/matches/:matchId/location-consent` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `Match` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Compass Consent`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Compass Consent` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Compass active behavior, validations, and recovery
+- **Specific Test Objective:** Direction-only compass with Stop sharing
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 11
+- **Preconditions:** Both participants mutually opted in (`1.050`) with fresh GPS.
+- **Concrete Test Data:** Device compass heading available; test case where partner GPS is missing.
+- **Exact Entry Point:** Compass active (`1.051`) at `/location-share/[matchId]`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Observe compass UI while both have fresh GPS. | Displays direction arrow only (no raw lat/lng, no game-target UI). |
+| 2 | Wait >10s during live polling. | Client uses read-only `GET` and does **NOT** reset consent `expiresAt`. |
+| 3 | Clear partner GPS coordinates and refresh. | Displays honest unavailable state — **must NOT render placeholder `300 m` or `N`**. |
+| 4 | Tap `Stop sharing`. | Immediately revokes sharing and returns to locked state. |
+
+- **Expected Final UI State:** Sharing stopped or direction-only active while consent valid.
+- **Expected Frontend Navigation:** Follows approved transition on `Compass active (`1.051`) at `/location-share/[matchId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Read-only `GET /api/v1/matches/:matchId/location-consent` returns bearing only when both consented & fresh.
+- **Expected Database Changes:** Revoke sets `compassConsent[userId].enabled=false` immediately.
+- **Expected Real-Time Behavior:** Emits `location_share_stopped` to peer.
+- **Specific Validation Rules:** Direction-only compass with Stop sharing; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Never exposes exact coordinates or misleading placeholder directions.
+- **Story-Specific Negative Scenarios:** Revoking on peer device closes compass on current device immediately.
+- **Story-Specific Cancellation Behavior:** `Stop sharing` terminates session cleanly.
+- **Story-Specific Failure & Recovery:** Lost magnetometer falls back to accessible text direction or honest unavailable state.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (compass bearing)
-- **Missing Test Coverage:** Non-renewing consent check during live refresh; honest unavailable state instead of placeholder values; direction-only accessible alternative
-- **Linked Decisions / Risks:** Decisions: `PD-011` | Risks: `TR-015`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Non-renewing consent check during live refresh; honest unavailable state instead of placeholder values; direction-only accessible alternative
+- **Related Boundary Test IDs:** `TC-BND-031;TC-BND-032`
+- **Related Product Decisions:** `PD-011` | **Related Technical Risks:** `TR-015`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

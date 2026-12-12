@@ -38,26 +38,50 @@
 - [x] `0.1.12` Update `README.md`, `15_DEVELOPMENT_PROGRESS.md`, and `16_PHASE_0_COMPLETION_REPORT.md`.
 - [x] `0.1.13` Create documentation-only Git checkpoint commit (`docs(r1): finalize phase 0 architecture, traceability and QA baseline`).
 
+### Phase 0.2 — Final Quality Enforcement & Sign-Off
+- [x] `0.2.1` Verify original baseline (`97a83be`), tag (`meetnow-r1-pre-development`), and clean source integrity.
+- [x] `0.2.2` Re-evaluate remaining 3 `ALIGNED` stories (`1.009`, `1.014`, `1.054` -> `PARTIALLY_ALIGNED`); final totals `0 / 39 / 32 / 24 / 0 = 95`.
+- [x] `0.2.3` Rewrite all 95 primary acceptance test cases with concrete story-specific step tables (`acceptance-tests/01..24_*.md`).
+- [x] `0.2.4` Validate all 48 boundary cases and build `18_TEST_COVERAGE_MATRIX.csv` (143 unique rows).
+- [x] `0.2.5` Complete all 226 file-level inventory records with real exports, imports, consumers & test refs (`07_FILE_LEVEL_INVENTORY.csv`).
+- [x] `0.2.6` Complete all 34 state machines (`SM25`, `SM28`, `SM29`, `SM31`–`SM34` expanded) and generate `19_STATE_TRANSITION_MATRIX.csv` (135 transitions).
+- [x] `0.2.7` Validate DB & state-machine consistency mapping in `05_DATABASE_ARCHITECTURE.md`.
+- [x] `0.2.8` Expand Phase 1 P0 critical safeguards checklist (`1.1`–`1.20`).
+- [x] `0.2.9` Verify Phases 2–20 dependencies, exclusions, and story ownership.
+- [x] `0.2.10` Complete end-to-end traceability in `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
+- [x] `0.2.11` Run semantic validation (`20_PHASE_0_2_SEMANTIC_VALIDATION.md`) — 0 generic placeholders remaining.
+- [x] `0.2.12` Perform final consistency & quality review.
+- [x] `0.2.13` Generate final sign-off report (`21_PHASE_0_FINAL_SIGNOFF.md`).
+- [x] `0.2.14` Create final documentation-only Git checkpoint commit (`docs(r1): complete phase 0 acceptance cases, state machines and final traceability`).
+
 ---
 
 ## Phase 1 — Backend Architecture, Consolidation & Critical Safeguards
-- **Objective:** Eliminate P0 safety/data-integrity bugs, consolidate duplicate backend domains, enforce 3 km cap, persistent matches, and safe pause/consent guards.
-- **Stories:** Cross-cutting (`1.020`, `1.028`, `1.030`, `1.033`, `1.034`, `1.038`, `1.041`, `1.050`, `1.051`, `1.052`, `1.053`, `1.056`, `1.057`, `1.059`, `1.062`, `1.063`, `1.081`, `1.091`).
-- **Hard Dependencies:** Phase 0.1 completion & user approval.
+- **Objective:** Eliminate P0 safety/eligibility/geo/consent defects, consolidate duplicate backend domains, enforce 3 km unrounded cap, persistent matches, and baseline lint cleanup.
+- **Stories:** Cross-cutting (`1.009`–`1.023`, `1.028`–`1.038`, `1.041`–`1.046`, `1.050`–`1.063`, `1.081`, `1.084`, `1.091`).
+- **Hard Dependencies:** Phase 0.2 sign-off & explicit user approval.
 - **Soft Dependencies (Do NOT block Phase 1):** `PD-005` (final GPS accuracy threshold), `PD-010` (final venue provider), `PD-017` (final unanswered check-in escalation policy), `PD-011` (final compass duration).
 - **Checklist:**
-  - [ ] `1.1` **Backend / Jobs:** Remove `ALL_GOOD` auto-recording in `backend/src/jobs/proximityJobs.ts:81-85`; record `UNANSWERED`.
-  - [ ] `1.2` **Backend / Jobs:** Remove `runMatchFirstMessageExpirySweep` and `firstMessageExpiresAt` so existing matches persist remotely.
-  - [ ] `1.3` **Backend / Radar & Users:** Enforce strict `<= 3,000 m` discovery cap in `radar.service.ts`, `user.model.ts`, and `discover.schemas.ts`; remove `MIN_RADAR_METERS=0` hardcode.
-  - [ ] `1.4` **Backend / Interests:** Set pending interest TTL to **15 minutes** (`15 * 60 * 1000`) and add `WITHDRAWN` status.
-  - [ ] `1.5` **Backend / Discovery:** Remove mandatory `emergencyContact` check from `discovery.service.ts:33-43`.
-  - [ ] `1.6` **Backend / Discovery & Settings:** Enforce `isPaused` guard in `discovery.service.start()` and stop active `DiscoverySession` on pause (`TR-016`).
-  - [ ] `1.7` **Backend & Frontend / Compass:** Stop 5s `POST updateLocationConsent(true)` silent renewal in `location-share/[matchId].tsx:184-202`; use read-only `GET` (`TR-015`).
-  - [ ] `1.8` **Backend / Safety & SOS:** Remove fabricated Bengaluru fallback coords (`TR-002`), stop `DevLogAlertDispatcher` from returning fake `SENT` (`TR-003`), add `expiresAt` check on safety links.
-  - [ ] `1.9` **Backend / DB:** Introduce consolidated `DatePlan`, `DateModeSession`, `TrustedContact`, `SafetyReport`, `Block`, `VerificationRecord` schemas.
-  - [ ] `1.10` **Backend / Safety:** Split `BlockReport` into independent `Block` and `SafetyReport` (supporting post-unmatch reporting).
-  - [ ] `1.11` **Backend / Monetization Isolation:** Remove `isPremium` blur gate from Likes (`1.033`) and isolate out-of-scope paid endpoints (`1.091`).
-  - [ ] `1.12` **Frontend / Lint:** Resolve pre-existing 22 ESLint errors in `frontend/src/`.
+  - [ ] `1.1` **Safety / Check-ins (`TR-001`):** Remove `ALL_GOOD` auto-recording in `backend/src/jobs/proximityJobs.ts:81-85`; record `UNANSWERED` per participant.
+  - [ ] `1.2` **Matching / Persistence (`TR-006`):** Remove `runMatchFirstMessageExpirySweep` and `firstMessageExpiresAt` so existing matches persist remotely.
+  - [ ] `1.3` **Discovery / 3 km Cap (`TR-005`):** Enforce strict server-side `<= 3,000 m` unrounded comparison across Radar, Explore, incoming Likes, interest send, interest accept, and reciprocal matching; remove `MIN_RADAR_METERS=0` hardcode.
+  - [ ] `1.4` **Discovery / Location Guards:** Reject unavailable, invalid, or stale locations on discovery endpoints while keeping existing chats functional.
+  - [ ] `1.5` **Interests (`TR-011`):** Set pending interest TTL to **15 minutes** (`15 * 60 * 1000`) and add `WITHDRAWN` status.
+  - [ ] `1.6` **Eligibility Guards:** Enforce backend onboarding prerequisites separately (`basicDetails`, `communityRules`, `photoVerification`, `ageAssurance`); prevent incomplete/underage/deleted/paused accounts from entering discovery.
+  - [ ] `1.7` **Verification / Age Assurance (`TR-004`):** Prevent `DevMockKycProvider` from granting production eligibility; fail closed on MediaPipe CDN load error (`useWebMediaPipeVerifier.web.ts:127-138`).
+  - [ ] `1.8` **Discovery / Contact Optionality:** Remove mandatory `emergencyContact` check from `discovery.service.ts:33-43`.
+  - [ ] `1.9` **Account Pause (`TR-016`):** Reject paused users in `discovery.service.start()` and stop active `DiscoverySession` on pause.
+  - [ ] `1.10` **Compass Consent (`TR-015`):** Stop 5s `POST updateLocationConsent(true)` silent renewal in `location-share/[matchId].tsx:184-202`; use read-only `GET`; remove `300 m`/`N` placeholders.
+  - [ ] `1.11` **Blocking Safeguards:** Apply consistent bidirectional block enforcement across REST & Socket.IO; terminate sharing & pending interactions on block; preserve post-unmatch reporting.
+  - [ ] `1.12` **Date-Planning Safeguards (`TR-008`):** Prevent pending invitations from appearing confirmed, require latest-version approval, remove fabricated venues, stop auto-activating Date Mode.
+  - [ ] `1.13` **SOS & Fake Call Safeguards (`TR-002`, `TR-003`):** Remove Bengaluru fallback coords, prevent `DevLogAlertDispatcher` fake `SENT`, fix `QuickCheckInModal.tsx:69-77` false fake-call alert.
+  - [ ] `1.14` **Safety-Link Safeguards:** Enforce immediate revocation and `expiresAt` (`410 Gone`) before returning sensitive coordinates on `/sos/live/:token` and share-date links.
+  - [ ] `1.15` **DB Consolidation (`TR-007`):** Introduce consolidated `DatePlan`, `DateModeSession`, `TrustedContact`, `SafetyReport`, `Block`, `VerificationRecord` schemas preserving existing data.
+  - [ ] `1.16` **Safety Split (`TR-009`):** Split `BlockReport` into independent `Block` and `SafetyReport`.
+  - [ ] `1.17` **Monetization Isolation (`TR-013`):** Remove `isPremium` blur gate from Likes (`1.033`) and isolate out-of-scope paid endpoints (`1.091`).
+  - [ ] `1.18` **Migration & Compatibility Plan:** Document API aliases, dual-read checks, idempotent backfill validation, and rollback criteria.
+  - [ ] `1.19` **Frontend ESLint Baseline (`TR-010`):** Resolve pre-existing 22 ESLint errors in `frontend/src/`.
+  - [ ] `1.20` **Phase 1 Regression Suite:** Verify `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 safeguard tests.
 - **Tests:** Backend unit/integration tests for 3 km cap, 15m interest expiry, persistent matches, unanswered check-in, decoupled block/report.
 - **Exit Criteria:** `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 backend tests pass.
 

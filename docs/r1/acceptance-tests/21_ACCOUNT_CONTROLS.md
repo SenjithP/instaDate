@@ -5,127 +5,139 @@
 ## TC-1.080 — Blocked list (`1.080`)
 
 - **Test Case ID:** `TC-1.080`
-- **Related User Story ID:** `1.080` (Flowbook p. 23, User Stories p. 43)
+- **Related User Story:** `1.080` — Blocked list
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 23; `MeetNow_R1_User_Stories.pdf` p. 43
 - **Workflow:** Account controls
-- **Test Case Name:** Verify Blocked list core workflow and recovery behavior
-- **Objective:** Validate that Blocked list fulfills: View blocked users and unblock with confirmation.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/safety/blocked;/api/v1/safety/blocked/:targetUserId`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `SafetyCenterScreen` (`1.080`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Blocked list`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/safety/blocked;/api/v1/safety/blocked/:targetUserId` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `Block` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Block & Unblock`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Block & Unblock` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Blocked list behavior, validations, and recovery
+- **Specific Test Objective:** View blocked users and unblock with confirmation
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** User has 1 blocked user (`User B`).
+- **Concrete Test Data:** Blocked User B record.
+- **Exact Entry Point:** Blocked list (`1.080`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.080`. | Displays blocked User B with `Unblock` option. |
+| 2 | Tap `Unblock` and select `Cancel` on confirmation dialog. | User B remains blocked. |
+| 3 | Tap `Unblock` and confirm. | Removes `Block` record; does NOT auto-restore old match. |
+
+- **Expected Final UI State:** Blocked list accurately updated.
+- **Expected Frontend Navigation:** Follows approved transition on `Blocked list (`1.080`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `DELETE /api/v1/safety/blocked/:targetUserId` deletes `Block` only after confirmation.
+- **Expected Database Changes:** Deletes `Block` document.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** View blocked users and unblock with confirmation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Unblocking never exposes private reports.
+- **Story-Specific Negative Scenarios:** Unblocking non-blocked user is idempotent.
+- **Story-Specific Cancellation Behavior:** Cancel leaves block intact.
+- **Story-Specific Failure & Recovery:** Network error keeps User B in list with Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (/safety/blocked)
-- **Missing Test Coverage:** Confirmation dialog before unblocking
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Confirmation dialog before unblocking
+- **Related Boundary Test IDs:** `TC-BND-018`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.081 — Pause account (`1.081`)
 
 - **Test Case ID:** `TC-1.081`
-- **Related User Story ID:** `1.081` (Flowbook p. 23, User Stories p. 43)
+- **Related User Story:** `1.081` — Pause account
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 23; `MeetNow_R1_User_Stories.pdf` p. 43
 - **Workflow:** Account controls
-- **Test Case Name:** Verify Pause account core workflow and recovery behavior
-- **Objective:** Validate that Pause account fulfills: Hide from discovery while retaining existing chats.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/settings`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.081`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Pause account`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/settings` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User;DiscoverySession` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Pause`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Pause` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Pause account behavior, validations, and recovery
+- **Specific Test Objective:** Hide from discovery while retaining existing chats
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** User has active match (`Chats`) and active `DiscoverySession`.
+- **Concrete Test Data:** Pause toggle `ON` / `OFF`.
+- **Exact Entry Point:** Pause account (`1.081`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Enable `Pause account`. | Active `DiscoverySession` stops immediately; user hidden from radar/Explore. |
+| 2 | Attempt `POST /api/v1/discovery/start` while paused. | Backend returns `403` and blocks Live broadcast. |
+| 3 | Open existing chat and send a message. | Existing chat continues working normally. |
+| 4 | Simulate API error on toggle. | Toggle reverts AND displays plain-English error toast (`1.093`). |
+
+- **Expected Final UI State:** Account paused safely with chats retained.
+- **Expected Frontend Navigation:** Follows approved transition on `Pause account (`1.081`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `PATCH /api/v1/settings { isPaused: true }` stops active sessions; `discovery.service.start()` rejects paused users.
+- **Expected Database Changes:** Updates `User.isPaused=true`, `DiscoverySession.isActive=false`.
+- **Expected Real-Time Behavior:** Emits `discovery_expired`/stopped.
+- **Specific Validation Rules:** Hide from discovery while retaining existing chats; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Existing matches never deleted when pausing.
+- **Story-Specific Negative Scenarios:** Paused user cannot appear in `/nearby` or `/likes`.
+- **Story-Specific Cancellation Behavior:** Unpausing returns user to offline (does not auto-Go-Live).
+- **Story-Specific Failure & Recovery:** Failed toggle surfaces explicit error.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (settings pause)
-- **Missing Test Coverage:** Pause guard inside discovery.service.start(); stop active DiscoverySession on pause; error recovery UI on toggle failure
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-016`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Pause guard inside discovery.service.start(); stop active DiscoverySession on pause; error recovery UI on toggle failure
+- **Related Boundary Test IDs:** `TC-BND-043`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-016`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.082 — Export data (`1.082`)
 
 - **Test Case ID:** `TC-1.082`
-- **Related User Story ID:** `1.082` (Flowbook p. 23, User Stories p. 44)
+- **Related User Story:** `1.082` — Export data
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 23; `MeetNow_R1_User_Stories.pdf` p. 44
 - **Workflow:** Account controls
-- **Test Case Name:** Verify Export data core workflow and recovery behavior
-- **Objective:** Validate that Export data fulfills: Request personal data export with identity confirmation.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076;PD-022); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Export data screen` (`1.082`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Export data`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DataExportRequest` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Data Export`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Data Export` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Export data behavior, validations, and recovery
+- **Specific Test Objective:** Request personal data export with identity confirmation
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** Authenticated user opened Export data (`1.082`).
+- **Concrete Test Data:** Fresh identity confirmation prompt (`PD-022`).
+- **Exact Entry Point:** Export data (`1.082`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `Request` without completing identity confirmation. | Blocked until identity is confirmed. |
+| 2 | Complete identity confirmation and tap `Request`. | Creates `DataExportRequest(status=REQUESTED)` and displays tracking status. |
+
+- **Expected Final UI State:** Export request queued after confirmed identity.
+- **Expected Frontend Navigation:** Follows approved transition on `Export data (`1.082`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `POST /api/v1/settings/export` verifies recent identity confirmation.
+- **Expected Database Changes:** Inserts `DataExportRequest`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Request personal data export with identity confirmation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Export excludes other users private PII and internal secrets.
+- **Story-Specific Negative Scenarios:** Failed identity confirmation rejects request (`401/403`).
+- **Story-Specific Cancellation Behavior:** Cancel leaves no export queued.
+- **Story-Specific Failure & Recovery:** Offline failure shows Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Export data screen + identity confirmation + async export job
-- **Linked Decisions / Risks:** Decisions: `PD-022` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Export data screen + identity confirmation + async export job
+- **Related Boundary Test IDs:** `TC-BND-044`
+- **Related Product Decisions:** `PD-022` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.083 — Delete account (`1.083`)
 
 - **Test Case ID:** `TC-1.083`
-- **Related User Story ID:** `1.083` (Flowbook p. 23, User Stories p. 44)
+- **Related User Story:** `1.083` — Delete account
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 23; `MeetNow_R1_User_Stories.pdf` p. 44
 - **Workflow:** Account controls
-- **Test Case Name:** Verify Delete account core workflow and recovery behavior
-- **Objective:** Validate that Delete account fulfills: Explain retention + confirm identity + delete or cancel.
-- **Priority:** `P0` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076;PD-021); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/settings/account`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.083`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Delete account`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/settings/account` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User;RefreshSession` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Deletion`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Deletion` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Delete account behavior, validations, and recovery
+- **Specific Test Objective:** Explain retention + confirm identity + delete or cancel
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** Authenticated user opened Delete account (`1.083`).
+- **Concrete Test Data:** Retention explanation (`PD-021`); optional exit reason `"Found someone"`; identity confirmation.
+- **Exact Entry Point:** Delete account (`1.083`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect screen before confirming. | Displays clear retention explanation, `confirm identity`, `cancel`, and `Delete`. |
+| 2 | Tap `cancel`. | Aborts cleanly; account remains active. |
+| 3 | Confirm identity, enter exit reason, tap `Delete`. | Soft-deletes account, persists `exitReason`, revokes all `RefreshSession`s, logs out to `1.001`. |
+
+- **Expected Final UI State:** Account deleted cleanly and user signed out.
+- **Expected Frontend Navigation:** Follows approved transition on `Delete account (`1.083`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `DELETE /api/v1/settings/account` requires identity confirmation and passes `exitReason` to `softDeleteById`.
+- **Expected Database Changes:** Sets `User.deletedAt`, `User.exitReason`, revokes all `RefreshSession`s.
+- **Expected Real-Time Behavior:** Disconnects active sockets.
+- **Specific Validation Rules:** Explain retention + confirm identity + delete or cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Clear retention explanation shown prior to deletion.
+- **Story-Specific Negative Scenarios:** Without identity confirmation returns `403`.
+- **Story-Specific Cancellation Behavior:** `cancel` preserves account intact.
+- **Story-Specific Failure & Recovery:** Failed deletion leaves account active and shows Retry.
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (settings/account DELETE)
-- **Missing Test Coverage:** Retention explanation + identity re-confirmation + persist exitReason
-- **Linked Decisions / Risks:** Decisions: `PD-021` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Retention explanation + identity re-confirmation + persist exitReason
+- **Related Boundary Test IDs:** `TC-BND-045`
+- **Related Product Decisions:** `PD-021` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

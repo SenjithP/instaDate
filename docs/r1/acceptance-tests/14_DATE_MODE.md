@@ -5,127 +5,141 @@
 ## TC-1.052 — Date Mode (`1.052`)
 
 - **Test Case ID:** `TC-1.052`
-- **Related User Story ID:** `1.052` (Flowbook p. 16, User Stories p. 29)
+- **Related User Story:** `1.052` — Date Mode
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 16; `MeetNow_R1_User_Stories.pdf` p. 29
 - **Workflow:** Date Mode
-- **Test Case Name:** Verify Date Mode core workflow and recovery behavior
-- **Objective:** Validate that Date Mode fulfills: Explicitly Start date and access safety tools or end date.
-- **Priority:** `P0` | **Target Phase:** Phase 13
-- **Preconditions:** Test user meets prerequisite workflow state (1.049); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/meetup/confirm`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateModeScreen` (`1.052`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Date Mode`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/meetup/confirm` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DateModeSession` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Mode`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Mode` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Date Mode behavior, validations, and recovery
+- **Specific Test Objective:** Explicitly Start date and access safety tools or end date
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 13
+- **Preconditions:** Mutually confirmed `DatePlan` exists (`1.046`).
+- **Concrete Test Data:** Confirmed plan with `DateModeSession` initially `INACTIVE`.
+- **Exact Entry Point:** Date Mode (`1.052`) at `/date-mode/[meetupId]`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Confirm venue with both users on `1.046`. | Date Mode remains **`INACTIVE`** — must NOT auto-activate. |
+| 2 | User A taps `Start date` explicitly. | Date Mode activates (`ACTIVE`), showing safety tools, 20m check-in schedule, and `End date`. |
+| 3 | Verify `Fake call`, `SOS`, and `End date` controls are accessible. | All three tools visible without extra paywalls. |
+
+- **Expected Final UI State:** Date Mode `ACTIVE` after explicit start.
+- **Expected Frontend Navigation:** Follows approved transition on `Date Mode (`1.052`) at `/date-mode/[meetupId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Date Mode starts only on explicit `POST` start endpoint, never inside venue confirmation.
+- **Expected Database Changes:** Creates `DateModeSession(status=ACTIVE, startedByUserId, startedAt)` with per-participant check-in schedule.
+- **Expected Real-Time Behavior:** Notifies participant device cleanly.
+- **Specific Validation Rules:** Explicitly Start date and access safety tools or end date; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Core safety tools are completely free.
+- **Story-Specific Negative Scenarios:** Unconfirmed plan cannot start Date Mode (`400`).
+- **Story-Specific Cancellation Behavior:** `End date` opens `1.055`.
+- **Story-Specific Failure & Recovery:** App restart while `ACTIVE` reopens active Date Mode with accurate elapsed timer.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (auto DATE_MODE_ACTIVE — must fix)
-- **Missing Test Coverage:** Explicit Start date button and state transition
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-008;TR-010`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Explicit Start date button and state transition
+- **Related Boundary Test IDs:** `TC-BND-033`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-008;TR-010`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.053 — 20-minute check-in (`1.053`)
 
 - **Test Case ID:** `TC-1.053`
-- **Related User Story ID:** `1.053` (Flowbook p. 16, User Stories p. 29)
+- **Related User Story:** `1.053` — 20-minute check-in
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 16; `MeetNow_R1_User_Stories.pdf` p. 29
 - **Workflow:** Date Mode
-- **Test Case Name:** Verify 20-minute check-in core workflow and recovery behavior
-- **Objective:** Validate that 20-minute check-in fulfills: Respond All good / fake call / need help to 20m check-in.
-- **Priority:** `P0` | **Target Phase:** Phase 13
-- **Preconditions:** Test user meets prerequisite workflow state (1.052;PD-017); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/meetup/:meetupId/checkin`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateModeScreen` (`1.053`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `20-minute check-in`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/meetup/:meetupId/checkin` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DateModeSession` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Safety Check-in`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Safety Check-in` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify 20-minute check-in behavior, validations, and recovery
+- **Specific Test Objective:** Respond All good / fake call / need help to 20m check-in
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 13
+- **Preconditions:** Date Mode is `ACTIVE` (`1.052`) for User A and User B; controlled test clock active.
+- **Concrete Test Data:** Clock advanced to `+20 minutes`.
+- **Exact Entry Point:** 20-minute check-in (`1.053`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Advance test clock to 20 minutes after Date Mode start. | Check-in prompt appears with `All good`, `fake call`, and `need help`. |
+| 2 | Leave User B check-in **unanswered** and run background sweep. | User B status recorded as **`UNANSWERED`** — **never `ALL_GOOD`**. |
+| 3 | User A taps `All good` and `Respond`. | Records `ALL_GOOD` for **User A only**; User B stays `UNANSWERED`. |
+| 4 | User A selects `fake call` (next due) or `need help`. | Opens Fake call (`1.054`) or SOS (`1.059`) respectively. |
+
+- **Expected Final UI State:** Accurate independent check-in status persisted.
+- **Expected Frontend Navigation:** Follows approved transition on `20-minute check-in (`1.053`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Check-in endpoint updates only authenticated user entry in `checkIns[]`; sweep marks overdue unanswered entries `UNANSWERED`.
+- **Expected Database Changes:** `DateModeSession.checkIns` stores independent per-user records.
+- **Expected Real-Time Behavior:** Emits `meetup_checkin_due` per participant.
+- **Specific Validation Rules:** Respond All good / fake call / need help to 20m check-in; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** One participant never speaks for the other.
+- **Story-Specific Negative Scenarios:** Unanswered check-in cannot auto-write `ALL_GOOD`.
+- **Story-Specific Cancellation Behavior:** Dismissing check-in leaves status `UNANSWERED`, never `ALL_GOOD`.
+- **Story-Specific Failure & Recovery:** Offline response retries cleanly without overwriting newer status.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (checkin & sweep)
-- **Missing Test Coverage:** Stop auto-recording ALL_GOOD on snooze; record UNANSWERED
-- **Linked Decisions / Risks:** Decisions: `PD-017` | Risks: `TR-001`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Stop auto-recording ALL_GOOD on snooze; record UNANSWERED
+- **Related Boundary Test IDs:** `TC-BND-034;TC-BND-035`
+- **Related Product Decisions:** `PD-017` | **Related Technical Risks:** `TR-001`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.054 — Fake call (`1.054`)
 
 - **Test Case ID:** `TC-1.054`
-- **Related User Story ID:** `1.054` (Flowbook p. 16, User Stories p. 30)
+- **Related User Story:** `1.054` — Fake call
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 16; `MeetNow_R1_User_Stories.pdf` p. 30
 - **Workflow:** Date Mode
-- **Test Case Name:** Verify Fake call core workflow and recovery behavior
-- **Objective:** Validate that Fake call fulfills: Trigger or dismiss simulated incoming call.
-- **Priority:** `P1` | **Target Phase:** Phase 13
-- **Preconditions:** Test user meets prerequisite workflow state (1.052); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateModeScreen` (`1.054`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Fake call`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `NOT_APPLICABLE` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Safety Check-in`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Safety Check-in` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Fake call behavior, validations, and recovery
+- **Specific Test Objective:** Trigger or dismiss simulated incoming call
+- **Priority:** `P1` | **Test Layer:** Component, E2E | **Implementation Phase:** Phase 13
+- **Preconditions:** User is in active Date Mode (`1.052`) OR opened `QuickCheckInModal` (`NEED_A_CALL`).
+- **Concrete Test Data:** Local device vibration enabled; emergency contact name `"Mom"` (or fallback label).
+- **Exact Entry Point:** Fake call (`1.054`) from `1.052` or `1.053`.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | From Date Mode (`1.052`), tap `Fake Call`. | Simulated incoming-call modal appears immediately with caller name and vibration. |
+| 2 | Tap `Dismiss` / `Decline` (or `Accept`). | Modal closes, `Vibration.cancel()` runs, and user returns to Date Mode. |
+| 3 | From `QuickCheckInModal` (`NEED_A_CALL`), select `Need a call` and tap Done. | MUST actually open the simulated call UI — **must NOT show an alert claiming a call was triggered without starting simulation**. |
+| 4 | Confirm device call log and SOS table. | No real phone call is placed and no SOS event is created or modified. |
+
+- **Expected Final UI State:** Simulated call dismissed; user safely back on originating screen.
+- **Expected Frontend Navigation:** Follows approved transition on `Fake call (`1.054`) from `1.052` or `1.053`.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** NOT_APPLICABLE — Fake call is a purely local client-side simulation (no HTTP call required).
+- **Expected Database Changes:** NOT_APPLICABLE — no DB mutation (unrelated SOS status unchanged).
+- **Expected Real-Time Behavior:** NOT_APPLICABLE — local UI only.
+- **Specific Validation Rules:** Trigger or dismiss simulated incoming call; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No external telecom call, no false alert notification, discreet exit.
+- **Story-Specific Negative Scenarios:** Double-tap does not stack duplicate modals; missing emergency contact uses neutral fallback caller name.
+- **Story-Specific Cancellation Behavior:** `Decline` / `Accept` cancels vibration/audio cleanly.
+- **Story-Specific Failure & Recovery:** Works 100% offline with zero network dependency.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** None
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Actual simulated call trigger from QuickCheckInModal NEED_A_CALL entry point
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.055 — End date (`1.055`)
 
 - **Test Case ID:** `TC-1.055`
-- **Related User Story ID:** `1.055` (Flowbook p. 16, User Stories p. 30)
+- **Related User Story:** `1.055` — End date
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 16; `MeetNow_R1_User_Stories.pdf` p. 30
 - **Workflow:** Date Mode
-- **Test Case Name:** Verify End date core workflow and recovery behavior
-- **Objective:** Validate that End date fulfills: Confirm completion or leave with report access.
-- **Priority:** `P1` | **Target Phase:** Phase 13
-- **Preconditions:** Test user meets prerequisite workflow state (1.052); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/meetup/:meetupId/end`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateModeScreen` (`1.055`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `End date`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/meetup/:meetupId/end` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DateModeSession;DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Mode`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Mode` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify End date behavior, validations, and recovery
+- **Specific Test Objective:** Confirm completion or leave with report access
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 13
+- **Preconditions:** Date Mode is `ACTIVE` (`1.052`).
+- **Concrete Test Data:** End choices: reached home safely = `true`; leave without reaching home = `false`.
+- **Exact Entry Point:** End date (`1.055`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `End date` and choose `leave` (`reachedHomeSafely: false`). | Date Mode ends cleanly without forcing `reachedHomeSafely: true`. |
+| 2 | Verify direct `report` action is visible. | User can jump directly to Report (`1.062`). |
+| 3 | Confirm completion on another session. | Date transitions to `COMPLETED` and offers Private date feedback (`1.066`). |
+
+- **Expected Final UI State:** Date Mode ended; feedback (`1.066`) or report (`1.062`) available.
+- **Expected Frontend Navigation:** Follows approved transition on `End date (`1.055`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `POST` end endpoint accepts boolean `reachedHomeSafely` honestly (never hardcoded `true`).
+- **Expected Database Changes:** Sets `DateModeSession.status=ENDED`, `endedAt`, `reachedHomeSafely`, and `DatePlan.status=COMPLETED`.
+- **Expected Real-Time Behavior:** Updates partner status cleanly without leaking safety report action.
+- **Specific Validation Rules:** Confirm completion or leave with report access; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Report option remains discreet and private.
+- **Story-Specific Negative Scenarios:** Ending twice is idempotent.
+- **Story-Specific Cancellation Behavior:** Cancel returns to active Date Mode.
+- **Story-Specific Failure & Recovery:** Offline failure retains end confirmation option and Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Explicit reached-home toggle (not hardcoded true) + direct report link
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Explicit reached-home toggle (not hardcoded true) + direct report link
+- **Related Boundary Test IDs:** `TC-BND-041`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

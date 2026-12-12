@@ -39,4 +39,8 @@
 | 16 | [14_DEVELOPMENT_GUIDELINES.md](./14_DEVELOPMENT_GUIDELINES.md) | 20-point mandatory protocol for future implementation sessions |
 | 17 | [15_DEVELOPMENT_PROGRESS.md](./15_DEVELOPMENT_PROGRESS.md) | Live phase & validation progress log |
 | 18 | [16_PHASE_0_COMPLETION_REPORT.md](./16_PHASE_0_COMPLETION_REPORT.md) | Updated Phase 0 / 0.1 completion & readiness report |
-| 19 | [17_PHASE_0_1_VALIDATION_REPORT.md](./17_PHASE_0_1_VALIDATION_REPORT.md) | Programmatic cross-document consistency validation report |
+| 19 | [17_PHASE_0_1_VALIDATION_REPORT.md](./17_PHASE_0_1_VALIDATION_REPORT.md) | Phase 0.1 cross-document consistency validation report |
+| 20 | [18_TEST_COVERAGE_MATRIX.csv](./18_TEST_COVERAGE_MATRIX.csv) | 143-row test coverage matrix (95 primary + 48 boundary) |
+| 21 | [19_STATE_TRANSITION_MATRIX.csv](./19_STATE_TRANSITION_MATRIX.csv) | 135-row transition matrix across all 34 state machines |
+| 22 | [20_PHASE_0_2_SEMANTIC_VALIDATION.md](./20_PHASE_0_2_SEMANTIC_VALIDATION.md) | Phase 0.2 semantic validation report (0 generic phrases, 0 dupes) |
+| 23 | [21_PHASE_0_FINAL_SIGNOFF.md](./21_PHASE_0_FINAL_SIGNOFF.md) | Final Phase 0 sign-off & readiness report |

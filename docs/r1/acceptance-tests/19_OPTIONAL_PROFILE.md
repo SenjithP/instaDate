@@ -5,127 +5,135 @@
 ## TC-1.072 — About Me (`1.072`)
 
 - **Test Case ID:** `TC-1.072`
-- **Related User Story ID:** `1.072` (Flowbook p. 21, User Stories p. 39)
+- **Related User Story:** `1.072` — About Me
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 21; `MeetNow_R1_User_Stories.pdf` p. 39
 - **Workflow:** Optional profile
-- **Test Case Name:** Verify About Me core workflow and recovery behavior
-- **Objective:** Validate that About Me fulfills: 10 optional About Me prompts with Skip.
-- **Priority:** `P1` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068;PD-019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/media-prompts;/api/v1/profile/edit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `AboutMeFlowModal` (`1.072`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `About Me`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/media-prompts;/api/v1/profile/edit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify About Me behavior, validations, and recovery
+- **Specific Test Objective:** 10 optional About Me prompts with Skip
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User opens optional About Me (`1.072`) during onboarding or profile edit.
+- **Concrete Test Data:** 10 optional prompts (`PD-019`); skip test.
+- **Exact Entry Point:** About Me (`1.072`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `skip` with 0 prompts answered. | Advances cleanly without validation error. |
+| 2 | Answer 2 of 10 prompts and tap `Save`. | Saves only the 2 answered prompts cleanly. |
+
+- **Expected Final UI State:** Skipped or partially saved cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `About Me (`1.072`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Accepts absent or partial `about_me` object.
+- **Expected Database Changes:** Updates `User.prompts.about_me` partially.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** 10 optional About Me prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Prompt answers are public on profile only if saved.
+- **Story-Specific Negative Scenarios:** HTML/script input sanitized.
+- **Story-Specific Cancellation Behavior:** Back preserves previously saved prompts.
+- **Story-Specific Failure & Recovery:** Network failure retains draft answers with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Make optional and skippable
-- **Linked Decisions / Risks:** Decisions: `PD-019` | Risks: `TR-012`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Make optional and skippable
+- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.073 — Date Vibes (`1.073`)
 
 - **Test Case ID:** `TC-1.073`
-- **Related User Story ID:** `1.073` (Flowbook p. 21, User Stories p. 39)
+- **Related User Story:** `1.073` — Date Vibes
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 21; `MeetNow_R1_User_Stories.pdf` p. 39
 - **Workflow:** Optional profile
-- **Test Case Name:** Verify Date Vibes core workflow and recovery behavior
-- **Objective:** Validate that Date Vibes fulfills: 10 optional Date Vibes prompts with Skip.
-- **Priority:** `P1` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068;PD-019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/media-prompts;/api/v1/profile/edit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateVibesFlowModal` (`1.073`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Date Vibes`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/media-prompts;/api/v1/profile/edit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Date Vibes behavior, validations, and recovery
+- **Specific Test Objective:** 10 optional Date Vibes prompts with Skip
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User opens optional Date Vibes (`1.073`).
+- **Concrete Test Data:** 10 optional prompts (`PD-019`); skip test.
+- **Exact Entry Point:** Date Vibes (`1.073`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `skip` with 0 prompts answered. | Advances cleanly without validation error. |
+| 2 | Answer 1 prompt and tap `Save`. | Saves partial Date Vibes data cleanly. |
+
+- **Expected Final UI State:** Skipped or partially saved cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Date Vibes (`1.073`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Accepts absent or partial `date_vibes` object.
+- **Expected Database Changes:** Updates `User.prompts.date_vibes`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** 10 optional Date Vibes prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Intention/vibe never implies consent.
+- **Story-Specific Negative Scenarios:** Oversized text rejected.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Make optional and skippable
-- **Linked Decisions / Risks:** Decisions: `PD-019` | Risks: `TR-012`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Make optional and skippable
+- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.074 — Lets Chat (`1.074`)
 
 - **Test Case ID:** `TC-1.074`
-- **Related User Story ID:** `1.074` (Flowbook p. 21, User Stories p. 40)
+- **Related User Story:** `1.074` — Lets Chat
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 21; `MeetNow_R1_User_Stories.pdf` p. 40
 - **Workflow:** Optional profile
-- **Test Case Name:** Verify Lets Chat core workflow and recovery behavior
-- **Objective:** Validate that Lets Chat fulfills: 7 optional Lets Chat prompts with Skip.
-- **Priority:** `P1` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068;PD-019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/media-prompts;/api/v1/profile/edit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `LetsChatFlowModal` (`1.074`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Lets Chat`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/media-prompts;/api/v1/profile/edit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Lets Chat behavior, validations, and recovery
+- **Specific Test Objective:** 7 optional Lets Chat prompts with Skip
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User opens optional Lets Chat (`1.074`).
+- **Concrete Test Data:** 7 optional prompts (`PD-019`); skip test.
+- **Exact Entry Point:** Lets Chat (`1.074`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `skip` with 0 prompts answered. | Advances cleanly without validation error. |
+| 2 | Select 2 topics and tap `Save`. | Saves partial Lets Chat data cleanly. |
+
+- **Expected Final UI State:** Skipped or partially saved cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Lets Chat (`1.074`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Accepts absent or partial `lets_chat_about` object.
+- **Expected Database Changes:** Updates `User.prompts.lets_chat_about`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** 7 optional Lets Chat prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** User controls what conversation starters appear.
+- **Story-Specific Negative Scenarios:** Duplicate topic chips deduped.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Make optional and skippable
-- **Linked Decisions / Risks:** Decisions: `PD-019` | Risks: `TR-012`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Make optional and skippable
+- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `TR-012`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.075 — Personal details (`1.075`)
 
 - **Test Case ID:** `TC-1.075`
-- **Related User Story ID:** `1.075` (Flowbook p. 21, User Stories p. 40)
+- **Related User Story:** `1.075` — Personal details
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 21; `MeetNow_R1_User_Stories.pdf` p. 40
 - **Workflow:** Optional profile
-- **Test Case Name:** Verify Personal details core workflow and recovery behavior
-- **Objective:** Validate that Personal details fulfills: Optional occupation/city/language/lifestyle screen.
-- **Priority:** `P2` | **Target Phase:** Phase 15
-- **Preconditions:** Test user meets prerequisite workflow state (1.068;PD-019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/edit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `AboutMeFlowModal` (`1.075`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Personal details`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/edit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Personal details behavior, validations, and recovery
+- **Specific Test Objective:** Optional occupation/city/language/lifestyle screen
+- **Priority:** `P2` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 15
+- **Preconditions:** User opens optional Personal details (`1.075`).
+- **Concrete Test Data:** Occupation `Designer`, city `Austin`, language `English`, lifestyle `Non-smoker`.
+- **Exact Entry Point:** Personal details (`1.075`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Leave all fields blank and tap `Save`. | Saves cleanly (all optional). |
+| 2 | Fill occupation/city/language/lifestyle and tap `Save`. | Saves and displays on preview (`1.071`). |
+
+- **Expected Final UI State:** Optional details saved or left blank cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Personal details (`1.075`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Accepts optional nullable fields.
+- **Expected Database Changes:** Updates `User.personalDetails`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Optional occupation/city/language/lifestyle screen; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** City only — never street address.
+- **Story-Specific Negative Scenarios:** Oversized text rejected.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Network error retains draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Dedicated optional Personal Details view
-- **Linked Decisions / Risks:** Decisions: `PD-019` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Dedicated optional Personal Details view
+- **Related Boundary Test IDs:** `TC-BND-006`
+- **Related Product Decisions:** `PD-019` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

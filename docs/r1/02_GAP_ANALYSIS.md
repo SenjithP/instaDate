@@ -8,14 +8,19 @@
 
 ## 1. Executive Summary & Reconciliation
 
-| Classification | Previous (Phase 0) | Corrected (Phase 0.1) | Percentage |
-|---|---:|---:|---:|
-| **ALIGNED** | 10 | **3** | 3.2% |
-| **PARTIALLY_ALIGNED** | 30 | **36** | 37.9% |
-| **DRIFTED** | 31 | **32** | 33.7% |
-| **MISSING** | 24 | **24** | 25.3% |
-| **UNVERIFIED** | 0 | **0** | 0.0% |
-| **TOTAL** | **95** | **95** | **100.0%** |
+| Classification | Phase 0 | Phase 0.1 | Phase 0.2 (Final) | Percentage |
+|---|---:|---:|---:|---:|
+| **ALIGNED** | 10 | 3 | **0** | 0.0% |
+| **PARTIALLY_ALIGNED** | 30 | 36 | **39** | 41.1% |
+| **DRIFTED** | 31 | 32 | **32** | 33.7% |
+| **MISSING** | 24 | 24 | **24** | 25.3% |
+| **UNVERIFIED** | 0 | 0 | **0** | 0.0% |
+| **TOTAL** | **95** | **95** | **95** | **100.0%** |
+
+> **Phase 0.2 Reclassification Summary (Remaining 3 `ALIGNED` Stories Reviewed):**
+> - **`1.009` Basic details (`ALIGNED -> PARTIALLY_ALIGNED`):** [profileSetupSchema.ts](file:///D:/instaDate/frontend/src/schemas/profileSetupSchema.ts#L124-L142) enforces an unapproved mandatory `showGender` (`Yes`/`No`) selection and a `MAX_AGE_YEARS=100` cap, and routes `<18` to an inline error instead of `1.010`.
+> - **`1.014` Live selfie (`ALIGNED -> PARTIALLY_ALIGNED`):** [useWebMediaPipeVerifier.web.ts](file:///D:/instaDate/frontend/src/components/verification/useWebMediaPipeVerifier.web.ts#L127-L138) silently bypasses liveness checks (`hasSingleFace: true, hasMatchingGesture: true, gestureConfidence: 0.65`) if MediaPipe CDN models fail to load; `PD-004` liveness criteria remain unapproved.
+> - **`1.054` Fake call (`ALIGNED -> PARTIALLY_ALIGNED`):** Direct Date Mode fake call (`date-mode/[meetupId].tsx:313-321,367-395`) works, **but** the secondary check-in path (`QuickCheckInModal.tsx:69-77`) displays `"Your fake call / alert has been triggered."` **without actually opening any simulated call UI**.
 
 > **Phase 0.1 Reclassification Summary (Evidence-Based Audit):**
 > - **Kept `ALIGNED` (3):** `1.009` Basic details, `1.014` Live selfie, `1.054` Fake call *(runtime verification still `UNVERIFIED` until Phase 19)*.

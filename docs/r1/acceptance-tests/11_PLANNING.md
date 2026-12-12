@@ -5,127 +5,138 @@
 ## TC-1.040 — Meet now or later (`1.040`)
 
 - **Test Case ID:** `TC-1.040`
-- **Related User Story ID:** `1.040` (Flowbook p. 13, User Stories p. 23)
+- **Related User Story:** `1.040` — Meet now or later
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 13; `MeetNow_R1_User_Stories.pdf` p. 23
 - **Workflow:** Planning
-- **Test Case Name:** Verify Meet now or later core workflow and recovery behavior
-- **Objective:** Validate that Meet now or later fulfills: Choose time/activity/budget for date plan.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.038); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/dates/*;/api/v1/meetup/*`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PlanDateScreen;MeetNowScreen` (`1.040`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Meet now or later`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/dates/*;/api/v1/meetup/*` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Proposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Proposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Meet now or later behavior, validations, and recovery
+- **Specific Test Objective:** Choose time/activity/budget for date plan
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** Active match; user taps `date invite` / `meet now` from `1.038` or `1.036`.
+- **Concrete Test Data:** Time `Tonight 7:00 PM`, activity `Coffee`, budget `Moderate`.
+- **Exact Entry Point:** Meet now or later (`1.040`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Choose time (`Tonight 7:00 PM`), activity (`Coffee`), and budget (`Moderate`). | Selections displayed clearly. |
+| 2 | Tap `Continue`. | Advances to Venue options (`1.041`) carrying selected filters. |
+
+- **Expected Final UI State:** Draft criteria passed to `1.041`.
+- **Expected Frontend Navigation:** Follows approved transition on `Meet now or later (`1.040`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** No DB write required yet (or saved as draft only); no premature date confirmation.
+- **Expected Database Changes:** NOT_APPLICABLE until proposal sent (`1.042`).
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Choose time/activity/budget for date plan; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No private home addresses allowed as meetup category.
+- **Story-Specific Negative Scenarios:** Past timestamp rejected.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.038`.
+- **Story-Specific Failure & Recovery:** Offline error retains time/activity/budget selections.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Unified time/activity/budget screen
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Unified time/activity/budget screen
+- **Related Boundary Test IDs:** `TC-BND-024`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.041 — Venue options (`1.041`)
 
 - **Test Case ID:** `TC-1.041`
-- **Related User Story ID:** `1.041` (Flowbook p. 13, User Stories p. 23)
+- **Related User Story:** `1.041` — Venue options
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 13; `MeetNow_R1_User_Stories.pdf` p. 23
 - **Workflow:** Planning
-- **Test Case Name:** Verify Venue options core workflow and recovery behavior
-- **Objective:** Validate that Venue options fulfills: Show real public venues with hours/accessibility/directions.
-- **Priority:** `P0` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.040;PD-010); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/meetup/suggest;/api/v1/dates/spots`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `MeetNowScreen;PlanDateScreen` (`1.041`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Venue options`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/meetup/suggest;/api/v1/dates/spots` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Proposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Proposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Venue options behavior, validations, and recovery
+- **Specific Test Objective:** Show real public venues with hours/accessibility/directions
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** User advanced from `1.040`; isolated mock Google Places venue provider configured (`PD-010`).
+- **Concrete Test Data:** Public venue with real hours/accessibility/directions; simulated provider `503` failure.
+- **Exact Entry Point:** Venue options (`1.041`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Load venue options with mock provider returning 3 real venues. | Shows public venue name, hours, accessibility, and directions info. |
+| 2 | Simulate provider `503` error. | Displays `1.093` Error/Retry — **must NOT display hardcoded fabricated venues**. |
+| 3 | Select a verified public venue and tap `Select venue`. | Advances to Date proposal (`1.042`). |
+
+- **Expected Final UI State:** Real venue selected for review in `1.042`.
+- **Expected Frontend Navigation:** Follows approved transition on `Venue options (`1.041`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Venue endpoint proxies configured provider; fails closed with `503` when unavailable.
+- **Expected Database Changes:** NOT_APPLICABLE (draft selection only).
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Show real public venues with hours/accessibility/directions; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Public venues only; no private residences surfaced.
+- **Story-Specific Negative Scenarios:** Provider timeout; closed venue warning; empty results.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.040`.
+- **Story-Specific Failure & Recovery:** Provider failure offers Retry or returning to chat.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/meetup/suggest)
-- **Missing Test Coverage:** Real venue provider status/hours/accessibility; fail closed if unavailable
-- **Linked Decisions / Risks:** Decisions: `PD-010` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Real venue provider status/hours/accessibility; fail closed if unavailable
+- **Related Boundary Test IDs:** `TC-BND-029`
+- **Related Product Decisions:** `PD-010` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.042 — Date proposal (`1.042`)
 
 - **Test Case ID:** `TC-1.042`
-- **Related User Story ID:** `1.042` (Flowbook p. 13, User Stories p. 24)
+- **Related User Story:** `1.042` — Date proposal
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 13; `MeetNow_R1_User_Stories.pdf` p. 24
 - **Workflow:** Planning
-- **Test Case Name:** Verify Date proposal core workflow and recovery behavior
-- **Objective:** Validate that Date proposal fulfills: Review time/venue and send invite (not auto-confirmed).
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.041;PD-008); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/dates/invite;/api/v1/meetup/confirm`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PlanDateScreen;MeetNowScreen` (`1.042`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Date proposal`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/dates/invite;/api/v1/meetup/confirm` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Proposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Proposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Date proposal behavior, validations, and recovery
+- **Specific Test Objective:** Review time/venue and send invite (not auto-confirmed)
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** User selected time (`1.040`) and real public venue (`1.041`).
+- **Concrete Test Data:** Review summary with time, venue, hours, and budget.
+- **Exact Entry Point:** Date proposal (`1.042`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect proposal review summary. | Displays exact selected time, venue, address, and hours. |
+| 2 | Tap `Send invite`. | Creates `DatePlan` with status `PROPOSED` — **NOT `CONFIRMED`** — and notifies partner. |
+
+- **Expected Final UI State:** Pending proposal awaits partner response (`1.043`).
+- **Expected Frontend Navigation:** Follows approved transition on `Date proposal (`1.042`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Creates `DatePlan(status=PROPOSED, version=1, approvals={proposer})`.
+- **Expected Database Changes:** One `DatePlan` document persisted in `PROPOSED` state.
+- **Expected Real-Time Behavior:** Emits `date_invite_updated` to partner.
+- **Specific Validation Rules:** Review time/venue and send invite (not auto-confirmed); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No venue booking or payment falsely promised.
+- **Story-Specific Negative Scenarios:** Cannot confirm own invite; past time rejected.
+- **Story-Specific Cancellation Behavior:** Back edits venue without sending invite.
+- **Story-Specific Failure & Recovery:** Offline error retains draft and offers Retry without duplicate invite.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Unified proposal review before send
-- **Linked Decisions / Risks:** Decisions: `PD-008` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Unified proposal review before send
+- **Related Boundary Test IDs:** `TC-BND-024`
+- **Related Product Decisions:** `PD-008` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.043 — Incoming invite (`1.043`)
 
 - **Test Case ID:** `TC-1.043`
-- **Related User Story ID:** `1.043` (Flowbook p. 13, User Stories p. 24)
+- **Related User Story:** `1.043` — Incoming invite
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 13; `MeetNow_R1_User_Stories.pdf` p. 24
 - **Workflow:** Planning
-- **Test Case Name:** Verify Incoming invite core workflow and recovery behavior
-- **Objective:** Validate that Incoming invite fulfills: Accept/counter/decline incoming date invite.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.042); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/dates/:dateId/respond`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Incoming invite screen` (`1.043`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Incoming invite`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/dates/:dateId/respond` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Proposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Proposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Incoming invite behavior, validations, and recovery
+- **Specific Test Objective:** Accept/counter/decline incoming date invite
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** Partner sent a `PROPOSED` `DatePlan` invite (`1.042`).
+- **Concrete Test Data:** Active proposal `version=1`.
+- **Exact Entry Point:** Incoming invite (`1.043`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect incoming invite options. | Shows venue, time, budget, and `Accept`, `counter`, `decline`. |
+| 2 | Tap `counter`. | Opens Counterproposal (`1.044`). |
+| 3 | On another invite, tap `decline`. | Sets `DECLINED` and opens `1.045`. |
+| 4 | On a third invite, tap `Accept`. | Sets `CONFIRMED` and opens Confirmed date (`1.046`). |
+
+- **Expected Final UI State:** Plan transitions to `1.046`, `1.044`, or `1.045`.
+- **Expected Frontend Navigation:** Follows approved transition on `Incoming invite (`1.043`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Verifies recipient ownership and `version` match before transitioning state.
+- **Expected Database Changes:** Updates `DatePlan.status` and records recipient approval.
+- **Expected Real-Time Behavior:** Emits `date_invite_updated` to proposer.
+- **Specific Validation Rules:** Accept/counter/decline incoming date invite; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Both users see identical confirmed plan details.
+- **Story-Specific Negative Scenarios:** Stale `version` returns `409 Conflict`; expired invite cannot be accepted.
+- **Story-Specific Cancellation Behavior:** Back leaves invite `PENDING` until expiry.
+- **Story-Specific Failure & Recovery:** Concurrent conflicting response rejected safely (`409`).
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Dedicated incoming invite UI screen/modal
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Dedicated incoming invite UI screen/modal
+- **Related Boundary Test IDs:** `TC-BND-024;TC-BND-025;TC-BND-028;TC-BND-030`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -2,7 +2,7 @@
 
 **Document ID:** `06_STATE_TRANSITIONS`  
 **Phase:** Phase 0.1 — Task 0.1.5 (Expanded into Implementation-Ready Specs)  
-**Coverage:** All **34** Release 1 State Machines with Mermaid diagrams, transition IDs, preconditions, DB/API/socket impacts, invalid-transition guards, concurrency, and recovery rules.
+**Coverage:** All **34** Release 1 State Machines (**135** unique transitions indexed in [19_STATE_TRANSITION_MATRIX.csv](./19_STATE_TRANSITION_MATRIX.csv)) with Mermaid diagrams, transition IDs, preconditions, DB/API/socket impacts, invalid-transition guards, concurrency, and recovery rules.
 
 ---
 

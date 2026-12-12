@@ -121,3 +121,42 @@ erDiagram
 4. **Unknown / Incomplete Records:** Quarantine malformed legacy records with `migrationWarnings[]` rather than silently dropping or fabricating defaults.
 5. **Rollback Plan:** Legacy collections remain read-only/intact through Phase 19. Rollback decision points: any count mismatch, >0% block/eligibility bypass, or API 5xx spike -> revert app to dual-read legacy flag & verify via pre-migration snapshot.
 6. **Legacy Module Retirement Prerequisites:** All frontend callers migrated, 0 traffic on legacy routes (`/api/v1/discover`, `/api/v1/dates`, `/api/v1/emergency-contact`, `/api/v1/premium` paid endpoints) for full QA regression cycle, and Phase 19 test suite green.
+
+---
+
+## 6. Database & State-Machine Consistency Mapping (`Phase 0.2`)
+
+| State Machine | Persistent? | Proposed Entity | Key State Field(s) | Required Enum Values | Current Support | Migration Impact | Stories |
+|---|---|---|---|---|---|---|---|
+| `SM01` Authentication | Yes | `AuthChallenge`, `RefreshSession` | `consumed`, `revoked` | Boolean + `channel` enum | Partial (no `phone_sms`) | Additive channel enum | `1.001`–`1.004` |
+| `SM02` Session Recovery | Yes | `RefreshSession` | `revoked`, `revokedAt` | Boolean + device metadata | Partial | Additive metadata | `1.005`–`1.008`, `1.085` |
+| `SM03` Onboarding | Yes | `User` | `onboardingStep`, gate fields | Independent timestamps/enums | Partial | Backfill safely | `1.009`–`1.019` |
+| `SM04` Adult Eligibility | Yes | `User` | `isUnderageBlocked`, `dateOfBirth` | Boolean + UTC date | Missing `isUnderageBlocked` | Additive boolean | `1.009`, `1.010` |
+| `SM05` Photo Verification | Yes | `VerificationRecord` | `status` (`LIVE_SELFIE`) | `PENDING`, `APPROVED`, `REJECTED`, `APPEALED` | Partial | New collection | `1.014`, `1.016`, `1.017` |
+| `SM06` Age Assurance | Yes | `VerificationRecord` | `status` (`AGE_ASSURANCE`) | `PENDING`, `ASSURED`, `FAILED` | Mock only (`kyc`) | Never auto-migrate mock as `ASSURED` | `1.015`, `1.016` |
+| `SM07` Verification Appeal | Yes | `VerificationRecord` | `appeal.*` | `APPEALED`, `APPROVED`, `DENIED` | Missing | Embedded subdoc | `1.018` |
+| `SM08` Community Rules | Yes | `User` | `communityRulesAcceptedAt`, `Version` | Date + String | Missing | Additive nullable | `1.011` |
+| `SM09` Location Permission | Yes | `User`, `UserLiveLocation` | `permissions.location`, `capturedAt` | Boolean + Date | Partial | Additive `capturedAt` | `1.021`, `1.022` |
+| `SM10` Explore & Live | Yes | `DiscoverySession` | `isActive` | Active/ended/stopped | Partial | Add `isPaused` guard | `1.020`, `1.023`, `1.027` |
+| `SM11` Discovery Session | Yes | `DiscoverySession` | `isActive`, `expiresAt`, `stoppedAt` | 90m TTL | Exists | Add `availabilityWindow` | `1.028`, `1.032` |
+| `SM12` Pending Interest | Yes | `Interest` | `status`, `expiresAt` | `PENDING`, `ACCEPTED`, `SKIPPED`, `WITHDRAWN`, `EXPIRED` | Partial (30m TTL) | Add `WITHDRAWN`, clamp 15m | `1.029`, `1.033`–`1.035` |
+| `SM13` Mutual Match | Yes | `Match` | `status` | `ACTIVE`, `UNMATCHED` (NO `EXPIRED`) | Partial | Archive legacy `EXPIRED` | `1.036`, `1.084` |
+| `SM14` Conversation | Yes | `Message`, `Match` | `mutedBy[]`, `safetyWarning` | Per-user mute | Partial | Additive `mutedBy` | `1.037`–`1.039` |
+| `SM15`–`SM17` Date Plan | Yes | `DatePlan` | `status`, `version`, `approvals` | `PROPOSED`, `COUNTERED`, `CONFIRMED`, `DECLINED`, `EXPIRED`, `CANCELLED`, `COMPLETED`, `NO_SHOW` | Split (`dates`/`meetups`) | Consolidate preserving both | `1.040`–`1.047` |
+| `SM18` Arrival | Yes | `DatePlan` | `arrivalStatus[userId]` | `NONE`, `EN_ROUTE`, `ARRIVED`, `CANCELLED` | Missing | Per-participant map | `1.048`, `1.049` |
+| `SM19` Compass Consent | Yes | `Match` | `compassConsent[userId]` | `{enabled, consentedAt, expiresAt}` | Partial (5s renewal bug) | Stop renewal on read | `1.050`, `1.051` |
+| `SM20` Date Mode | Yes | `DateModeSession` | `status`, `startedByUserId`, `reachedHomeSafely` | `ACTIVE`, `ENDED` | Auto-start bug | Explicit start only | `1.052`, `1.055` |
+| `SM21` Safety Check-in | Yes | `DateModeSession` | `checkIns[]` (per user) | `PENDING`, `ALL_GOOD`, `NEED_HELP`, `UNANSWERED` | Single field + `ALL_GOOD` bug | Per-participant array | `1.053`, `1.054` |
+| `SM22` Trusted Contact | Yes | `TrustedContact` | `consentStatus` | `PENDING`, `CONFIRMED`, `DECLINED`, `REVOKED` | Split (2 models) | Deduplicate by phone | `1.056`, `1.057` |
+| `SM23` Date-Plan Share | Yes | `DatePlanShare` | `status`, `expiresAt`, `revokedAt` | `ACTIVE`, `REVOKED`, `EXPIRED` | Redis-only (no revoke) | New collection | `1.058`, `1.061` |
+| `SM24` SOS Delivery | Yes | `SosEvent` | `deliveryStatus`, `deliveryAttempts[]` | `PENDING`, `SENT`, `FAILED`, `OFFLINE_SMS` | Mock log only | Add honest status & expiry | `1.059`, `1.060` |
+| `SM25` Safety Link | Yes | `SosEvent`, `DatePlanShare` | `status`, `expiresAt`, `revokedAt` | `ACTIVE`, `REVOKED`, `EXPIRED` | Missing expiry on SOS | Enforce `410` pre-read | `1.061` |
+| `SM26` Report/Moderation | Yes | `SafetyReport` | `status`, `appeal` | `RECEIVED`, `UNDER_REVIEW`, `RESOLVED`, `APPEALED` | Coupled `BlockReport` | Split collection | `1.062`, `1.064`, `1.065` |
+| `SM27` Block/Unblock | Yes | `Block` | `{actorUserId, targetUserId}` | Unique pair | Coupled `BlockReport` | Split collection | `1.063`, `1.080` |
+| `SM28` Unmatch | Yes | `Match` | `status`, `unmatchedBy`, `unmatchReason` | `ACTIVE`, `UNMATCHED` | Partial | Additive `unmatchReason` | `1.084` |
+| `SM29` Private Feedback | Yes | `PrivateFeedback` | `meetAgain`, `respectful`, `skipped` | Unique `{datePlanId, userId}` | Embedded only | Extract private collection | `1.066` |
+| `SM30` Account Pause | Yes | `User` | `isPaused` | Boolean | Partial (no start guard) | Enforce in `discovery` | `1.081` |
+| `SM31` Account Deletion | Yes | `User` | `deletedAt`, `exitReason` | Date + String | `exitReason` dropped | Persist `exitReason` | `1.083` |
+| `SM32` Data Export | Yes | `DataExportRequest` | `status`, `identityConfirmedAt` | `REQUESTED`..`EXPIRED` | Missing | New collection | `1.082` |
+| `SM33` Support Ticket | Yes | `SupportTicket` | `category`, `status` | `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED` | Missing | New collection | `1.086`, `1.087` |
+| `SM34` Shared Recovery | No (Client) | Client memory/draft | UI state | `IDLE`..`UPDATE_REQUIRED` | Ad-hoc | Shared UI components | `1.088`–`1.095` |

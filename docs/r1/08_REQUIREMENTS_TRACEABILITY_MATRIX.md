@@ -9,9 +9,9 @@
 
 - **Total Stories:** **95** (`1.001` through `1.095` — 0 missing, 0 duplicates)
 - **Total Workflows:** **24** (Flowbook pp. 3–26; User Stories pp. 3–50)
-- **Alignment Breakdown (Phase 0.1 Corrected):**
-  - `ALIGNED`: **3** (`1.009`, `1.014`, `1.054` — *runtime verification status: `UNVERIFIED`*)
-  - `PARTIALLY_ALIGNED`: **36**
+- **Alignment Breakdown (Phase 0.2 Final):**
+  - `ALIGNED`: **0** *(all 3 remaining stories downgraded with direct source evidence in Phase 0.2)*
+  - `PARTIALLY_ALIGNED`: **39**
   - `DRIFTED`: **32**
   - `MISSING`: **24**
   - `UNVERIFIED`: **0**

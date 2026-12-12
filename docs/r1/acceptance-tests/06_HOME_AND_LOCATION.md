@@ -5,127 +5,140 @@
 ## TC-1.020 — Live home (`1.020`)
 
 - **Test Case ID:** `TC-1.020`
-- **Related User Story ID:** `1.020` (Flowbook p. 8, User Stories p. 13)
+- **Related User Story:** `1.020` — Live home
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 8; `MeetNow_R1_User_Stories.pdf` p. 13
 - **Workflow:** Home and location
-- **Test Case Name:** Verify Live home core workflow and recovery behavior
-- **Objective:** Validate that Live home fulfills: Choose Go Live or Explore without mandatory contact.
-- **Priority:** `P0` | **Target Phase:** Phase 5
-- **Preconditions:** Test user meets prerequisite workflow state (1.019); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/discovery/status`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `HomeControlCentreScreen` (`1.020`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Live home`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/discovery/status` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DiscoverySession` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Explore & Live`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Explore & Live` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
-- **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (needs update: currently asserts emergencyContact gate)
-- **Missing Test Coverage:** Remove mandatory emergency-contact prerequisite
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Test Case Name:** Verify Live home behavior, validations, and recovery
+- **Specific Test Objective:** Choose Go Live or Explore without mandatory contact
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 5
+- **Preconditions:** Verified adult user with **0 trusted contacts** configured.
+- **Concrete Test Data:** No emergency contact; location permission granted.
+- **Exact Entry Point:** Live home (`1.020`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Verify home displays `Go Live`, availability status, and nearby status. | All three elements visible with zero forced emergency-contact modal. |
+| 2 | Tap `Go Live` with 0 trusted contacts. | Proceeds to Intentions/Availability (`1.024`–`1.027`) or Live radar (`1.028`) without blocking. |
+| 3 | Tap `Explore`. | Navigates to Explore (`1.023`) without broadcasting live status. |
+
+- **Expected Final UI State:** User chooses Go Live or Explore cleanly.
+- **Expected Frontend Navigation:** Follows approved transition on `Live home (`1.020`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `GET /api/v1/discovery/status` and `POST /api/v1/discovery/start` do NOT require emergency contact.
+- **Expected Database Changes:** Reads active `DiscoverySession` (if any) without mutating contact state.
+- **Expected Real-Time Behavior:** Subscribes to `discovery_expired` and `discovery_expiring_soon` socket events.
+- **Specific Validation Rules:** Choose Go Live or Explore without mandatory contact; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Trusted contacts are strictly optional for discovery.
+- **Story-Specific Negative Scenarios:** Paused user (`isPaused=true`) is warned/blocked from broadcasting Live.
+- **Story-Specific Cancellation Behavior:** Back/Exit leaves user offline.
+- **Story-Specific Failure & Recovery:** Status API failure shows cached offline notice (`1.088`) and blocks stale Live indicator.
+- **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (needs update: emergencyContact gate)
+- **Missing Automated Coverage:** Remove mandatory emergency-contact prerequisite
+- **Related Boundary Test IDs:** `TC-BND-010`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.021 — Location permission (`1.021`)
 
 - **Test Case ID:** `TC-1.021`
-- **Related User Story ID:** `1.021` (Flowbook p. 8, User Stories p. 13)
+- **Related User Story:** `1.021` — Location permission
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 8; `MeetNow_R1_User_Stories.pdf` p. 13
 - **Workflow:** Home and location
-- **Test Case Name:** Verify Location permission core workflow and recovery behavior
-- **Objective:** Validate that Location permission fulfills: Request precise location for 3 km radius.
-- **Priority:** `P1` | **Target Phase:** Phase 5
-- **Preconditions:** Test user meets prerequisite workflow state (1.020); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/location/update`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PermissionsScreen` (`1.021`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Location permission`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/location/update` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User;UserLiveLocation` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Location Permission`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Location Permission` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Location permission behavior, validations, and recovery
+- **Specific Test Objective:** Request precise location for 3 km radius
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 5
+- **Preconditions:** User tapped `Go Live` or `Explore` with OS location permission not granted.
+- **Concrete Test Data:** OS permission states: undetermined, denied, granted-approximate, granted-precise.
+- **Exact Entry Point:** Location permission (`1.021`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect `1.021` explanation. | Clearly explains precise location is required to enforce the 3 km radius. |
+| 2 | Grant **approximate** location only. | Explains precise location is required for accurate radius and offers `settings`. |
+| 3 | Deny location permission. | Navigates to `1.022` Location unavailable; keeps existing chats accessible. |
+| 4 | Grant precise location and tap `Allow`. | Obtains fresh GPS fix and proceeds to `1.023` or `1.028`. |
+
+- **Expected Final UI State:** Precise GPS granted -> discovery enabled, or denied -> `1.022`.
+- **Expected Frontend Navigation:** Follows approved transition on `Location permission (`1.021`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Client sends coordinates to `POST /api/v1/location/update` only after precise fix.
+- **Expected Database Changes:** Stores `UserLiveLocation` with fuzzed & server-only exact coords + `capturedAt`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Request precise location for 3 km radius; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Precise coordinates never exposed to other users.
+- **Story-Specific Negative Scenarios:** Denied or approximate-only permission cannot bypass 3 km discovery.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.020` without starting discovery.
+- **Story-Specific Failure & Recovery:** Returning from OS settings re-checks permission automatically.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Dedicated pre-discovery location permission gate + settings link
-- **Linked Decisions / Risks:** Decisions: `PD-005` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Dedicated pre-discovery location permission gate + settings link
+- **Related Boundary Test IDs:** `TC-BND-011`
+- **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.022 — Location unavailable (`1.022`)
 
 - **Test Case ID:** `TC-1.022`
-- **Related User Story ID:** `1.022` (Flowbook p. 8, User Stories p. 14)
+- **Related User Story:** `1.022` — Location unavailable
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 8; `MeetNow_R1_User_Stories.pdf` p. 14
 - **Workflow:** Home and location
-- **Test Case Name:** Verify Location unavailable core workflow and recovery behavior
-- **Objective:** Validate that Location unavailable fulfills: Block discovery when location unavailable; keep chats.
-- **Priority:** `P0` | **Target Phase:** Phase 5
-- **Preconditions:** Test user meets prerequisite workflow state (1.021;PD-005); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Location unavailable screen` (`1.022`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Location unavailable`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `UserLiveLocation` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Location Permission`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Location Permission` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Location unavailable behavior, validations, and recovery
+- **Specific Test Objective:** Block discovery when location unavailable; keep chats
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 5
+- **Preconditions:** Location permission denied, GPS disabled, or GPS fix older than freshness threshold (`PD-005`).
+- **Concrete Test Data:** Simulated GPS off / timeout / stale fix (`> 3 min` old).
+- **Exact Entry Point:** Location unavailable (`1.022`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect screen state while GPS is off. | Explicitly states no new-person discovery is active; shows `Retry` and `existing chats`. |
+| 2 | Tap `existing chats`. | Opens Chats list (`1.037`); existing matches can message normally. |
+| 3 | Re-enable GPS and tap `Retry`. | Acquires fresh fix and returns to `1.020` / `1.023`. |
+
+- **Expected Final UI State:** Discovery paused until fresh GPS obtained; chats remain usable.
+- **Expected Frontend Navigation:** Follows approved transition on `Location unavailable (`1.022`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Backend rejects `/nearby` and `/discovery/start` when coordinates are missing or stale.
+- **Expected Database Changes:** Does not overwrite `UserLiveLocation` with stale or default coordinates.
+- **Expected Real-Time Behavior:** Chat socket events continue operating normally.
+- **Specific Validation Rules:** Block discovery when location unavailable; keep chats; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Never substitutes fake city coordinates (e.g., Bengaluru default).
+- **Story-Specific Negative Scenarios:** Repeated timeout stays on `1.022` with clear settings link.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.020`.
+- **Story-Specific Failure & Recovery:** Offline device shows `1.088` alongside retry guidance.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Location unavailable recovery screen + fresh-coords gate
-- **Linked Decisions / Risks:** Decisions: `PD-005` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Location unavailable recovery screen + fresh-coords gate
+- **Related Boundary Test IDs:** `TC-BND-012;TC-BND-013`
+- **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.023 — Explore (`1.023`)
 
 - **Test Case ID:** `TC-1.023`
-- **Related User Story ID:** `1.023` (Flowbook p. 8, User Stories p. 14)
+- **Related User Story:** `1.023` — Explore
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 8; `MeetNow_R1_User_Stories.pdf` p. 14
 - **Workflow:** Home and location
-- **Test Case Name:** Verify Explore core workflow and recovery behavior
-- **Objective:** Validate that Explore fulfills: Browse nearby <=3 km without broadcasting live status.
-- **Priority:** `P0` | **Target Phase:** Phase 5
-- **Preconditions:** Test user meets prerequisite workflow state (1.021;1.030); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/discover`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DiscoverScreen` (`1.023`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Explore`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/discover` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User;Swipe` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Explore & Live`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Explore & Live` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
-- **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (legacy /discover — needs R1 <=3km update)
-- **Missing Test Coverage:** Mount Explore <=3 km mode without live broadcast
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-005;TR-007`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Test Case Name:** Verify Explore behavior, validations, and recovery
+- **Specific Test Objective:** Browse nearby <=3 km without broadcasting live status
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 5
+- **Preconditions:** Verified adult with fresh GPS; 2 candidates at `2,500 m` and `3,500 m`.
+- **Concrete Test Data:** Candidate A (`2,500 m`, active); Candidate B (`3,500 m`, active).
+- **Exact Entry Point:** Explore (`1.023`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Tap `Browse` without pressing `Go Live`. | Displays Candidate A (`2,500 m`); Candidate B (`3,500 m`) is strictly excluded. |
+| 2 | Verify from Candidate A device whether user appears as Live. | User is NOT broadcast as Live in Candidate A radar. |
+| 3 | Tap `likes` and `filters`. | Opens Likes (`1.033`) and Filters (`1.030`, capped at 3 km). |
+
+- **Expected Final UI State:** User browses `<= 3 km` quietly without broadcasting Live.
+- **Expected Frontend Navigation:** Follows approved transition on `Explore (`1.023`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Explore query enforces `<= 3,000 m`, mutual eligibility, blocks, and `!isPaused` without creating a Live session.
+- **Expected Database Changes:** No `DiscoverySession(isActive=true)` created.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Browse nearby <=3 km without broadcasting live status; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Only coarse distance shown; no exact lat/lng returned.
+- **Story-Specific Negative Scenarios:** Candidate at `3,001 m` excluded; blocked/paused excluded.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.020`.
+- **Story-Specific Failure & Recovery:** Network failure shows `1.093` with Retry.
+- **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (legacy /discover — update to <=3km)
+- **Missing Automated Coverage:** Mount Explore <=3 km mode without live broadcast
+- **Related Boundary Test IDs:** `TC-BND-014;TC-BND-015;TC-BND-016`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-005;TR-007`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

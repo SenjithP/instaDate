@@ -5,127 +5,139 @@
 ## TC-1.044 — Counterproposal (`1.044`)
 
 - **Test Case ID:** `TC-1.044`
-- **Related User Story ID:** `1.044` (Flowbook p. 14, User Stories p. 25)
+- **Related User Story:** `1.044` — Counterproposal
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 14; `MeetNow_R1_User_Stories.pdf` p. 25
 - **Workflow:** Planning branches
-- **Test Case Name:** Verify Counterproposal core workflow and recovery behavior
-- **Objective:** Validate that Counterproposal fulfills: Revise time/venue/budget and require partner approval.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.043;PD-009); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/dates/:dateId/respond`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Counterproposal screen` (`1.044`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Counterproposal`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/dates/:dateId/respond` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Counterproposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Counterproposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Counterproposal behavior, validations, and recovery
+- **Specific Test Objective:** Revise time/venue/budget and require partner approval
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** User opened Counterproposal from `1.043`.
+- **Concrete Test Data:** Revised time `Tomorrow 6:00 PM`, venue B, budget `Casual`.
+- **Exact Entry Point:** Counterproposal (`1.044`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Change time, venue, and budget. | Updated values reflected clearly. |
+| 2 | Tap `Send revision`. | Increments `version`, clears prior approvals, sets status `COUNTERED`. |
+| 3 | Verify original proposer must approve the new revision before `CONFIRMED`. | Plan is NOT confirmed until both approve the latest `version`. |
+
+- **Expected Final UI State:** Revised proposal awaits partner approval.
+- **Expected Frontend Navigation:** Follows approved transition on `Counterproposal (`1.044`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Optimistic lock on `version` prevents confirming an obsolete revision.
+- **Expected Database Changes:** Updates `DatePlan(status=COUNTERED, version+1, revisionCount+1)`.
+- **Expected Real-Time Behavior:** Emits `date_invite_updated`.
+- **Specific Validation Rules:** Revise time/venue/budget and require partner approval; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Clear history of revision shown to both users.
+- **Story-Specific Negative Scenarios:** Exceeded revision cap (`PD-009`) handled cleanly; venue outage fails closed.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.043` without sending revision.
+- **Story-Specific Failure & Recovery:** Network error retains edited revision draft.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Counterproposal UI for time/venue/budget + mutual revision approval
-- **Linked Decisions / Risks:** Decisions: `PD-009` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Counterproposal UI for time/venue/budget + mutual revision approval
+- **Related Boundary Test IDs:** `TC-BND-027;TC-BND-028`
+- **Related Product Decisions:** `PD-009` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.045 — Plan declined or expired (`1.045`)
 
 - **Test Case ID:** `TC-1.045`
-- **Related User Story ID:** `1.045` (Flowbook p. 14, User Stories p. 25)
+- **Related User Story:** `1.045` — Plan declined or expired
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 14; `MeetNow_R1_User_Stories.pdf` p. 25
 - **Workflow:** Planning branches
-- **Test Case Name:** Verify Plan declined or expired core workflow and recovery behavior
-- **Objective:** Validate that Plan declined or expired fulfills: Recover to chat or start new plan.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.043;PD-008); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Plan declined or expired screen` (`1.045`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Plan declined or expired`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Date Proposal`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Date Proposal` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Plan declined or expired behavior, validations, and recovery
+- **Specific Test Objective:** Recover to chat or start new plan
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** Date proposal was declined by partner or passed `expiresAt` (`PD-008`).
+- **Concrete Test Data:** Declined plan; expired plan.
+- **Exact Entry Point:** Plan declined or expired (`1.045`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.045` after decline or expiry. | Clearly states plan is declined or expired — not confirmed. |
+| 2 | Tap `new plan`. | Opens `1.040` Meet now or later. |
+| 3 | Tap `Return to chat` / `Back`. | Returns to Conversation (`1.038`); match remains active. |
+
+- **Expected Final UI State:** User returns to chat or starts fresh plan.
+- **Expected Frontend Navigation:** Follows approved transition on `Plan declined or expired (`1.045`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Declined/expired plan cannot be accepted later (`409`).
+- **Expected Database Changes:** `DatePlan.status` = `DECLINED` or `EXPIRED`.
+- **Expected Real-Time Behavior:** Emits `date_invite_updated`.
+- **Specific Validation Rules:** Recover to chat or start new plan; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Neutral wording; no shaming.
+- **Story-Specific Negative Scenarios:** Accepting expired plan blocked.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.038`.
+- **Story-Specific Failure & Recovery:** Restart hydrates `DECLINED`/`EXPIRED` accurately.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Declined/expired plan screen + expiry job
-- **Linked Decisions / Risks:** Decisions: `PD-008` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Declined/expired plan screen + expiry job
+- **Related Boundary Test IDs:** `TC-BND-025;TC-BND-026`
+- **Related Product Decisions:** `PD-008` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.046 — Confirmed date (`1.046`)
 
 - **Test Case ID:** `TC-1.046`
-- **Related User Story ID:** `1.046` (Flowbook p. 14, User Stories p. 26)
+- **Related User Story:** `1.046` — Confirmed date
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 14; `MeetNow_R1_User_Stories.pdf` p. 26
 - **Workflow:** Planning branches
-- **Test Case Name:** Verify Confirmed date core workflow and recovery behavior
-- **Objective:** Validate that Confirmed date fulfills: Show mutually approved plan with share plan and cancel.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.043); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/safety/share-date`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateConfirmedScreen` (`1.046`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Confirmed date`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/safety/share-date` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Confirmed Date`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Confirmed Date` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Confirmed date behavior, validations, and recovery
+- **Specific Test Objective:** Show mutually approved plan with share plan and cancel
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** Both participants approved the **same `DatePlan` version**.
+- **Concrete Test Data:** Confirmed plan `version=2`.
+- **Exact Entry Point:** Confirmed date (`1.046`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.046` on both devices. | Displays `"Both approved"`, confirmed venue/time, `share plan`, `cancel`, and `Open plan`. |
+| 2 | Verify Date Mode is **NOT** auto-started yet. | Date Mode remains `INACTIVE` until explicit `Start date` (`1.052`). |
+| 3 | Tap `share plan`. | Opens Share date plan (`1.058`). |
+
+- **Expected Final UI State:** Confirmed plan ready for `1.048` Directions / `1.052` Start Date.
+- **Expected Frontend Navigation:** Follows approved transition on `Confirmed date (`1.046`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Ensures both approvals exist for current `version`; `cancel` sets `CANCELLED` and revokes shares.
+- **Expected Database Changes:** `DatePlan.status = CONFIRMED`.
+- **Expected Real-Time Behavior:** Emits `date_invite_updated` on cancel.
+- **Specific Validation Rules:** Show mutually approved plan with share plan and cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No auto-sharing of plan without explicit user action (`1.058`).
+- **Story-Specific Negative Scenarios:** Single-user approval cannot load `1.046` as confirmed.
+- **Story-Specific Cancellation Behavior:** `cancel` prompts confirmation and notifies partner.
+- **Story-Specific Failure & Recovery:** Offline device shows last confirmed plan read-only with `1.088` notice.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Unified confirmed hub with cancel + share plan
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Unified confirmed hub with cancel + share plan
+- **Related Boundary Test IDs:** `TC-BND-030;TC-BND-033`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.047 — Upcoming dates (`1.047`)
 
 - **Test Case ID:** `TC-1.047`
-- **Related User Story ID:** `1.047` (Flowbook p. 14, User Stories p. 26)
+- **Related User Story:** `1.047` — Upcoming dates
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 14; `MeetNow_R1_User_Stories.pdf` p. 26
 - **Workflow:** Planning branches
-- **Test Case Name:** Verify Upcoming dates core workflow and recovery behavior
-- **Objective:** Validate that Upcoming dates fulfills: View planned/confirmed dates and reschedule.
-- **Priority:** `P1` | **Target Phase:** Phase 10
-- **Preconditions:** Test user meets prerequisite workflow state (1.046); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Upcoming dates screen` (`1.047`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Upcoming dates`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Confirmed Date`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Confirmed Date` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Upcoming dates behavior, validations, and recovery
+- **Specific Test Objective:** View planned/confirmed dates and reschedule
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 10
+- **Preconditions:** User has 1 `PROPOSED` and 1 `CONFIRMED` date.
+- **Concrete Test Data:** Upcoming dates list.
+- **Exact Entry Point:** Upcoming dates (`1.047`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.047`. | Lists both `Planned` and `confirmed` dates sorted chronologically. |
+| 2 | Tap `View plan`. | Opens `1.046` Confirmed date or `1.043` Incoming invite. |
+| 3 | Tap `reschedule`. | Opens Counterproposal (`1.044`). |
+
+- **Expected Final UI State:** Accurate upcoming dates view.
+- **Expected Frontend Navigation:** Follows approved transition on `Upcoming dates (`1.047`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Queries `DatePlan` where `users` contains userId and status in `[PROPOSED, COUNTERED, CONFIRMED]`.
+- **Expected Database Changes:** Read-only query.
+- **Expected Real-Time Behavior:** Refreshes on `date_invite_updated`.
+- **Specific Validation Rules:** View planned/confirmed dates and reschedule; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Only participant plans visible.
+- **Story-Specific Negative Scenarios:** Cancelled/completed dates appear in `1.067` Date history instead.
+- **Story-Specific Cancellation Behavior:** Back returns to originating hub.
+- **Story-Specific Failure & Recovery:** Empty list shows `1.094` empty state; error shows `1.093`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Upcoming dates list screen + GET endpoint
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Upcoming dates list screen + GET endpoint
+- **Related Boundary Test IDs:** `TC-BND-030`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -5,127 +5,141 @@
 ## TC-1.060 — SOS status (`1.060`)
 
 - **Test Case ID:** `TC-1.060`
-- **Related User Story ID:** `1.060` (Flowbook p. 18, User Stories p. 33)
+- **Related User Story:** `1.060` — SOS status
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 18; `MeetNow_R1_User_Stories.pdf` p. 33
 - **Workflow:** Safety recovery
-- **Test Case Name:** Verify SOS status core workflow and recovery behavior
-- **Objective:** Validate that SOS status fulfills: Show real Sent/failed status + offline SMS/call fallback.
-- **Priority:** `P0` | **Target Phase:** Phase 12
-- **Preconditions:** Test user meets prerequisite workflow state (1.059;PD-013); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/sos/trigger;/api/v1/sos/:id/location`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateModeScreen` (`1.060`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `SOS status`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/sos/trigger;/api/v1/sos/:id/location` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `SosEvent` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`SOS Delivery`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `SOS Delivery` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify SOS status behavior, validations, and recovery
+- **Specific Test Objective:** Show real Sent/failed status + offline SMS/call fallback
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 12
+- **Preconditions:** User completed 2.5s SOS hold (`1.059`); **isolated test providers only** (NO real SMS/calls).
+- **Concrete Test Data:** Mock provider outcomes: `SENT`, `FAILED` (`503`), offline airplane mode, SMS composer cancelled.
+- **Exact Entry Point:** SOS status (`1.060`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Observe UI while provider response is in flight. | Shows `Pending` / submitting — never claims `"Sent"` before confirmation. |
+| 2 | Simulate mock provider ACK. | Status displays `Sent` with timestamp and link to `1.061`. |
+| 3 | Simulate mock provider failure (`503`). | Status displays **`Failed`** (never `Sent`) with `Retry`, `offline SMS if supported`, and regional emergency call button. |
+| 4 | Simulate offline SMS composer opened then **cancelled** by user. | Status does **NOT** report SOS as sent; retains `Retry` and `Call` options. |
+| 5 | Test with 0 trusted contacts and no GPS fix. | Honest status shown; regional emergency call option remains immediately usable. |
+
+- **Expected Final UI State:** Honest delivery status shown; user can retry, use offline SMS, call local emergency, or cancel safely.
+- **Expected Frontend Navigation:** Follows approved transition on `SOS status (`1.060`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Tracks real `deliveryStatus` (`PENDING`/`SENT`/`FAILED`/`OFFLINE_SMS`) and `deliveryAttempts[]` (`PD-013`).
+- **Expected Database Changes:** Updates `SosEvent.deliveryStatus` accurately; distinguishes attempted submission from confirmed delivery.
+- **Expected Real-Time Behavior:** Stop/cancel immediately transitions `SosEvent.status=CANCELLED` and revokes live link.
+- **Specific Validation Rules:** Show real Sent/failed status + offline SMS/call fallback; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Never promises help has been dispatched; no real emergency calls placed in test.
+- **Story-Specific Negative Scenarios:** Provider timeout; cancelled SMS draft; false-alarm cancel.
+- **Story-Specific Cancellation Behavior:** `I'm safe / Cancel` revokes live tracking link immediately.
+- **Story-Specific Failure & Recovery:** Retry re-attempts delivery without duplicating `SosEvent`.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (mock alert dispatcher)
-- **Missing Test Coverage:** Real delivery status tracking; never show false success
-- **Linked Decisions / Risks:** Decisions: `PD-013;PD-014` | Risks: `TR-002;TR-003`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Real delivery status tracking; never show false success
+- **Related Boundary Test IDs:** `TC-BND-037;TC-BND-038;TC-BND-039;TC-BND-040`
+- **Related Product Decisions:** `PD-013;PD-014` | **Related Technical Risks:** `TR-002;TR-003`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.061 — Live safety link (`1.061`)
 
 - **Test Case ID:** `TC-1.061`
-- **Related User Story ID:** `1.061` (Flowbook p. 18, User Stories p. 33)
+- **Related User Story:** `1.061` — Live safety link
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 18; `MeetNow_R1_User_Stories.pdf` p. 33
 - **Workflow:** Safety recovery
-- **Test Case Name:** Verify Live safety link core workflow and recovery behavior
-- **Objective:** Validate that Live safety link fulfills: Show link expiry/delivery status and revoke sharing.
-- **Priority:** `P0` | **Target Phase:** Phase 12
-- **Preconditions:** Test user meets prerequisite workflow state (1.058;1.060;PD-015); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/sos/live/:token;/api/v1/sos/cancel`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Live safety link screen` (`1.061`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Live safety link`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/sos/live/:token;/api/v1/sos/cancel` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `SosEvent;DatePlanShare` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Safety Link`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Safety Link` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Live safety link behavior, validations, and recovery
+- **Specific Test Objective:** Show link expiry/delivery status and revoke sharing
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 12
+- **Preconditions:** Active `SosEvent` or `DatePlanShare` link created (`1.058`/`1.060`).
+- **Concrete Test Data:** Active token; revoked token; expired token; invalid token `bad-token`.
+- **Exact Entry Point:** Live safety link (`1.061`) and public token endpoint.
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Fetch active token. | Displays delivery status, expiry time, and location/plan data. |
+| 2 | Tap `Stop sharing` (revoke). | Immediately marks link `REVOKED`. |
+| 3 | Fetch revoked, expired, or invalid token. | Returns `410`/`404` and renders **zero** coordinates or plan details. |
+
+- **Expected Final UI State:** Active link controlled cleanly; terminated link inaccessible.
+- **Expected Frontend Navigation:** Follows approved transition on `Live safety link (`1.061`) and public token endpoint.` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Checks `status === ACTIVE && now < expiresAt` **before** reading/returning sensitive coordinates.
+- **Expected Database Changes:** Updates `status=REVOKED` and `revokedAt`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Show link expiry/delivery status and revoke sharing; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Terminated links never leak cached coordinates.
+- **Story-Specific Negative Scenarios:** Missing/malformed token returns safe generic 404.
+- **Story-Specific Cancellation Behavior:** `Stop sharing` takes effect immediately.
+- **Story-Specific Failure & Recovery:** Offline revoke disables local sharing state and retries server revoke.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (/sos/live/:token HTML)
-- **Missing Test Coverage:** Revoke share-date links + link expiry + dynamic emergency number
-- **Linked Decisions / Risks:** Decisions: `PD-015` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Revoke share-date links + link expiry + dynamic emergency number
+- **Related Boundary Test IDs:** `TC-BND-039;TC-BND-040`
+- **Related Product Decisions:** `PD-015` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.062 — Report (`1.062`)
 
 - **Test Case ID:** `TC-1.062`
-- **Related User Story ID:** `1.062` (Flowbook p. 18, User Stories p. 34)
+- **Related User Story:** `1.062` — Report
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 18; `MeetNow_R1_User_Stories.pdf` p. 34
 - **Workflow:** Safety recovery
-- **Test Case Name:** Verify Report core workflow and recovery behavior
-- **Objective:** Validate that Report fulfills: Submit report with reason/evidence including post-unmatch.
-- **Priority:** `P0` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.039;1.084); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/safety/report-block`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ReportBlockScreen` (`1.062`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Report`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/safety/report-block` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `SafetyReport` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Report & Moderation`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Report & Moderation` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Report behavior, validations, and recovery
+- **Specific Test Objective:** Submit report with reason/evidence including post-unmatch
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** User opens Report (`1.062`) from Profile, Chat, Date Mode, Date History, or **after unmatching (`1.084`)**.
+- **Concrete Test Data:** Reason `Unsafe`, details `"Refused to leave table"`, optional evidence screenshot.
+- **Exact Entry Point:** Report (`1.062`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Submit report **without** checking Block. | Creates `SafetyReport(status=RECEIVED)` — target user is **NOT** blocked. |
+| 2 | Unmatch User B (`1.084`), then open Report from Date History / Unmatch flow. | Report submission succeeds cleanly post-unmatch. |
+| 3 | Verify from User B perspective. | User B sees **zero** indication of reporter identity or report details. |
+
+- **Expected Final UI State:** Report recorded (`RECEIVED`); optional link to `1.064` status.
+- **Expected Frontend Navigation:** Follows approved transition on `Report (`1.062`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed decoupled `POST /api/v1/safety/reports` writes `SafetyReport` independently from `Block`.
+- **Expected Database Changes:** Inserts `SafetyReport` referencing `reportedUserId` and optional `matchId`/`datePlanId`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Submit report with reason/evidence including post-unmatch; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Reporter identity strictly confidential.
+- **Story-Specific Negative Scenarios:** Empty reason rejected; duplicate rapid submit prevented.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved draft.
+- **Story-Specific Failure & Recovery:** Offline submit keeps reason & details draft with Retry (`1.093`).
 - **Existing Automated Test Coverage:** backend/tests/coreDatingApp.test.ts (/safety/report-block — coupled)
-- **Missing Test Coverage:** Decouple from block + evidence upload + post-unmatch report entry
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-009`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Decouple from block + evidence upload + post-unmatch report entry
+- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-009`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.063 — Block confirmation (`1.063`)
 
 - **Test Case ID:** `TC-1.063`
-- **Related User Story ID:** `1.063` (Flowbook p. 18, User Stories p. 34)
+- **Related User Story:** `1.063` — Block confirmation
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 18; `MeetNow_R1_User_Stories.pdf` p. 34
 - **Workflow:** Safety recovery
-- **Test Case Name:** Verify Block confirmation core workflow and recovery behavior
-- **Objective:** Validate that Block confirmation fulfills: Confirm block to stop contact/discovery with optional report.
-- **Priority:** `P0` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.062); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/safety/report-block`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ReportBlockScreen` (`1.063`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Block confirmation`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/safety/report-block` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `Block` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Block & Unblock`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Block & Unblock` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Block confirmation behavior, validations, and recovery
+- **Specific Test Objective:** Confirm block to stop contact/discovery with optional report
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** User selects Block from Chat (`1.039`), Profile (`1.029`), or Safety Center.
+- **Concrete Test Data:** Target User B; optional report unchecked.
+- **Exact Entry Point:** Block confirmation (`1.063`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect confirmation screen. | States blocking stops contact and hides discovery; `report` is clearly **optional**. |
+| 2 | Tap `Block` without submitting a report. | Creates `Block` record only (zero `SafetyReport` created). |
+| 3 | Attempt discovery, Likes, and chat between A and B in both directions. | All blocked immediately; any active compass sharing revoked. |
+
+- **Expected Final UI State:** User B immediately hidden in both directions.
+- **Expected Frontend Navigation:** Follows approved transition on `Block confirmation (`1.063`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed decoupled `POST /api/v1/safety/blocks` creates `Block`, revokes compass, closes match.
+- **Expected Database Changes:** Inserts `Block(actorUserId, targetUserId)` without requiring `SafetyReport`.
+- **Expected Real-Time Behavior:** Emits `location_share_stopped` if compass was active.
+- **Specific Validation Rules:** Confirm block to stop contact/discovery with optional report; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Silent block; target not given reporter details.
+- **Story-Specific Negative Scenarios:** Blocking already-blocked user is idempotent.
+- **Story-Specific Cancellation Behavior:** Back/Cancel leaves relationship unchanged.
+- **Story-Specific Failure & Recovery:** Network failure does not show blocked confirmation; offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Standalone block confirmation screen with optional report
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-009`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Standalone block confirmation screen with optional report
+- **Related Boundary Test IDs:** `TC-BND-018;TC-BND-042`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-009`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

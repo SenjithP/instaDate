@@ -5,127 +5,135 @@
 ## TC-1.076 — Settings (`1.076`)
 
 - **Test Case ID:** `TC-1.076`
-- **Related User Story ID:** `1.076` (Flowbook p. 22, User Stories p. 41)
+- **Related User Story:** `1.076` — Settings
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 22; `MeetNow_R1_User_Stories.pdf` p. 41
 - **Workflow:** Settings
-- **Test Case Name:** Verify Settings core workflow and recovery behavior
-- **Objective:** Validate that Settings fulfills: Settings hub for Privacy/notifications/accessibility/account.
-- **Priority:** `P2` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.068); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/settings`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.076`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Settings`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/settings` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Pause`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Pause` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Settings behavior, validations, and recovery
+- **Specific Test Objective:** Settings hub for Privacy/notifications/accessibility/account
+- **Priority:** `P2` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** Authenticated user opened Settings (`1.076`).
+- **Concrete Test Data:** Navigation links: Privacy, Notifications, Accessibility, Account.
+- **Exact Entry Point:** Settings (`1.076`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect Settings hub. | Shows dedicated entries for `Privacy` (`1.077`), `notifications` (`1.078`), `accessibility` (`1.079`), and `account` (`1.080`–`1.083`). |
+| 2 | Tap each entry. | Navigates to the matching settings screen cleanly. |
+
+- **Expected Final UI State:** All 4 settings sections reachable.
+- **Expected Frontend Navigation:** Follows approved transition on `Settings (`1.076`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `GET /api/v1/settings` loads current preferences.
+- **Expected Database Changes:** Read-only.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Settings hub for Privacy/notifications/accessibility/account; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No hidden dark-pattern opt-ins.
+- **Story-Specific Negative Scenarios:** Offline load shows cached prefs + `1.088` notice.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.068`.
+- **Story-Specific Failure & Recovery:** Load failure offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Accessibility settings entry; dedicated Privacy/Notifications/Account navigation; Export data and Help links
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Accessibility settings entry; dedicated Privacy/Notifications/Account navigation; Export data and Help links
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.077 — Privacy (`1.077`)
 
 - **Test Case ID:** `TC-1.077`
-- **Related User Story ID:** `1.077` (Flowbook p. 22, User Stories p. 41)
+- **Related User Story:** `1.077` — Privacy
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 22; `MeetNow_R1_User_Stories.pdf` p. 41
 - **Workflow:** Settings
-- **Test Case Name:** Verify Privacy core workflow and recovery behavior
-- **Objective:** Validate that Privacy fulfills: Configure visibility/last active/coarse distance/invisible mode.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/settings`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.077`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Privacy`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/settings` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Pause`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Pause` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Privacy behavior, validations, and recovery
+- **Specific Test Objective:** Configure visibility/last active/coarse distance/invisible mode
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** User opened Privacy settings (`1.077`).
+- **Concrete Test Data:** Toggles: `visibility`, `last active`, `coarse distance`, `invisible mode`.
+- **Exact Entry Point:** Privacy (`1.077`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Toggle `last active` OFF and `invisible mode` ON, tap `Save`. | Persists settings cleanly. |
+| 2 | Verify from another user view. | Last active is hidden and user is not broadcast visibly. |
+
+- **Expected Final UI State:** Privacy preferences enforced.
+- **Expected Frontend Navigation:** Follows approved transition on `Privacy (`1.077`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `PATCH /api/v1/settings` updates `privacy` object.
+- **Expected Database Changes:** Updates `User.settings.privacy`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Configure visibility/last active/coarse distance/invisible mode; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Coarse distance enforced even if user omits toggle.
+- **Story-Specific Negative Scenarios:** API error reverts toggle and displays error toast.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline error offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Visibility + last active toggles + enforce coarse distance
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Visibility + last active toggles + enforce coarse distance
+- **Related Boundary Test IDs:** `TC-BND-043`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.078 — Notifications (`1.078`)
 
 - **Test Case ID:** `TC-1.078`
-- **Related User Story ID:** `1.078` (Flowbook p. 22, User Stories p. 42)
+- **Related User Story:** `1.078` — Notifications
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 22; `MeetNow_R1_User_Stories.pdf` p. 42
 - **Workflow:** Settings
-- **Test Case Name:** Verify Notifications core workflow and recovery behavior
-- **Objective:** Validate that Notifications fulfills: Configure matches/messages/invites/promotions/quiet hours.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/settings`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `ProfileSettingsScreen` (`1.078`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Notifications`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/settings` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Pause`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Pause` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Notifications behavior, validations, and recovery
+- **Specific Test Objective:** Configure matches/messages/invites/promotions/quiet hours
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** User opened Notifications (`1.078`).
+- **Concrete Test Data:** Toggles: `matches`, `messages`, `date invites`, `promotions`; quiet hours `22:00`–`07:00`.
+- **Exact Entry Point:** Notifications (`1.078`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Disable `promotions` and enable quiet hours `22:00`–`07:00`, tap `Save`. | Persists preferences. |
+| 2 | Send a non-urgent push at `23:30` test clock. | Push suppressed during quiet hours. |
+
+- **Expected Final UI State:** Notification preferences active.
+- **Expected Frontend Navigation:** Follows approved transition on `Notifications (`1.078`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `PATCH /api/v1/settings` saves notification flags; `pushNotifications.ts` respects quiet hours.
+- **Expected Database Changes:** Updates `User.settings.notifications`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Configure matches/messages/invites/promotions/quiet hours; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Opt-out honored immediately.
+- **Story-Specific Negative Scenarios:** Invalid quiet-hours range handled cleanly.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline error retains toggles.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Promotions toggle + quiet hours schedule & push enforcement
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Promotions toggle + quiet hours schedule & push enforcement
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.079 — Accessibility (`1.079`)
 
 - **Test Case ID:** `TC-1.079`
-- **Related User Story ID:** `1.079` (Flowbook p. 22, User Stories p. 42)
+- **Related User Story:** `1.079` — Accessibility
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 22; `MeetNow_R1_User_Stories.pdf` p. 42
 - **Workflow:** Settings
-- **Test Case Name:** Verify Accessibility core workflow and recovery behavior
-- **Objective:** Validate that Accessibility fulfills: Configure reduced motion/text/contrast/haptics.
-- **Priority:** `P1` | **Target Phase:** Phase 16
-- **Preconditions:** Test user meets prerequisite workflow state (1.076); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Accessibility screen` (`1.079`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Accessibility`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Account Pause`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Account Pause` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Accessibility behavior, validations, and recovery
+- **Specific Test Objective:** Configure reduced motion/text/contrast/haptics
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 16
+- **Preconditions:** User opened Accessibility (`1.079`).
+- **Concrete Test Data:** Toggles: `reduced motion`, `text` scale, `contrast`, `haptics`.
+- **Exact Entry Point:** Accessibility (`1.079`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Enable `reduced motion`, large text, high contrast, and disable `haptics`, tap `Save`. | UI immediately applies theme/motion/haptic preferences. |
+| 2 | Restart app. | Accessibility preferences remain active. |
+
+- **Expected Final UI State:** Accessibility preferences persisted and applied.
+- **Expected Frontend Navigation:** Follows approved transition on `Accessibility (`1.079`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Persists `User.settings.accessibility` and caches locally.
+- **Expected Database Changes:** Updates `User.settings.accessibility`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Configure reduced motion/text/contrast/haptics; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** NOT_APPLICABLE.
+- **Story-Specific Negative Scenarios:** Unsupported scale values rejected.
+- **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
+- **Story-Specific Failure & Recovery:** Offline save persists locally and syncs on reconnect.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Accessibility settings UI + backend prefs + theme/haptics integration
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Accessibility settings UI + backend prefs + theme/haptics integration
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

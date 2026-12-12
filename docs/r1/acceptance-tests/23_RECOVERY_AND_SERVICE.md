@@ -5,127 +5,136 @@
 ## TC-1.088 — Offline (`1.088`)
 
 - **Test Case ID:** `TC-1.088`
-- **Related User Story ID:** `1.088` (Flowbook p. 25, User Stories p. 47)
+- **Related User Story:** `1.088` — Offline
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 25; `MeetNow_R1_User_Stories.pdf` p. 47
 - **Workflow:** Recovery and service
-- **Test Case Name:** Verify Offline core workflow and recovery behavior
-- **Objective:** Validate that Offline fulfills: Reconnect + retain safe draft + block stale location.
-- **Priority:** `P0` | **Target Phase:** Phase 17
-- **Preconditions:** Test user meets prerequisite workflow state (PD-005); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Offline screen` (`1.088`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Offline`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `NOT_APPLICABLE` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Shared Recovery`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Shared Recovery` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Offline behavior, validations, and recovery
+- **Specific Test Objective:** Reconnect + retain safe draft + block stale location
+- **Priority:** `P0` | **Test Layer:** Component, E2E, Device | **Implementation Phase:** Phase 17
+- **Preconditions:** Device network disconnected (airplane mode).
+- **Concrete Test Data:** Unsent chat draft `"On my way"`; previously cached radar coordinates.
+- **Exact Entry Point:** Offline (`1.088`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Disable network while on Radar & Chat. | Displays `1.088` Offline recovery banner/screen. |
+| 2 | Verify Radar does **NOT** show stale discovery pins. | New-person discovery blocked while offline (no stale location). |
+| 3 | Reconnect network and tap `Reconnect`. | App refreshes live state and retains unsent chat draft `"On my way"`. |
+
+- **Expected Final UI State:** Clean online recovery with zero lost drafts.
+- **Expected Frontend Navigation:** Follows approved transition on `Offline (`1.088`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** NOT_APPLICABLE (client connectivity guard + backend freshness check).
+- **Expected Database Changes:** NOT_APPLICABLE.
+- **Expected Real-Time Behavior:** Socket auto-reconnects when online.
+- **Specific Validation Rules:** Reconnect + retain safe draft + block stale location; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Never exposes stale location or falsely confirms offline submits.
+- **Story-Specific Negative Scenarios:** Offline SOS routes to SMS/call fallback (`1.060`).
+- **Story-Specific Cancellation Behavior:** Back returns to safe offline-capable view (drafts/help).
+- **Story-Specific Failure & Recovery:** Reconnect re-validates session & GPS freshness.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Global offline recovery screen/banner + no stale location
-- **Linked Decisions / Risks:** Decisions: `PD-005` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Global offline recovery screen/banner + no stale location
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `PD-005` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.089 — Service unavailable (`1.089`)
 
 - **Test Case ID:** `TC-1.089`
-- **Related User Story ID:** `1.089` (Flowbook p. 25, User Stories p. 47)
+- **Related User Story:** `1.089` — Service unavailable
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 25; `MeetNow_R1_User_Stories.pdf` p. 47
 - **Workflow:** Recovery and service
-- **Test Case Name:** Verify Service unavailable core workflow and recovery behavior
-- **Objective:** Validate that Service unavailable fulfills: Retry + status + support on 5xx outage.
-- **Priority:** `P1` | **Target Phase:** Phase 17
-- **Preconditions:** Test user meets prerequisite workflow state (1.086); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/health/ready`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Service unavailable screen` (`1.089`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Service unavailable`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/health/ready` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `NOT_APPLICABLE` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Shared Recovery`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Shared Recovery` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Service unavailable behavior, validations, and recovery
+- **Specific Test Objective:** Retry + status + support on 5xx outage
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 17
+- **Preconditions:** Backend returns `503 Service Unavailable`.
+- **Concrete Test Data:** Simulated `/health/ready` or API `503`.
+- **Exact Entry Point:** Service unavailable (`1.089`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Trigger `503` response on main API. | Shows `1.089` plain-English outage screen with `Retry`, `status`, and `support` (`1.086`). |
+| 2 | Restore backend and tap `Retry`. | Returns user to originating screen cleanly. |
+
+- **Expected Final UI State:** Recovered to working app when service returns.
+- **Expected Frontend Navigation:** Follows approved transition on `Service unavailable (`1.089`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `GET /health/ready` reports readiness honestly.
+- **Expected Database Changes:** NOT_APPLICABLE.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Retry + status + support on 5xx outage; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** No stack traces or internal errors exposed to user.
+- **Story-Specific Negative Scenarios:** Never displays false success during `503`.
+- **Story-Specific Cancellation Behavior:** Back exits safely without crash.
+- **Story-Specific Failure & Recovery:** Exponential backoff or manual retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Service unavailable screen on 503/outage
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Service unavailable screen on 503/outage
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.090 — Update required (`1.090`)
 
 - **Test Case ID:** `TC-1.090`
-- **Related User Story ID:** `1.090` (Flowbook p. 25, User Stories p. 48)
+- **Related User Story:** `1.090` — Update required
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 25; `MeetNow_R1_User_Stories.pdf` p. 48
 - **Workflow:** Recovery and service
-- **Test Case Name:** Verify Update required core workflow and recovery behavior
-- **Objective:** Validate that Update required fulfills: Show version notice and app store link.
-- **Priority:** `P1` | **Target Phase:** Phase 17
-- **Preconditions:** Test user meets prerequisite workflow state (None); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Update required screen` (`1.090`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Update required`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `NOT_APPLICABLE` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Shared Recovery`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Shared Recovery` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Update required behavior, validations, and recovery
+- **Specific Test Objective:** Show version notice and app store link
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 17
+- **Preconditions:** Client app version is below server minimum supported version.
+- **Concrete Test Data:** Client `1.0.0`, server min `2.0.0`.
+- **Exact Entry Point:** Update required (`1.090`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Launch app with version `< minSupportedVersion`. | Blocks app behind `1.090` showing version notice and `Update` store link. |
+| 2 | Tap `Update`. | Opens appropriate App Store / Play Store URL. |
+
+- **Expected Final UI State:** User directed to app store update.
+- **Expected Frontend Navigation:** Follows approved transition on `Update required (`1.090`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed version-check field on `/health` or `/config/version`.
+- **Expected Database Changes:** NOT_APPLICABLE.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Show version notice and app store link; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** NOT_APPLICABLE.
+- **Story-Specific Negative Scenarios:** Cannot dismiss forced update to bypass security/safety fixes.
+- **Story-Specific Cancellation Behavior:** Exit closes safely; store link remains accessible.
+- **Story-Specific Failure & Recovery:** Offline check does not wrongly force update.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Min-version check endpoint + Update required gate
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Min-version check endpoint + Update required gate
+- **Related Boundary Test IDs:** `TC-BND-046`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.091 — Premium preview (`1.091`)
 
 - **Test Case ID:** `TC-1.091`
-- **Related User Story ID:** `1.091` (Flowbook p. 25, User Stories p. 48)
+- **Related User Story:** `1.091` — Premium preview
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 25; `MeetNow_R1_User_Stories.pdf` p. 48
 - **Workflow:** Recovery and service
-- **Test Case Name:** Verify Premium preview core workflow and recovery behavior
-- **Objective:** Validate that Premium preview fulfills: Optional research preview with no purchase (core free).
-- **Priority:** `P1` | **Target Phase:** Phase 17
-- **Preconditions:** Test user meets prerequisite workflow state (None); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/premium/*`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PremiumScreen` (`1.091`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Premium preview`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/premium/*` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Shared Recovery`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Shared Recovery` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Premium preview behavior, validations, and recovery
+- **Specific Test Objective:** Optional research preview with no purchase (core free)
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 17
+- **Preconditions:** User opens Premium preview (`1.091`).
+- **Concrete Test Data:** Non-paying user.
+- **Exact Entry Point:** Premium preview (`1.091`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.091`. | Displays optional research preview notice stating **no purchase in R1** and **core dating & safety remain free**. |
+| 2 | Verify NO payment, checkout, card form, or active subscription grant exists. | Zero purchase buttons; tapping `Back` returns cleanly. |
+
+- **Expected Final UI State:** Returned to app with no purchase or charge.
+- **Expected Frontend Navigation:** Follows approved transition on `Premium preview (`1.091`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** No paid checkout/receipt endpoint active in R1 (`TR-013`).
+- **Expected Database Changes:** No `isPremium` mutation triggered.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Optional research preview with no purchase (core free); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Transparent preview copy; zero deceptive dark patterns.
+- **Story-Specific Negative Scenarios:** Core Likes, discovery, chat, and safety remain free.
+- **Story-Specific Cancellation Behavior:** `Back` returns cleanly to originating screen.
+- **Story-Specific Failure & Recovery:** Works cleanly offline.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Replace with no-purchase research preview
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `TR-013`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Replace with no-purchase research preview
+- **Related Boundary Test IDs:** `TC-BND-048`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `TR-013`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

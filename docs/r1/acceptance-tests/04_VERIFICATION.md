@@ -5,127 +5,141 @@
 ## TC-1.013 — Camera permission (`1.013`)
 
 - **Test Case ID:** `TC-1.013`
-- **Related User Story ID:** `1.013` (Flowbook p. 6, User Stories p. 9)
+- **Related User Story:** `1.013` — Camera permission
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 6; `MeetNow_R1_User_Stories.pdf` p. 9
 - **Workflow:** Verification
-- **Test Case Name:** Verify Camera permission core workflow and recovery behavior
-- **Objective:** Validate that Camera permission fulfills: Explain why needed and allow camera before live selfie.
-- **Priority:** `P1` | **Target Phase:** Phase 4
-- **Preconditions:** Test user meets prerequisite workflow state (1.012); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/permissions-complete`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PermissionsScreen` (`1.013`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Camera permission`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/permissions-complete` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Onboarding`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Onboarding` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Camera permission behavior, validations, and recovery
+- **Specific Test Objective:** Explain why needed and allow camera before live selfie
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 4
+- **Preconditions:** User completed `1.012`; OS camera permission is currently undetermined or denied.
+- **Concrete Test Data:** Physical/emulated device with camera permission toggle.
+- **Exact Entry Point:** Camera permission (`1.013`) before Live selfie (`1.014`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Inspect screen copy. | Explains clearly why camera access is needed for live selfie verification. |
+| 2 | Deny OS camera permission. | Stays on `1.013` (or `1.094`) with `settings` button opening OS app settings and `retry`. |
+| 3 | Grant camera permission and tap `Allow camera` / `retry`. | Advances immediately to Live selfie (`1.014`). |
+
+- **Expected Final UI State:** Camera granted and user on `1.014`.
+- **Expected Frontend Navigation:** Follows approved transition on `Camera permission (`1.013`) before Live selfie (`1.014`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** NOT_APPLICABLE — OS permission managed client-side; `User.permissions.camera` updated on completion.
+- **Expected Database Changes:** Updates `User.permissions.camera=true` only after OS confirms grant.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Explain why needed and allow camera before live selfie; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Camera is never activated silently without OS permission.
+- **Story-Specific Negative Scenarios:** Permanently denied permission directs user to OS settings.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.012` without bypassing verification.
+- **Story-Specific Failure & Recovery:** Returning from OS settings refreshes permission state automatically.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Camera permission gate directly before 1.014
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Camera permission gate directly before 1.014
+- **Related Boundary Test IDs:** `TC-BND-011`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.014 — Live selfie (`1.014`)
 
 - **Test Case ID:** `TC-1.014`
-- **Related User Story ID:** `1.014` (Flowbook p. 6, User Stories p. 9)
+- **Related User Story:** `1.014` — Live selfie
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 6; `MeetNow_R1_User_Stories.pdf` p. 9
 - **Workflow:** Verification
-- **Test Case Name:** Verify Live selfie core workflow and recovery behavior
-- **Objective:** Validate that Live selfie fulfills: Complete live liveness selfie check.
-- **Priority:** `P0` | **Target Phase:** Phase 4
-- **Preconditions:** Test user meets prerequisite workflow state (1.013;PD-004); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/verification/challenge;/api/v1/profile/verification/submit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `PhotoVerificationScreen` (`1.014`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Live selfie`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/verification/challenge;/api/v1/profile/verification/submit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `User;VerificationRecord` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Photo Verification`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Photo Verification` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end, Device
+- **Test Case Name:** Verify Live selfie behavior, validations, and recovery
+- **Specific Test Objective:** Complete live liveness selfie check
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E, Device | **Implementation Phase:** Phase 4
+- **Preconditions:** Camera permission granted (`1.013`); mock face verifier injected in tests.
+- **Concrete Test Data:** Challenge gesture (`VICTORY`/`THUMB_UP`/`OPEN_PALM`); valid selfie JPEG; mismatched face JPEG; simulate MediaPipe CDN failure on web.
+- **Exact Entry Point:** Live selfie (`1.014`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Start screen and observe challenge instructions. | Displays assigned liveness gesture instructions and `retry` option. |
+| 2 | Simulate MediaPipe CDN model-load failure on web. | MUST fail closed with clear retry/alternate error — must NOT silently set `hasMatchingGesture=true`. |
+| 3 | Capture & submit mismatched face selfie. | Server rejects match; routes to `1.017` Verification failed. |
+| 4 | Capture & submit matching live selfie with valid gesture. | Moves to Age assurance (`1.015`) — NOT directly to discovery. |
+
+- **Expected Final UI State:** Live selfie submitted (`PENDING` or `APPROVED`); user proceeds to `1.015`.
+- **Expected Frontend Navigation:** Follows approved transition on `Live selfie (`1.014`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** `POST /api/v1/profile/verification/challenge` (5m TTL, single-use) and `/submit` (5/hr rate limit).
+- **Expected Database Changes:** Creates `VerificationRecord(LIVE_SELFIE)` with actual status and provider confidence.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Complete live liveness selfie check; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Selfie bytes size-capped (5MB), JPEG/PNG magic-byte checked, never publicly exposed.
+- **Story-Specific Negative Scenarios:** Replay consumed challenge; 6th attempt in 1 hour (`429`); dark frame; multiple faces.
+- **Story-Specific Cancellation Behavior:** Back returns to `1.013` clearing temporary capture.
+- **Story-Specific Failure & Recovery:** Upload timeout keeps challenge valid until expiry and offers Retry.
 - **Existing Automated Test Coverage:** backend/tests/photoVerification.test.ts (challenge, replay, 5/hr rate limit)
-- **Missing Test Coverage:** None
-- **Linked Decisions / Risks:** Decisions: `PD-004` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Fail-closed MediaPipe model-load handling; authoritative server-side liveness gesture validation
+- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-008`
+- **Related Product Decisions:** `PD-004` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.015 — Age assurance (`1.015`)
 
 - **Test Case ID:** `TC-1.015`
-- **Related User Story ID:** `1.015` (Flowbook p. 6, User Stories p. 10)
+- **Related User Story:** `1.015` — Age assurance
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 6; `MeetNow_R1_User_Stories.pdf` p. 10
 - **Workflow:** Verification
-- **Test Case Name:** Verify Age assurance core workflow and recovery behavior
-- **Objective:** Validate that Age assurance fulfills: Verify adult eligibility via approved method.
-- **Priority:** `P0` | **Target Phase:** Phase 4
-- **Preconditions:** Test user meets prerequisite workflow state (1.014;PD-002); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/profile/kyc/submit`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Age assurance screen` (`1.015`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Age assurance`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/profile/kyc/submit` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `KycVerification` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Age Assurance`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Age Assurance` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Age assurance behavior, validations, and recovery
+- **Specific Test Objective:** Verify adult eligibility via approved method
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 4
+- **Preconditions:** Live selfie completed (`1.014`); isolated mock age-assurance vendor configured (`PD-002`).
+- **Concrete Test Data:** Pass adult result; fail/inconclusive result; underage result.
+- **Exact Entry Point:** Age assurance (`1.015`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Review privacy notice and approved method description. | Privacy notice clearly explains what data is checked and retention. |
+| 2 | Submit with isolated mock returning `PENDING`. | Advances to Review status (`1.016`) showing `Pending` — discovery remains blocked. |
+| 3 | Submit with isolated mock returning `ASSURED`. | Advances to `1.016` / `1.019` with authoritative approval recorded. |
+| 4 | Submit with isolated mock returning underage failure. | Routes to `1.010` Age restriction and blocks discovery. |
+
+- **Expected Final UI State:** Authoritative age-assurance status stored; discovery only unlocked when both checks pass.
+- **Expected Frontend Navigation:** Follows approved transition on `Age assurance (`1.015`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Real vendor adapter (replacing `DevMockKycProvider`) enforces authoritative `ASSURED`/`PENDING`/`FAILED`.
+- **Expected Database Changes:** Writes `VerificationRecord(AGE_ASSURANCE)` separately from `LIVE_SELFIE`.
+- **Expected Real-Time Behavior:** Webhook/status update triggers push or UI refresh when async review finishes.
+- **Specific Validation Rules:** Verify adult eligibility via approved method; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Raw ID documents never stored in public buckets or exposed to other users.
+- **Story-Specific Negative Scenarios:** Mock auto-approve must fail closed in production config (`NODE_ENV=production`).
+- **Story-Specific Cancellation Behavior:** Back cancels submission without marking age assured.
+- **Story-Specific Failure & Recovery:** Vendor 503 shows `1.093` Retry and does not approve user.
 - **Existing Automated Test Coverage:** backend/tests/proximityDating.test.ts (mock KYC only — must replace)
-- **Missing Test Coverage:** Real approved age-assurance provider + privacy notice + UI
-- **Linked Decisions / Risks:** Decisions: `PD-002` | Risks: `TR-004`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Real approved age-assurance provider + privacy notice + UI
+- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-008`
+- **Related Product Decisions:** `PD-002` | **Related Technical Risks:** `TR-004`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.016 — Review status (`1.016`)
 
 - **Test Case ID:** `TC-1.016`
-- **Related User Story ID:** `1.016` (Flowbook p. 6, User Stories p. 10)
+- **Related User Story:** `1.016` — Review status
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 6; `MeetNow_R1_User_Stories.pdf` p. 10
 - **Workflow:** Verification
-- **Test Case Name:** Verify Review status core workflow and recovery behavior
-- **Objective:** Validate that Review status fulfills: Show Pending/approved/rejected/appeal status.
-- **Priority:** `P0` | **Target Phase:** Phase 4
-- **Preconditions:** Test user meets prerequisite workflow state (1.015); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Review status screen` (`1.016`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Review status`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `VerificationRecord` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Photo Verification;Age Assurance`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Photo Verification;Age Assurance` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Review status behavior, validations, and recovery
+- **Specific Test Objective:** Show Pending/approved/rejected/appeal status
+- **Priority:** `P0` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 4
+- **Preconditions:** User submitted selfie (`1.014`) and age assurance (`1.015`).
+- **Concrete Test Data:** States: `PENDING`, `APPROVED`, `REJECTED`.
+- **Exact Entry Point:** Review status (`1.016`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.016` while status is `PENDING` and tap `Check status`. | Displays `Pending`; attempting to enter discovery returns `403`. |
+| 2 | Set mock status to `REJECTED` and tap `Check status`. | Displays `Rejected` with `appeal` (`1.018`) and retry (`1.017`) actions. |
+| 3 | Set mock status to `APPROVED` (both checks) and tap `Check status`. | Navigates to Verified (`1.019`). |
+
+- **Expected Final UI State:** User accurately routed according to authoritative status.
+- **Expected Frontend Navigation:** Follows approved transition on `Review status (`1.016`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Reads authoritative `VerificationRecord` statuses server-side.
+- **Expected Database Changes:** No DB mutation on read-only status check.
+- **Expected Real-Time Behavior:** Optional push/socket notification when async review changes state.
+- **Specific Validation Rules:** Show Pending/approved/rejected/appeal status; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Internal reviewer notes never leaked to user UI.
+- **Story-Specific Negative Scenarios:** Only 1 of 2 checks approved keeps user blocked from discovery.
+- **Story-Specific Cancellation Behavior:** Back/Exit safely preserves pending status across app restarts.
+- **Story-Specific Failure & Recovery:** Network error during `Check status` keeps previous known status (`PENDING`/`REJECTED`), never assumes `APPROVED`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Review status UI + async status polling/push
-- **Linked Decisions / Risks:** Decisions: `PD-002;PD-003` | Risks: `TR-004`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Review status UI + async status polling/push
+- **Related Boundary Test IDs:** `TC-BND-007;TC-BND-047`
+- **Related Product Decisions:** `PD-002;PD-003` | **Related Technical Risks:** `TR-004`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`

@@ -5,127 +5,136 @@
 ## TC-1.064 — Report status (`1.064`)
 
 - **Test Case ID:** `TC-1.064`
-- **Related User Story ID:** `1.064` (Flowbook p. 19, User Stories p. 35)
+- **Related User Story:** `1.064` — Report status
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 19; `MeetNow_R1_User_Stories.pdf` p. 35
 - **Workflow:** Moderation and feedback
-- **Test Case Name:** Verify Report status core workflow and recovery behavior
-- **Objective:** Validate that Report status fulfills: View Received/review/support status of reports.
-- **Priority:** `P1` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.062;PD-020); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Report status screen` (`1.064`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Report status`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `SafetyReport` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Report & Moderation`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Report & Moderation` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Report status behavior, validations, and recovery
+- **Specific Test Objective:** View Received/review/support status of reports
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** User previously submitted a `SafetyReport` (`1.062`).
+- **Concrete Test Data:** Report in `RECEIVED`, `UNDER_REVIEW`, `RESOLVED`.
+- **Exact Entry Point:** Report status (`1.064`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.064` Report status. | Displays submitted report status (`Received` / `review` / `resolved`) and `support` link. |
+| 2 | Tap `View status` on a report. | Shows current status timeline without exposing internal moderator notes. |
+
+- **Expected Final UI State:** Accurate status visibility.
+- **Expected Frontend Navigation:** Follows approved transition on `Report status (`1.064`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `GET /api/v1/safety/reports` returns only reporter-owned reports.
+- **Expected Database Changes:** Read-only query.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** View Received/review/support status of reports; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Reporter privacy preserved.
+- **Story-Specific Negative Scenarios:** Attempting to read another user report returns `403`.
+- **Story-Specific Cancellation Behavior:** Back returns to Safety center.
+- **Story-Specific Failure & Recovery:** Empty state shows `1.094`; error shows `1.093`.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Report status screen + GET endpoint
-- **Linked Decisions / Risks:** Decisions: `PD-020` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Report status screen + GET endpoint
+- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Product Decisions:** `PD-020` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.065 — Appeal moderation (`1.065`)
 
 - **Test Case ID:** `TC-1.065`
-- **Related User Story ID:** `1.065` (Flowbook p. 19, User Stories p. 35)
+- **Related User Story:** `1.065` — Appeal moderation
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 19; `MeetNow_R1_User_Stories.pdf` p. 35
 - **Workflow:** Moderation and feedback
-- **Test Case Name:** Verify Appeal moderation core workflow and recovery behavior
-- **Objective:** Validate that Appeal moderation fulfills: Appeal moderation decision with reason and evidence.
-- **Priority:** `P1` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.064;PD-020); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Appeal moderation screen` (`1.065`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Appeal moderation`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `SafetyReport` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Report & Moderation`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Report & Moderation` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Appeal moderation behavior, validations, and recovery
+- **Specific Test Objective:** Appeal moderation decision with reason and evidence
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** A moderation decision exists on user account/report (`PD-020`).
+- **Concrete Test Data:** Appeal reason `"Misidentified account"`, optional evidence image.
+- **Exact Entry Point:** Appeal moderation (`1.065`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Enter reason and attach evidence, tap `Submit`. | Saves appeal and displays submitted review state. |
+| 2 | Attempt to submit with empty reason. | Validation error blocks submit. |
+
+- **Expected Final UI State:** Moderation appeal queued for review.
+- **Expected Frontend Navigation:** Follows approved transition on `Appeal moderation (`1.065`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `POST /api/v1/safety/appeals` validates reason and links decision ID.
+- **Expected Database Changes:** Updates `SafetyReport.appeal` with `submittedAt`.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Appeal moderation decision with reason and evidence; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Evidence stored privately for authorized reviewers only.
+- **Story-Specific Negative Scenarios:** Duplicate active appeal blocked.
+- **Story-Specific Cancellation Behavior:** Back cancels cleanly.
+- **Story-Specific Failure & Recovery:** Offline error retains draft and offers Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Moderation appeal UI + API
-- **Linked Decisions / Risks:** Decisions: `PD-020` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Moderation appeal UI + API
+- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Product Decisions:** `PD-020` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.066 — Private date feedback (`1.066`)
 
 - **Test Case ID:** `TC-1.066`
-- **Related User Story ID:** `1.066` (Flowbook p. 19, User Stories p. 36)
+- **Related User Story:** `1.066` — Private date feedback
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 19; `MeetNow_R1_User_Stories.pdf` p. 36
 - **Workflow:** Moderation and feedback
-- **Test Case Name:** Verify Private date feedback core workflow and recovery behavior
-- **Objective:** Validate that Private date feedback fulfills: Submit private Meet again?/respectful? or skip.
-- **Priority:** `P2` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.055); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `/api/v1/dates/:dateId/feedback`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `DateFeedbackModal` (`1.066`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Private date feedback`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `/api/v1/dates/:dateId/feedback` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `PrivateFeedback` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Private Feedback`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Private Feedback` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Private date feedback behavior, validations, and recovery
+- **Specific Test Objective:** Submit private Meet again?/respectful? or skip
+- **Priority:** `P2` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** User completed a date (`1.055`).
+- **Concrete Test Data:** `Meet again?`: Yes; `Respectful?`: Yes; or `Skip`.
+- **Exact Entry Point:** Private date feedback (`1.066`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.066` after ending date and tap `Skip`. | Skips cleanly without penalty or prompting partner. |
+| 2 | Open feedback for another completed date, answer both questions, tap `Submit`. | Saves private feedback. |
+| 3 | Verify from partner account. | Partner **never** sees feedback answers. |
+
+- **Expected Final UI State:** Feedback recorded privately or skipped.
+- **Expected Frontend Navigation:** Follows approved transition on `Private date feedback (`1.066`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `POST /dates/:dateId/feedback` stores private record (unique `{datePlanId, userId}`).
+- **Expected Database Changes:** Inserts `PrivateFeedback` with `skipped` boolean.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** Submit private Meet again?/respectful? or skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Strictly confidential; never revealed to partner.
+- **Story-Specific Negative Scenarios:** Duplicate submission updates/rejects cleanly.
+- **Story-Specific Cancellation Behavior:** `Skip` closes modal cleanly.
+- **Story-Specific Failure & Recovery:** Offline failure retains selections with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Wire private feedback to End Date & History with Skip
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Wire private feedback to End Date & History with Skip
+- **Related Boundary Test IDs:** `TC-BND-041`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
 
 ## TC-1.067 — Date history (`1.067`)
 
 - **Test Case ID:** `TC-1.067`
-- **Related User Story ID:** `1.067` (Flowbook p. 19, User Stories p. 36)
+- **Related User Story:** `1.067` — Date history
+- **Specification Document & Page:** `MeetNow_R1_Master_Screen_Flowbook.pdf` p. 19; `MeetNow_R1_User_Stories.pdf` p. 36
 - **Workflow:** Moderation and feedback
-- **Test Case Name:** Verify Date history core workflow and recovery behavior
-- **Objective:** Validate that Date history fulfills: View Completed/cancelled/no-show dates and report.
-- **Priority:** `P1` | **Target Phase:** Phase 14
-- **Preconditions:** Test user meets prerequisite workflow state (1.055;1.062); isolated test DB & mock external providers configured.
-- **Required Test Data:** Valid test user(s) matching eligibility/verification rules; valid and invalid payloads for `Client-only / proposed API`.
-- **Step-by-Step User Actions:**
-  1. Navigate to `Proposed Date history screen` (`1.067`).
-  2. Review displayed information and controls required by the Release 1 specification.
-  3. Enter/select valid inputs and trigger the primary action.
-  4. Repeat with invalid inputs and with network offline to verify validation and recovery.
-- **Expected Frontend Behavior:** Renders required controls for `Date history`; validates inputs before proceeding; shows loading state (`1.092`) without duplicate submit; never displays success for failed actions.
-- **Expected Backend Behavior:** Endpoint(s) `Client-only / proposed API` enforce authentication, eligibility, privacy, and business rules server-side; returns appropriate 2xx/4xx/5xx codes.
-- **Expected Database Outcome:** Entities `DatePlan` updated only upon confirmed server success; no partial/unconfirmed writes.
-- **Expected Real-Time Behavior:** Applicable state transitions (`Confirmed Date`) emit/handle Socket.IO updates cleanly or recover on reconnect.
-- **Required Validations:** Server & client enforce all explicit R1 rules (adults >=18, <=3 km new-person discovery, mutual consent, honest error states).
-- **Privacy and Consent Expectations:** No PII/exact coordinates leaked; user consent honored and revocable where applicable.
-- **Negative Scenarios:** Invalid input rejected with plain-English message; unauthorized/blocked actor receives `403`; duplicate rapid taps do not create duplicate records.
-- **Edge Cases:** Boundary values (see linked `TC-BND-*` cases where applicable); empty state (`1.094`); missing optional fields.
-- **Failure and Recovery Behavior:** Network/server failure shows `1.093` Error/Offline recovery, retains safe unfinished drafts, and offers Retry / Back / Help (`1.086`).
-- **Expected Final State:** Confirmed transition per `Confirmed Date` recorded; user advances only when required approvals succeed.
-- **Test Layer:** Unit, Component, API, Integration, End-to-end
+- **Test Case Name:** Verify Date history behavior, validations, and recovery
+- **Specific Test Objective:** View Completed/cancelled/no-show dates and report
+- **Priority:** `P1` | **Test Layer:** Unit, Component, API, Integration, E2E | **Implementation Phase:** Phase 14
+- **Preconditions:** User has 1 `COMPLETED`, 1 `CANCELLED`, and 1 `NO_SHOW` date.
+- **Concrete Test Data:** Past date records.
+- **Exact Entry Point:** Date history (`1.067`).
+
+| Step | User Action | Expected Result |
+|---|---|---|
+| 1 | Open `1.067`. | Lists `Completed`, `cancelled`, and `no-show` dates accurately. |
+| 2 | Tap `View date` on a completed date and select `report`. | Opens Report (`1.062`) pre-linked to that `datePlanId` even if unmatched. |
+
+- **Expected Final UI State:** Past dates browsable with post-date reporting preserved.
+- **Expected Frontend Navigation:** Follows approved transition on `Date history (`1.067`).` or returns to originating screen on Back/Cancel.
+- **Expected Backend Behavior:** Proposed `GET /dates/history` returns participant-scoped terminal `DatePlan` docs.
+- **Expected Database Changes:** Read-only query.
+- **Expected Real-Time Behavior:** NOT_APPLICABLE.
+- **Specific Validation Rules:** View Completed/cancelled/no-show dates and report; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Privacy & Consent Expectations:** Only participant history visible.
+- **Story-Specific Negative Scenarios:** Empty state shown when no past dates exist (`1.094`).
+- **Story-Specific Cancellation Behavior:** Back returns to Me / Profile.
+- **Story-Specific Failure & Recovery:** Offline error shows `1.093` with Retry.
 - **Existing Automated Test Coverage:** None (no automated test coverage yet)
-- **Missing Test Coverage:** Date history screen + GET endpoint + report link
-- **Linked Decisions / Risks:** Decisions: `None` | Risks: `None`
-- **Execution Status:** `NOT_STARTED`
-- **Acceptance Result:** `PENDING`
+- **Missing Automated Coverage:** Date history screen + GET endpoint + report link
+- **Related Boundary Test IDs:** `TC-BND-042`
+- **Related Product Decisions:** `None` | **Related Technical Risks:** `None`
+- **Execution Status:** `NOT_STARTED` | **Acceptance Result:** `PENDING`
