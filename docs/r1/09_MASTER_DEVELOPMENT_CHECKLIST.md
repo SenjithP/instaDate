@@ -1,0 +1,269 @@
+# MeetNow Release 1 — Master Development Checklist (`09_MASTER_DEVELOPMENT_CHECKLIST.md`)
+
+**Document ID:** `09_MASTER_DEVELOPMENT_CHECKLIST`  
+**Status:** Phase 0 Complete | Phases 1–20 Pending Authorization  
+**Rule:** Never check off a task without verified implementation and test evidence.
+
+---
+
+## Phase 0 — Project Preparation and Architecture Planning
+- **Objective:** Inspect baseline, review R1 PDFs, document architecture, create backup & Git branch/tag.
+- **Checklist:**
+  - [x] `0.1` Inspect repository and development baseline (`00_PROJECT_BASELINE.md`).
+  - [x] `0.2` Review both finalized Release 1 documents (`01_RELEASE_1_REQUIREMENTS.md`).
+  - [x] `0.3` Identify and document all discrepancies (`02_GAP_ANALYSIS.md`).
+  - [x] `0.4` Create and verify safe local backup (`03_BACKUP_AND_RECOVERY.md`).
+  - [x] `0.5` Create baseline tag `meetnow-r1-pre-development` and branch `codex/release-1-development` (`04_GIT_STRATEGY.md`).
+  - [x] `0.6` Finalize proposed database architecture (`05_DATABASE_ARCHITECTURE.md`).
+  - [x] `0.7` Define all 34 state transitions (`06_STATE_TRANSITIONS.md`).
+  - [x] `0.8` Identify reusable and obsolete functionality (`07_COMPONENT_AND_MODULE_INVENTORY.md`).
+  - [x] `0.9` Establish 95-story traceability matrix (`08_REQUIREMENTS_TRACEABILITY_MATRIX.md`, `.csv`).
+  - [x] `0.10` Establish development roadmap (`09_MASTER_DEVELOPMENT_CHECKLIST.md`).
+  - [x] `0.11` Establish QA and acceptance-testing standards (`10_QA_TEST_STRATEGY.md`, `11_ACCEPTANCE_TEST_CASES.md`).
+  - [x] `0.12` Perform Phase 0 completion verification (`16_PHASE_0_COMPLETION_REPORT.md`).
+- **Exit Criteria / Approval Checkpoint:** User reviews Phase 0 report & approves Phase 1 start.
+
+### Phase 0.1 — Final Documentation Corrections, Validation & Sign-Off
+- [x] `0.1.1` Verify existing baseline, Git state, backup, and tracked sensitive files.
+- [x] `0.1.2` Correct user-story alignment classifications (`3` aligned, `36` partial, `32` drifted, `24` missing) and `1.004` change-contact note.
+- [x] `0.1.3` Repair and expand `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` (95 unique rows, 35 cols, zero CSV errors).
+- [x] `0.1.4` Expand `05_DATABASE_ARCHITECTURE.md` (unapproved assumptions, entity perms, detailed migration/rollback).
+- [x] `0.1.5` Expand all 34 state machines under `docs/r1/state-machines/` indexed by `06_STATE_TRANSITIONS.md`.
+- [x] `0.1.6` Generate complete file-level inventory (`07_FILE_LEVEL_INVENTORY.csv`, 226 source & test files).
+- [x] `0.1.7` Generate 95 individual primary acceptance test cases (`acceptance-tests/01..24_*.md`) + 48 boundary cases = 143 cases.
+- [x] `0.1.8` Reconcile product decisions (`PD-001`–`PD-026`) & phase dependencies (unblock Phase 1).
+- [x] `0.1.9` Expand Phase 1 P0 safeguards and Phase 0–20 exit criteria.
+- [x] `0.1.10` Standardize `D:\user_stories\` paths, checksums, and tracked-secrets notice.
+- [x] `0.1.11` Run programmatic cross-document consistency validation (`17_PHASE_0_1_VALIDATION_REPORT.md`).
+- [x] `0.1.12` Update `README.md`, `15_DEVELOPMENT_PROGRESS.md`, and `16_PHASE_0_COMPLETION_REPORT.md`.
+- [x] `0.1.13` Create documentation-only Git checkpoint commit (`docs(r1): finalize phase 0 architecture, traceability and QA baseline`).
+
+---
+
+## Phase 1 — Backend Architecture, Consolidation & Critical Safeguards
+- **Objective:** Eliminate P0 safety/data-integrity bugs, consolidate duplicate backend domains, enforce 3 km cap, persistent matches, and safe pause/consent guards.
+- **Stories:** Cross-cutting (`1.020`, `1.028`, `1.030`, `1.033`, `1.034`, `1.038`, `1.041`, `1.050`, `1.051`, `1.052`, `1.053`, `1.056`, `1.057`, `1.059`, `1.062`, `1.063`, `1.081`, `1.091`).
+- **Hard Dependencies:** Phase 0.1 completion & user approval.
+- **Soft Dependencies (Do NOT block Phase 1):** `PD-005` (final GPS accuracy threshold), `PD-010` (final venue provider), `PD-017` (final unanswered check-in escalation policy), `PD-011` (final compass duration).
+- **Checklist:**
+  - [ ] `1.1` **Backend / Jobs:** Remove `ALL_GOOD` auto-recording in `backend/src/jobs/proximityJobs.ts:81-85`; record `UNANSWERED`.
+  - [ ] `1.2` **Backend / Jobs:** Remove `runMatchFirstMessageExpirySweep` and `firstMessageExpiresAt` so existing matches persist remotely.
+  - [ ] `1.3` **Backend / Radar & Users:** Enforce strict `<= 3,000 m` discovery cap in `radar.service.ts`, `user.model.ts`, and `discover.schemas.ts`; remove `MIN_RADAR_METERS=0` hardcode.
+  - [ ] `1.4` **Backend / Interests:** Set pending interest TTL to **15 minutes** (`15 * 60 * 1000`) and add `WITHDRAWN` status.
+  - [ ] `1.5` **Backend / Discovery:** Remove mandatory `emergencyContact` check from `discovery.service.ts:33-43`.
+  - [ ] `1.6` **Backend / Discovery & Settings:** Enforce `isPaused` guard in `discovery.service.start()` and stop active `DiscoverySession` on pause (`TR-016`).
+  - [ ] `1.7` **Backend & Frontend / Compass:** Stop 5s `POST updateLocationConsent(true)` silent renewal in `location-share/[matchId].tsx:184-202`; use read-only `GET` (`TR-015`).
+  - [ ] `1.8` **Backend / Safety & SOS:** Remove fabricated Bengaluru fallback coords (`TR-002`), stop `DevLogAlertDispatcher` from returning fake `SENT` (`TR-003`), add `expiresAt` check on safety links.
+  - [ ] `1.9` **Backend / DB:** Introduce consolidated `DatePlan`, `DateModeSession`, `TrustedContact`, `SafetyReport`, `Block`, `VerificationRecord` schemas.
+  - [ ] `1.10` **Backend / Safety:** Split `BlockReport` into independent `Block` and `SafetyReport` (supporting post-unmatch reporting).
+  - [ ] `1.11` **Backend / Monetization Isolation:** Remove `isPremium` blur gate from Likes (`1.033`) and isolate out-of-scope paid endpoints (`1.091`).
+  - [ ] `1.12` **Frontend / Lint:** Resolve pre-existing 22 ESLint errors in `frontend/src/`.
+- **Tests:** Backend unit/integration tests for 3 km cap, 15m interest expiry, persistent matches, unanswered check-in, decoupled block/report.
+- **Exit Criteria:** `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 backend tests pass.
+
+---
+
+## Phase 2 — Authentication and Account Recovery
+- **Objective:** Align Account Access (`1.001`–`1.004`) and Account Recovery (`1.005`–`1.008`).
+- **Stories:** `1.001`–`1.008` | **Dependencies:** Phase 1, `PD-001`.
+- **Checklist:**
+  - [ ] `2.1` **Frontend:** Add independent Phone SMS option to `WelcomeScreen.tsx` & `AuthSheetModal.tsx` (`1.001`, `1.003`).
+  - [ ] `2.2` **Frontend:** Expose Email+Password sign-in/register + `forgot password` link in `AuthSheetModal.tsx` (`1.002`).
+  - [ ] `2.3` **Backend & Frontend:** Implement Phone SMS OTP channel + `change contact` (`1.003`, `1.004`).
+  - [ ] `2.4` **Backend & Frontend:** Implement `POST /auth/password/forgot` and `/auth/password/reset` + screens (`1.005`, `1.006`).
+  - [ ] `2.5` **Frontend:** Implement `Session expired` screen preserving safe drafts (`1.007`).
+  - [ ] `2.6` **Backend & Frontend:** Implement `GET/DELETE /auth/sessions` + `Device sessions` screen (`1.008`).
+- **Exit Criteria:** All 8 auth/recovery stories pass unit, integration, and E2E checks.
+
+---
+
+## Phase 3 — Onboarding and Eligibility
+- **Objective:** Align Basic Details, Age Restriction, Community Rules, and 1-Photo Minimum (`1.009`–`1.012`).
+- **Stories:** `1.009`–`1.012` | **Dependencies:** Phase 2.
+- **Checklist:**
+  - [ ] `3.1` **Backend & Frontend:** Implement `1.010` Age Restriction block screen + persisted underage lock (`<18`) + support link.
+  - [ ] `3.2` **Backend & Frontend:** Implement `1.011` Community Rules screen & `communityRulesAcceptedAt` server gate.
+  - [ ] `3.3` **Backend & Frontend:** Update `mediaPromptsSchema.ts`, `profile.schemas.ts`, and `user.repository.ts` to allow **1 photo minimum** (up to 4) and make prompts optional (`1.012`).
+- **Exit Criteria:** `<18` blocked, `18` today allowed, community rules enforced, 1-photo upload completes onboarding step.
+
+---
+
+## Phase 4 — Identity and Age Verification
+- **Objective:** Align Camera Permission, Live Selfie, Real Age Assurance, Review Status, and Appeals (`1.013`–`1.019`).
+- **Stories:** `1.013`–`1.019` | **Dependencies:** Phase 3, `PD-002`, `PD-003`, `PD-004`.
+- **Checklist:**
+  - [ ] `4.1` **Frontend:** Sequence `1.013` Camera Permission directly before `1.014` Live Selfie.
+  - [ ] `4.2` **Backend & Frontend:** Replace `DevMockKycProvider` with approved Age Assurance provider + privacy notice (`1.015`).
+  - [ ] `4.3` **Backend & Frontend:** Implement `1.016` Review Status (`PENDING`/`APPROVED`/`REJECTED`) ensuring pending != approved.
+  - [ ] `4.4` **Backend & Frontend:** Implement `1.017` Verification Failed (retry + alternate method) and `1.018` Appeal Verification.
+  - [ ] `4.5` **Frontend:** Add explicit `"no safety guarantee"` notice on `1.019` Verified screen.
+- **Exit Criteria:** Pending/failed verification never grants discovery access; appeal flow works end-to-end.
+
+---
+
+## Phase 5 — Home and Location
+- **Objective:** Align Live Home, Location Permission, Location Unavailable, and <=3 km Explore (`1.020`–`1.023`).
+- **Stories:** `1.020`–`1.023` | **Dependencies:** Phase 4, `PD-005`.
+- **Checklist:**
+  - [ ] `5.1` **Frontend:** Remove mandatory emergency contact gate from `HomeControlCentreScreen.tsx` (`1.020`).
+  - [ ] `5.2` **Frontend:** Add pre-discovery `1.021` Location Permission & `1.022` Location Unavailable screens (keeping existing chats).
+  - [ ] `5.3` **Backend & Frontend:** Mount `1.023` Explore (non-broadcasting browse strictly `<= 3 km`), retiring >3 km `DiscoverScreen` behavior.
+- **Exit Criteria:** Discovery works without trusted contact; denied/stale GPS blocks discovery while keeping chats.
+
+---
+
+## Phase 6 — Intentions and Availability
+- **Objective:** Implement R1 Intentions, More Intentions, Relationship Preferences, and Availability (`1.024`–`1.027`).
+- **Stories:** `1.024`–`1.027` | **Dependencies:** Phase 5, `PD-006`, `PD-007`.
+- **Checklist:**
+  - [ ] `6.1` **Backend & Frontend:** Implement `1.024` Intentions & `1.025` More Intentions screens + `User` fields.
+  - [ ] `6.2` **Backend & Frontend:** Implement `1.026` Relationship Preferences (`structure`, `reciprocal preferences`).
+  - [ ] `6.3` **Backend & Frontend:** Add `Now` / `15` / `30` / `60 minutes` availability + activity selector to `1.027`.
+- **Exit Criteria:** All 4 intent/availability screens persist and feed into `Go Live`.
+
+---
+
+## Phase 7 — Discovery and Radar
+- **Objective:** Align Live Radar (`<= 3 km`), Nearby Profile, Filters (`max 3 km`), Empty State, and Session Ended (`1.028`–`1.032`).
+- **Stories:** `1.028`–`1.032` | **Dependencies:** Phase 6, `PD-024`.
+- **Checklist:**
+  - [ ] `7.1` **Frontend & Backend:** Update `ProximityRadarScreen.tsx` and `radar.service.ts` for `<= 3 km` coarse distance (`1.028`).
+  - [ ] `7.2` **Frontend:** Display R1 intentions on `NearbyProfileModal.tsx` (`1.029`).
+  - [ ] `7.3` **Frontend & Backend:** Wire `1.030` Filters (`max 3 km`) to Radar & Explore.
+  - [ ] `7.4` **Frontend:** Add `Adjust filters`, `local future plans`, `existing chats` to `1.031` No Nearby People; add `1.032` Live Session Ended screen.
+- **Exit Criteria:** Boundary tests at 2,999 m / 3,000 m / 3,001 m pass; paused/blocked users excluded.
+
+---
+
+## Phase 8 — Likes, Interests and Matching
+- **Objective:** Unhide free Likes, enforce 15-min Interest Sent with Withdraw, and Interest Expired (`1.033`–`1.035`).
+- **Stories:** `1.033`–`1.035` | **Dependencies:** Phase 7.
+- **Checklist:**
+  - [ ] `8.1` **Frontend & Backend:** Unhide `Likes` tab, remove `isPremium` blur gate, enforce mutual eligibility & `<= 3 km` (`1.033`).
+  - [ ] `8.2` **Backend & Frontend:** Add `POST /api/v1/interest/:id/withdraw` + 15-min pending countdown UI (`1.034`).
+  - [ ] `8.3` **Frontend:** Implement `1.035` Interest Expired recovery screen.
+- **Exit Criteria:** Free Likes work; pending interest expires at 15 min; withdraw cancels cleanly.
+
+---
+
+## Phase 9 — Chat and Communication
+- **Objective:** Align Mutual Match, Chats List, persistent Conversation, and Chat Options (`1.036`–`1.039`).
+- **Stories:** `1.036`–`1.039` | **Dependencies:** Phase 8.
+- **Checklist:**
+  - [ ] `9.1` **Frontend:** Remove 15m/30m match countdowns from `ProximityMatchModal.tsx` & `MatchModal.tsx` (`1.036`).
+  - [ ] `9.2` **Frontend & Backend:** Remove `FIRST_MESSAGE_TIMEOUT` alerts in `chat/[matchId].tsx`; verify remote chat `> 3 km` (`1.038`).
+  - [ ] `9.3` **Backend & Frontend:** Add `Mute` conversation option and planned-dates filter (`1.037`, `1.039`).
+- **Exit Criteria:** Matches never auto-expire; remote messaging works; mute persists.
+
+---
+
+## Phase 10 — Date Planning
+- **Objective:** Consolidate `dates` and `meetups` into unified Planning & Branches (`1.040`–`1.047`).
+- **Stories:** `1.040`–`1.047` | **Dependencies:** Phase 9, `PD-008`, `PD-009`, `PD-010`.
+- **Checklist:**
+  - [ ] `10.1` **Frontend & Backend:** Build `1.040` Meet Now or Later (time, activity, budget) & `1.041` real Venue Options (no fabricated venues).
+  - [ ] `10.2` **Frontend & Backend:** Build `1.042` Date Proposal, `1.043` Incoming Invite, `1.044` Counterproposal, `1.045` Declined/Expired.
+  - [ ] `10.3` **Frontend & Backend:** Build `1.046` Confirmed Date (mutual approval required) & `1.047` Upcoming Dates list.
+- **Exit Criteria:** Sending invite does not confirm date; revisions require mutual approval; real venue failure handled cleanly.
+
+---
+
+## Phase 11 — Arrival and Compass
+- **Objective:** Implement Directions, independent Arrival Status, and Compass Consent/Active (`1.048`–`1.051`).
+- **Stories:** `1.048`–`1.051` | **Dependencies:** Phase 10, `PD-011`.
+- **Checklist:**
+  - [ ] `11.1` **Frontend & Backend:** Add leave-time/route summary (`1.048`) and independent per-user `En route`/`arrived`/`cancel` (`1.049`).
+  - [ ] `11.2` **Frontend & Backend:** Align `1.050` Compass Consent (no silent renewal on GPS refresh, immediate revocation) & `1.051` Compass Active.
+- **Exit Criteria:** One-sided consent never shares direction; revocation stops immediately.
+
+---
+
+## Phase 12 — Safety Infrastructure
+- **Objective:** Unify Safety Center, Trusted Contacts, Share Date Plan, SOS, SOS Status, and Live Safety Link (`1.056`–`1.061`).
+- **Stories:** `1.056`–`1.061` | **Dependencies:** Phase 1, `PD-012`–`PD-016`.
+- **Checklist:**
+  - [ ] `12.1` **Backend & Frontend:** Unify `SafetyCenterScreen` & `TrustedContacts` with add/edit/remove & real contact consent (`1.056`, `1.057`).
+  - [ ] `12.2` **Backend & Frontend:** Upgrade `1.058` Share Date Plan with contact picker, selectable expiry, and immediate revocation.
+  - [ ] `12.3` **Backend & Frontend:** Remove Bengaluru fallback coords, integrate regional emergency numbers, real SOS delivery status (`Sent`/`failed`), and revocable `1.061` Live Safety Link (`1.059`–`1.061`).
+- **Exit Criteria:** Failed SOS never shows success; cancelled SMS/revoked link stops access; no hardcoded fallback coords.
+
+---
+
+## Phase 13 — Date Mode
+- **Objective:** Implement explicit Date Mode start, honest 20-min Check-In, Fake Call, and End Date (`1.052`–`1.055`).
+- **Stories:** `1.052`–`1.055` | **Dependencies:** Phase 11, Phase 12, `PD-017`.
+- **Checklist:**
+  - [ ] `13.1` **Backend & Frontend:** Require explicit `Start date` action (`1.052`); stop auto-activating on venue confirm.
+  - [ ] `13.2` **Backend & Frontend:** Fix 20-min check-in (`1.053`) so unanswered never becomes `ALL_GOOD`; preserve `1.054` Fake Call.
+  - [ ] `13.3` **Frontend & Backend:** Update `1.055` End Date to allow ending without reaching home + report link.
+- **Exit Criteria:** Explicit start/end; 20m check-in & unanswered escalation verified.
+
+---
+
+## Phase 14 — Moderation and Date History
+- **Objective:** Decouple Report/Block, add post-unmatch Report, Report Status, Appeal, Feedback, Date History, Unmatch (`1.062`–`1.067`, `1.084`).
+- **Stories:** `1.062`–`1.067`, `1.084` | **Dependencies:** Phase 13, `PD-020`.
+- **Checklist:**
+  - [ ] `14.1` **Frontend & Backend:** Decouple `1.062` Report & `1.063` Block Confirmation; enable reporting after `1.084` Unmatch.
+  - [ ] `14.2` **Frontend & Backend:** Implement `1.064` Report Status, `1.065` Appeal Moderation, `1.066` Private Date Feedback, `1.067` Date History.
+- **Exit Criteria:** Report without block works; post-unmatch report works; feedback is private & skippable.
+
+---
+
+## Phase 15 — Profile Management
+- **Objective:** Implement Edit Essentials, Media Manager (1–4), and Optional Profile sections (`1.068`–`1.075`).
+- **Stories:** `1.068`–`1.075` | **Dependencies:** Phase 3, `PD-018`, `PD-019`.
+- **Checklist:**
+  - [ ] `15.1` **Frontend & Backend:** Implement `1.069` Edit Essentials and `1.070` Media Manager (add/reorder/delete 1–4 photos).
+  - [ ] `15.2` **Frontend & Backend:** Make `1.072` About Me, `1.073` Date Vibes, `1.074` Lets Chat, `1.075` Personal Details optional & skippable.
+- **Exit Criteria:** Post-onboarding photo reorder/delete (min 1) and optional prompt skip verified.
+
+---
+
+## Phase 16 — Settings and Account Controls
+- **Objective:** Implement Privacy, Notifications (quiet hours), Accessibility, Blocked List confirm, Pause, Export, Delete, Logout (`1.076`–`1.083`, `1.085`).
+- **Stories:** `1.076`–`1.083`, `1.085` | **Dependencies:** Phase 14, `PD-021`, `PD-022`.
+- **Checklist:**
+  - [ ] `16.1` **Frontend & Backend:** Add `visibility`/`lastActive` (`1.077`), `promotions`/`quietHours` (`1.078`), `1.079` Accessibility settings.
+  - [ ] `16.2` **Frontend & Backend:** Add unblock confirmation (`1.080`), `1.082` Export Data, retention/identity confirmation on `1.083` Delete Account, and `1.085` Logout confirm.
+- **Exit Criteria:** All settings persist; export & delete require identity confirmation.
+
+---
+
+## Phase 17 — Help and Service Recovery
+- **Objective:** Implement Help Center, Support Ticket, Offline, Service Unavailable, Update Required, Premium Preview (`1.086`–`1.091`).
+- **Stories:** `1.086`–`1.091` | **Dependencies:** Phase 16, `PD-023`.
+- **Checklist:**
+  - [ ] `17.1` **Frontend & Backend:** Implement `1.086` Help Center & `1.087` Support Ticket.
+  - [ ] `17.2` **Frontend & Backend:** Implement `1.088` Offline (no stale location), `1.089` Service Unavailable, `1.090` Update Required.
+  - [ ] `17.3` **Frontend & Backend:** Replace `app/premium.tsx` & `modules/premium/` with no-purchase `1.091` Premium Preview.
+- **Exit Criteria:** Offline blocks stale discovery; no purchase path exists in R1.
+
+---
+
+## Phase 18 — Shared UI and Recovery States
+- **Objective:** Standardize Loading/Pending, Error/Offline, Empty/Denied, and Success/Exit across all 95 screens (`1.092`–`1.095`).
+- **Stories:** `1.092`–`1.095` | **Dependencies:** Phase 17.
+- **Checklist:**
+  - [ ] `18.1` **Frontend:** Build shared `1.092`–`1.095` recovery components and audit all screens for idempotency & draft retention.
+- **Exit Criteria:** Zero duplicate submissions; drafts retained on network errors across all forms.
+
+---
+
+## Phase 19 — Complete QA and Regression Testing
+- **Objective:** Execute full unit, API integration, MongoDB integrity, E2E, two-user, accessibility, privacy, security, and physical iOS/Android device testing.
+- **Stories:** All `1.001`–`1.095`.
+- **Checklist:**
+  - [ ] `19.1` Run all 48 mandatory boundary/regression scenarios in `11_ACCEPTANCE_TEST_CASES.md`.
+  - [ ] `19.2` Execute physical Android and iOS device test passes (GPS, camera, notifications, SMS, background tasks).
+  - [ ] `19.3` Update `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` to `QA_PASSED` with evidence.
+- **Exit Criteria:** 0 open P0/P1 defects; 100% R1 acceptance cases passing.
+
+---
+
+## Phase 20 — Production Deployment
+- **Objective:** Production environment readiness, index sync, monitoring, and release sign-off.
+- **Checklist:**
+  - [ ] `20.1` Verify `NODE_ENV=production`, `AUTH_MOCK_MODE=false`, real MongoDB, Redis, Cloudinary, SMS, Places, and Age Assurance credentials.
+  - [ ] `20.2` Run `npm run sync-indexes` on production MongoDB.
+  - [ ] `20.3` Obtain final product sign-off and tag `meetnow-r1-release`.
