@@ -45,7 +45,7 @@
     - `DIRECT_ONLY`: **41**
     - `SUPPLEMENTARY_ONLY`: **24**
     - `NO_BOUNDARY_MAPPING`: **18** (`1.001`, `1.008`, `1.013`, `1.019`, `1.040`, `1.047`, `1.048`, `1.054`, `1.064`, `1.065`, `1.066`, `1.068`, `1.071`, `1.076`, `1.080`, `1.085`, `1.086`, `1.095`)
-  - **Reverse Association Discrepancies (for Phase 0.3D):** **3** (`1.022 -> TC-BND-011`, `1.081 -> TC-BND-017`, `1.088 -> TC-BND-013`)
+  - **Current Unresolved Reverse Association Discrepancies:** **0** *(all 3 historical discrepancies `1.022 -> TC-BND-011`, `1.081 -> TC-BND-017`, `1.088 -> TC-BND-013` were resolved during Phase 0.3D-1; see Section 1C)*
 
 ---
 
