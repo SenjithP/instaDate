@@ -22,11 +22,11 @@
 | 2 | Tap `View status` on a report. | Shows current status timeline without exposing internal moderator notes. |
 
 - **Expected Final UI State:** Accurate status visibility.
-- **Expected Frontend Navigation:** Follows approved transition on `Report status (`1.064`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.056` Safety center or post-`1.062` submission. Support: opens `1.086`/`1.087`. Appeal: opens `1.065`. Back: returns to `1.056`.
 - **Expected Backend Behavior:** Proposed `GET /api/v1/safety/reports` returns only reporter-owned reports.
 - **Expected Database Changes:** Read-only query.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** View Received/review/support status of reports; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Return only reporter-owned `SafetyReport` statuses (`403` for others) and never expose internal moderator notes (`PD-020` pending).
 - **Privacy & Consent Expectations:** Reporter privacy preserved.
 - **Story-Specific Negative Scenarios:** Attempting to read another user report returns `403`.
 - **Story-Specific Cancellation Behavior:** Back returns to Safety center.
@@ -53,16 +53,17 @@
 
 | Step | User Action | Expected Result |
 |---|---|---|
-| 1 | Enter reason and attach evidence, tap `Submit`. | Saves appeal and displays submitted review state (review SLA remains pending `PD-020`). |
-| 2 | Attempt to submit with empty reason. | Validation error blocks submit. |
-| 3 | Attach an unsupported/oversized file or simulate network failure during evidence upload, then retry once restored. | Invalid attachment is rejected cleanly; network failure retains draft without false confirmation, and retry succeeds without creating a duplicate appeal. |
+| 1 | Attempt to submit an appeal with an empty reason. | Validation error blocks submit without creating an appeal. |
+| 2 | Enter reason `"Misidentified account"`, attach an unsupported/oversized file, and verify recovery; then attach valid evidence and simulate interrupted upload / network failure. | Unsupported attachment is rejected cleanly; interrupted upload/network failure retains the draft without false confirmation. |
+| 3 | Restore network and tap `Retry` (using a clean decision fixture). | Exactly one appeal submission succeeds and displays submitted review state (review SLA remains pending `PD-020`). |
+| 4 | Attempt to submit a second appeal for the same already-appealed decision. | Duplicate active appeal is blocked cleanly. |
 
 - **Expected Final UI State:** Moderation appeal queued for review.
-- **Expected Frontend Navigation:** Follows approved transition on `Appeal moderation (`1.065`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.064` Report status / moderation notice. Submit: saves appeal and returns to `1.064`. Back/Cancel: discards draft and returns to `1.064`.
 - **Expected Backend Behavior:** Proposed `POST /api/v1/safety/appeals` validates reason and links decision ID.
 - **Expected Database Changes:** Updates `SafetyReport.appeal` with `submittedAt`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Appeal moderation decision with reason and evidence; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate non-empty appeal reason and optional evidence; prevent duplicate active appeals per moderation decision (`PD-020` pending).
 - **Privacy & Consent Expectations:** Evidence stored privately for authorized reviewers only.
 - **Story-Specific Negative Scenarios:** Duplicate active appeal blocked.
 - **Story-Specific Cancellation Behavior:** Back cancels cleanly.
@@ -94,11 +95,11 @@
 | 3 | Verify from partner account. | Partner **never** sees feedback answers. |
 
 - **Expected Final UI State:** Feedback recorded privately or skipped.
-- **Expected Frontend Navigation:** Follows approved transition on `Private date feedback (`1.066`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.055` End date or `1.067` Date history. Submit or `Skip`: saves/skips cleanly and returns to `1.067`/`1.038`.
 - **Expected Backend Behavior:** Proposed `POST /dates/:dateId/feedback` stores private record (unique `{datePlanId, userId}`).
 - **Expected Database Changes:** Inserts `PrivateFeedback` with `skipped` boolean.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Submit private Meet again?/respectful? or skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Start `Meet again?` and `Respectful?` unselected, allow penalty-free `Skip`, enforce unique `{datePlanId, userId}`, and keep answers strictly private from partner.
 - **Privacy & Consent Expectations:** Strictly confidential; never revealed to partner.
 - **Story-Specific Negative Scenarios:** Duplicate submission updates/rejects cleanly.
 - **Story-Specific Cancellation Behavior:** `Skip` closes modal cleanly.
@@ -129,11 +130,11 @@
 | 2 | Tap `View date` on a completed date and select `report`. | Opens Report (`1.062`) pre-linked to that `datePlanId` even if unmatched. |
 
 - **Expected Final UI State:** Past dates browsable with post-date reporting preserved.
-- **Expected Frontend Navigation:** Follows approved transition on `Date history (`1.067`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me / `1.037` Chats. Report: opens `1.062`. Feedback: opens `1.066`. Empty: shows `1.094`. Back: returns to originating hub.
 - **Expected Backend Behavior:** Proposed `GET /dates/history` returns participant-scoped terminal `DatePlan` docs.
 - **Expected Database Changes:** Read-only query.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** View Completed/cancelled/no-show dates and report; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Return only participant-owned historical dates (`COMPLETED`, `CANCELLED`, `NO_SHOW`) with post-date `1.062` Report entry.
 - **Privacy & Consent Expectations:** Only participant history visible.
 - **Story-Specific Negative Scenarios:** Empty state shown when no past dates exist (`1.094`).
 - **Story-Specific Cancellation Behavior:** Back returns to Me / Profile.

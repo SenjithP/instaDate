@@ -18,16 +18,17 @@
 
 | Step | User Action | Expected Result |
 |---|---|---|
-| 1 | Choose time (`Tonight 7:00 PM`), activity (`Coffee`), and budget (`Moderate`). | Selections displayed clearly. |
-| 2 | Switch timing mode from `Now` to `Later` (and back), then test invalid/unselected activity or budget input. | Compatible valid selections are preserved across mode switching; invalid activity/budget inputs show inline validation without submitting a proposal. |
-| 3 | Tap `Continue`. | Advances to Venue options (`1.041`) carrying selected filters without premature proposal submission. |
+| 1 | Choose valid time (`Tonight 7:00 PM`), activity (`Coffee`), and budget (`Moderate`). | Selections displayed clearly. |
+| 2 | Switch timing mode between `Now` and `Later` and back. | Compatible valid activity and budget selections are preserved across mode changes without submitting a proposal. |
+| 3 | Introduce invalid or unselected activity/budget inputs and tap `Continue`. | Inline validation blocks progression and prevents any proposal submission. |
+| 4 | Restore valid activity (`Coffee`) and budget (`Moderate`) selections and tap `Continue`. | Advances to Venue options (`1.041`) carrying the valid selections without premature proposal submission. |
 
 - **Expected Final UI State:** Draft criteria passed to `1.041`.
-- **Expected Frontend Navigation:** Follows approved transition on `Meet now or later (`1.040`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.038` Conversation or `1.036` Mutual match. Continue (valid inputs): routes to `1.041` Venue options. Back/Cancel: returns to `1.038` without creating a proposal.
 - **Expected Backend Behavior:** No DB write required yet (or saved as draft only); no premature date confirmation.
 - **Expected Database Changes:** NOT_APPLICABLE until proposal sent (`1.042`).
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Choose time/activity/budget for date plan; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate time (`Now` or future `Later` timestamp), activity, and budget without creating or confirming a `DatePlan` prematurely.
 - **Privacy & Consent Expectations:** No private home addresses allowed as meetup category.
 - **Story-Specific Negative Scenarios:** Past timestamp rejected.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.038`.
@@ -59,11 +60,11 @@
 | 3 | Select a verified public venue and tap `Select venue`. | Advances to Date proposal (`1.042`). |
 
 - **Expected Final UI State:** Real venue selected for review in `1.042`.
-- **Expected Frontend Navigation:** Follows approved transition on `Venue options (`1.041`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.040` Meet now or later. Select venue: routes to `1.042` Date proposal (or `1.044` if countering). Back: returns to `1.040`. Provider failure: stays on `1.041` with `1.093` Retry.
 - **Expected Backend Behavior:** Venue endpoint proxies configured provider; fails closed with `503` when unavailable.
 - **Expected Database Changes:** NOT_APPLICABLE (draft selection only).
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Show real public venues with hours/accessibility/directions; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Query real public venue provider (`PD-010` pending) with status/hours/accessibility; fail closed on provider error and never fabricate venues.
 - **Privacy & Consent Expectations:** Public venues only; no private residences surfaced.
 - **Story-Specific Negative Scenarios:** Provider timeout; closed venue warning; empty results.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.040`.
@@ -94,11 +95,11 @@
 | 2 | Tap `Send invite`. | Creates `DatePlan` with status `PROPOSED` — **NOT `CONFIRMED`** — and notifies partner. |
 
 - **Expected Final UI State:** Pending proposal awaits partner response (`1.043`).
-- **Expected Frontend Navigation:** Follows approved transition on `Date proposal (`1.042`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.041` Venue options. Send proposal: creates `PROPOSED` plan and returns to `1.038` / `1.047` (never `1.046`). Edit/Back: returns to `1.041`/`1.040`.
 - **Expected Backend Behavior:** Creates `DatePlan(status=PROPOSED, version=1, approvals={proposer})`.
 - **Expected Database Changes:** One `DatePlan` document persisted in `PROPOSED` state.
 - **Expected Real-Time Behavior:** Emits `date_invite_updated` to partner.
-- **Specific Validation Rules:** Review time/venue and send invite (not auto-confirmed); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit proposal review before sending; create `DatePlan` in `PROPOSED` state (`PD-008` expiry pending), never `CONFIRMED`.
 - **Privacy & Consent Expectations:** No venue booking or payment falsely promised.
 - **Story-Specific Negative Scenarios:** Cannot confirm own invite; past time rejected.
 - **Story-Specific Cancellation Behavior:** Back edits venue without sending invite.
@@ -131,11 +132,11 @@
 | 4 | On a third invite, tap `Accept`. | Sets `CONFIRMED` and opens Confirmed date (`1.046`). |
 
 - **Expected Final UI State:** Plan transitions to `1.046`, `1.044`, or `1.045`.
-- **Expected Frontend Navigation:** Follows approved transition on `Incoming invite (`1.043`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.038` Chat or `1.047` Upcoming dates. Accept: routes to `1.046` Confirmed date. Counter: routes to `1.044`. Decline: routes to `1.045`. Back: returns to `1.038`/`1.047`.
 - **Expected Backend Behavior:** Verifies recipient ownership and `version` match before transitioning state.
 - **Expected Database Changes:** Updates `DatePlan.status` and records recipient approval.
 - **Expected Real-Time Behavior:** Emits `date_invite_updated` to proposer.
-- **Specific Validation Rules:** Accept/counter/decline incoming date invite; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Authorize only the non-proposing participant to `Accept`, `Counter`, or `Decline`; enforce optimistic `version` check against concurrent actions.
 - **Privacy & Consent Expectations:** Both users see identical confirmed plan details.
 - **Story-Specific Negative Scenarios:** Stale `version` returns `409 Conflict`; expired invite cannot be accepted.
 - **Story-Specific Cancellation Behavior:** Back leaves invite `PENDING` until expiry.

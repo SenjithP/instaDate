@@ -22,11 +22,11 @@
 | 2 | Tap each entry (`Privacy`, `Notifications`, `Accessibility`, `Account` -> `Export data`, and `Help`). | Navigates to the matching settings, export (`1.082`), or Help Center (`1.086`) screen cleanly; `Back` returns to `1.068` Me. |
 
 - **Expected Final UI State:** All 4 settings sections reachable.
-- **Expected Frontend Navigation:** Follows approved transition on `Settings (`1.076`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me. Routes to `1.077` Privacy, `1.078` Notifications, `1.079` Accessibility, `1.080`–`1.083` Account controls (`1.082` Export data), `1.085` Log out, and `1.086` Help. Back: returns to `1.068`.
 - **Expected Backend Behavior:** `GET /api/v1/settings` loads current preferences.
 - **Expected Database Changes:** Read-only.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Settings hub for Privacy/notifications/accessibility/account; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display all required settings destinations (`Privacy`, `Notifications`, `Accessibility`, `Account`, `Export data`, `Help`) without hidden dark-pattern opt-ins.
 - **Privacy & Consent Expectations:** No hidden dark-pattern opt-ins.
 - **Story-Specific Negative Scenarios:** Offline load shows cached prefs + `1.088` notice.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.068`.
@@ -57,11 +57,11 @@
 | 2 | Verify from another user view. | Last active is hidden and user is not broadcast visibly. |
 
 - **Expected Final UI State:** Privacy preferences enforced.
-- **Expected Frontend Navigation:** Follows approved transition on `Privacy (`1.077`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Save: persists privacy prefs and stays/returns to `1.076`. Back: discards unsaved edits. Failure: reverts toggle with `1.093` Retry.
 - **Expected Backend Behavior:** `PATCH /api/v1/settings` updates `privacy` object.
 - **Expected Database Changes:** Updates `User.settings.privacy`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Configure visibility/last active/coarse distance/invisible mode; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Persist `visibility`, `showLastActive`, and `invisibleMode` preferences; enforce coarse-distance privacy across discovery and profile views.
 - **Privacy & Consent Expectations:** Coarse distance enforced even if user omits toggle.
 - **Story-Specific Negative Scenarios:** API error reverts toggle and displays error toast.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
@@ -92,11 +92,11 @@
 | 2 | Send a non-urgent push at `23:30` test clock. | Push suppressed during quiet hours. |
 
 - **Expected Final UI State:** Notification preferences active.
-- **Expected Frontend Navigation:** Follows approved transition on `Notifications (`1.078`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Save: persists notification & quiet-hours prefs. Back: discards unsaved edits. Failure: reverts toggle with `1.093` Retry.
 - **Expected Backend Behavior:** `PATCH /api/v1/settings` saves notification flags; `pushNotifications.ts` respects quiet hours.
 - **Expected Database Changes:** Updates `User.settings.notifications`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Configure matches/messages/invites/promotions/quiet hours; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Persist `matches`, `messages`, `dateInvites`, `promotions`, and `quietHours` settings and suppress non-emergency push notifications during active quiet hours.
 - **Privacy & Consent Expectations:** Opt-out honored immediately.
 - **Story-Specific Negative Scenarios:** Invalid quiet-hours range handled cleanly.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
@@ -127,11 +127,11 @@
 | 2 | Restart app. | Accessibility preferences remain active. |
 
 - **Expected Final UI State:** Accessibility preferences persisted and applied.
-- **Expected Frontend Navigation:** Follows approved transition on `Accessibility (`1.079`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Save: applies & persists accessibility prefs immediately. Back: discards unsaved edits.
 - **Expected Backend Behavior:** Persists `User.settings.accessibility` and caches locally.
 - **Expected Database Changes:** Updates `User.settings.accessibility`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Configure reduced motion/text/contrast/haptics; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Persist `reducedMotion`, `textScale`, `highContrast`, and `hapticsEnabled` and apply them immediately across UI animations, typography, contrast, and haptics.
 - **Privacy & Consent Expectations:** NOT_APPLICABLE.
 - **Story-Specific Negative Scenarios:** Unsupported scale values rejected.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.

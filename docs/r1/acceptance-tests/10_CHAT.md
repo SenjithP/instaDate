@@ -23,11 +23,11 @@
 | 3 | Tap `Open chat` (or `meet now`). | Navigates to Conversation (`1.038`) or Planning (`1.040`). |
 
 - **Expected Final UI State:** Persistent `ACTIVE` match created; user enters chat or planning.
-- **Expected Frontend Navigation:** Follows approved transition on `Mutual match (`1.036`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.029`, `1.033`, or `1.034` upon mutual match. `Chat`: routes to `1.038` Conversation. `Meet now`: routes to `1.040` Meet now or later. Dismiss: returns to discovery/chats.
 - **Expected Backend Behavior:** Atomic `userPairKey` unique index prevents duplicate matches on concurrent likes.
 - **Expected Database Changes:** Creates single `Match(status=ACTIVE)` with **no `firstMessageExpiresAt`**. 
 - **Expected Real-Time Behavior:** Emits `match_created` to both users.
-- **Specific Validation Rules:** Celebrate match with shared interests / chat / meet now; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Create a single deduplicated `Match` on mutual acceptance (`userPairKey`) with zero first-message expiration countdowns.
 - **Privacy & Consent Expectations:** Match visible only to the two participants.
 - **Story-Specific Negative Scenarios:** Blocked user cannot create match.
 - **Story-Specific Cancellation Behavior:** Dismissing modal keeps match in Chats list (`1.037`).
@@ -59,11 +59,11 @@
 | 3 | Simulate API failure while refreshing. | Displays `1.093` Error/retry state instead of silently showing empty list. |
 
 - **Expected Final UI State:** Accurate persistent chat & planned-date list.
-- **Expected Frontend Navigation:** Follows approved transition on `Chats list (`1.037`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `Chats` tab. Tap thread: opens `1.038` Conversation. Planned dates filter: views scheduled plans / `1.047`. Load failure: stays on `1.037` with `1.093` Retry.
 - **Expected Backend Behavior:** `GET /api/v1/chats` returns active matches, unread counts, and linked active `DatePlan` summary.
 - **Expected Database Changes:** Reads `Match`, `Message`, and `DatePlan`; no mutations on list load.
 - **Expected Real-Time Behavior:** Refreshes on `new_message` and `match_created`.
-- **Specific Validation Rules:** List matches/unread/planned dates and open chat; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display active matches, unread counts, and planned-dates view/filter accurately with zero unrequested match-expiry countdown timers.
 - **Privacy & Consent Expectations:** Blocked users excluded immediately.
 - **Story-Specific Negative Scenarios:** No `EXPIRED` timer shown for unmessaged matches.
 - **Story-Specific Cancellation Behavior:** Pull-to-refresh cancels cleanly on navigate away.
@@ -95,11 +95,11 @@
 | 3 | Tap `date invite` and `report`. | Opens Planning (`1.040`) and Report (`1.062`) respectively. |
 
 - **Expected Final UI State:** Remote conversation persists cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Conversation (`1.038`) at `/chat/[matchId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.037` Chats list or `1.036` Mutual match. Date invite: opens `1.040`. Options: opens `1.039`. Confirmed date: opens `1.046`. Back: returns to `1.037`.
 - **Expected Backend Behavior:** `POST /api/v1/chats/:matchId/messages` checks match `ACTIVE` & unblocked (NO distance check, NO first-message expiry).
 - **Expected Database Changes:** Inserts `Message` with `safetyWarning=true` for UPI regex match.
 - **Expected Real-Time Behavior:** Emits `new_message`, `typing`, `read_receipt` to match room.
-- **Specific Validation Rules:** Send messages/icebreakers/date invites/report remotely; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require active unblocked `Match` membership for messaging; persist matches remotely regardless of distance (`>3 km`) with zero first-message timeout.
 - **Privacy & Consent Expectations:** Safety banner warns against OTP/money/home address sharing.
 - **Story-Specific Negative Scenarios:** Sending empty message blocked; blocked user receives `403`.
 - **Story-Specific Cancellation Behavior:** Back preserves unsent draft message.
@@ -131,11 +131,11 @@
 | 3 | Tap `Unmatch`. | Routes to Unmatch (`1.084`). |
 
 - **Expected Final UI State:** Mute persisted or user routed to Unmatch/Block/Report.
-- **Expected Frontend Navigation:** Follows approved transition on `Chat options (`1.039`) opened from `1.038`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.038` Conversation header. Mute: updates state and returns to `1.038`. Report: opens `1.062`. Block: opens `1.063`. Unmatch: opens `1.084`. Back: returns to `1.038`.
 - **Expected Backend Behavior:** Proposed `PATCH /chats/:matchId/mute` persists mute per user.
 - **Expected Database Changes:** Updates `Match.mutedBy[]`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Manage mute/unmatch/block/report from chat; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Persist per-user `Mute` state independently; decouple `Report`, `Block`, and `Unmatch` actions.
 - **Privacy & Consent Expectations:** Partner is not notified when muted.
 - **Story-Specific Negative Scenarios:** Unblocking/muting unauthorized match returns `403`.
 - **Story-Specific Cancellation Behavior:** Dismiss returns to `1.038`.

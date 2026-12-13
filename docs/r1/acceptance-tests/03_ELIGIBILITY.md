@@ -23,11 +23,11 @@
 | 3 | Repeat with DOB = `(today - 18y) + 1d`. | Server rejects underage eligibility and routes user to Age restriction (`1.010`). |
 
 - **Expected Final UI State:** Adult user reaches `1.011`; underage user locked at `1.010`.
-- **Expected Frontend Navigation:** Follows approved transition on `Basic details (`1.009`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.002`/`1.004` after auth. Success (`>=18`): routes to `1.011` Community rules. Underage (`<18`): routes immediately to `1.010` Age restriction. Back/Cancel: returns to `1.001`/auth without advancing.
 - **Expected Backend Behavior:** `PATCH /api/v1/profile/onboarding` validates name, DOB >= 18 UTC, gender, interestedIn.
 - **Expected Database Changes:** Persists basic profile fields only when valid; sets `isUnderageBlocked=true` for `<18`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Enter name/DOB/gender/interested-in (18+ validation); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require display name, valid UTC date of birth, gender, and interested-in preferences; route `<18` DOB to `1.010` without applying unapproved `showGender` or max-age gates.
 - **Privacy & Consent Expectations:** Exact DOB is never exposed on public profile cards (age computed server-side).
 - **Story-Specific Negative Scenarios:** Invalid calendar date `2000-02-30`; future DOB; name with digits; missing gender.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.001` without saving incomplete data.
@@ -60,11 +60,11 @@
 | 4 | Tap `Exit`. | Signs out cleanly / exits onboarding without entering discovery. |
 
 - **Expected Final UI State:** User remains blocked from discovery and exited or awaiting support review.
-- **Expected Frontend Navigation:** Follows approved transition on `Age restriction (`1.010`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.009` Basic details (`<18`) or blocked login. Support: opens `1.087` Support ticket / `1.086` Help. Exit: exits to `1.001` while keeping underage block persisted.
 - **Expected Backend Behavior:** Server enforces adult-only gate across all onboarding, discovery, matching, and chat APIs.
 - **Expected Database Changes:** `User.isUnderageBlocked=true`; no discovery session or matches exist.
 - **Expected Real-Time Behavior:** No discovery socket events delivered to blocked user.
-- **Specific Validation Rules:** Block underage (<18) with support escalation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Persist `isUnderageBlocked=true` for `<18` attempts and block all onboarding/discovery progression while keeping `1.086`/`1.087` support accessible.
 - **Privacy & Consent Expectations:** Underage DOB handled privately; no profile published publicly.
 - **Story-Specific Negative Scenarios:** Attempting to resubmit a different DOB without support review remains blocked.
 - **Story-Specific Cancellation Behavior:** `Exit` clears local session cleanly.
@@ -96,11 +96,11 @@
 | 3 | Tap `Agree`. | Proposed `POST /api/v1/profile/community-rules` records acceptance and advances to `1.012`. |
 
 - **Expected Final UI State:** Community rules explicitly accepted; user enters `1.012`.
-- **Expected Frontend Navigation:** Follows approved transition on `Community rules (`1.011`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.009` Basic details (`>=18`). Success (`Agree`): routes to `1.012` Photo upload. Back/Decline: returns to `1.009` or exits without unlocking `1.012`.
 - **Expected Backend Behavior:** Proposed endpoint stores explicit acceptance timestamp and rules version.
 - **Expected Database Changes:** Sets `User.communityRulesAcceptedAt` and `User.communityRulesVersion`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Accept respect/consent/public-meetings/terms before media; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit acceptance of respect, consent, public-meeting, and terms rules (`communityRulesAcceptedAt`) before enabling `1.012` photo upload.
 - **Privacy & Consent Expectations:** Acceptance is auditable; no silent pre-checked consent.
 - **Story-Specific Negative Scenarios:** Declining or exiting prevents entering `1.012` or discovery.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.009` without recording acceptance.
@@ -132,11 +132,11 @@
 | 3 | Upload 1 valid JPEG via gallery or camera and tap `Continue`. | Accepted! User advances to Camera permission (`1.013`) with 1 photo (no 4-photo block). |
 
 - **Expected Final UI State:** 1–4 valid photos saved; advances to `1.013`.
-- **Expected Frontend Navigation:** Follows approved transition on `Photo upload (`1.012`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.011` Community rules. Success (`1`–`4` photos): routes to `1.013` Camera permission. Back: returns to `1.011`. Failure: upload error retains selected photos with Retry.
 - **Expected Backend Behavior:** `POST /api/v1/profile/media/upload-signature` validates image type/size; save enforces min 1, max 4.
 - **Expected Database Changes:** Saves `User.media[]` with `slotIndex 0..3`, Cloudinary `publicId`, and URL.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Upload 1+ photo (up to 4) via camera or gallery; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce `1` minimum and `4` maximum valid image uploads per profile; keep optional prompts skippable and separate from mandatory photo upload.
 - **Privacy & Consent Expectations:** Upload prefix scoped to `users/${userId}/onboarding/` to prevent IDOR.
 - **Story-Specific Negative Scenarios:** 0 photos; 5th photo rejected; duplicate asset rejected.
 - **Story-Specific Cancellation Behavior:** Back retains already uploaded photos safely.

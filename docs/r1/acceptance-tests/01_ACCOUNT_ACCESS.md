@@ -24,11 +24,11 @@
 | 4 | Navigate Back and tap `Help`. | Opens Help center (`1.086`) without bypassing auth. |
 
 - **Expected Final UI State:** User remains unauthenticated on `1.001` or transitions to chosen provider screen.
-- **Expected Frontend Navigation:** Follows approved transition on `Welcome screen (`1.001`) at route `/`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `/` Welcome (`1.001`). Success: routes to chosen auth flow (`1.002` Email, `1.003` Phone/WhatsApp, Google OAuth, or `1.086` Help). Back/Cancel: closes auth sheet safely without creating a session. Failure: offline OAuth routes to `1.093` Error/offline with Retry.
 - **Expected Backend Behavior:** NOT_APPLICABLE — provider selection itself makes no HTTP request.
 - **Expected Database Changes:** NOT_APPLICABLE — no DB write until user authenticates on child screen.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE — no socket connection while unauthenticated.
-- **Specific Validation Rules:** Choose sign-in method (Google/email/phone/WhatsApp); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit selection among Google, email, phone, or WhatsApp; store zero auth tokens or credentials prior to provider authentication.
 - **Privacy & Consent Expectations:** No tracking tokens or credentials stored before explicit sign-in choice.
 - **Story-Specific Negative Scenarios:** Proceeding with no provider selected shows inline prompt; unavailable OAuth shows plain-English notice.
 - **Story-Specific Cancellation Behavior:** Back/Exit closes sheet safely without persisting partial auth state.
@@ -61,11 +61,11 @@
 | 4 | Return, enter valid email & password, tap `Continue`. | Authenticated session issued; user routes to hub (`1.020`) or eligibility (`1.009`). |
 
 - **Expected Final UI State:** Authenticated with stored JWT pair, or unauthenticated on `1.002` with error shown.
-- **Expected Frontend Navigation:** Follows approved transition on `Email sign-in (`1.002`) opened from `1.001`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.001` Welcome. Success: authenticated user routes to next incomplete onboarding gate (`1.009`+) or `1.020` Live home. Back/Cancel: returns to `1.001`. Forgot password: routes to `1.005`. Failure: invalid credentials stay on `1.002` with inline error.
 - **Expected Backend Behavior:** `POST /api/v1/auth/email/login` validates email & bcrypt password hash; never logs password.
 - **Expected Database Changes:** Creates one `RefreshSession` document upon valid credentials only.
 - **Expected Real-Time Behavior:** Socket.IO connects with issued access token after login completes.
-- **Specific Validation Rules:** Email and password sign-in with forgot password; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate email format and non-empty password; verify password hash server-side without falling back to unrequested email OTP.
 - **Privacy & Consent Expectations:** Passwords masked in UI, excluded from logs and local drafts; generic invalid-credentials error avoids account enumeration.
 - **Story-Specific Negative Scenarios:** Wrong password; unregistered email; rapid double-tap on `Continue`.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.001` clearing password from memory.
@@ -98,11 +98,11 @@
 | 4 | Exceed OTP rate limit in test window. | Rate limit warning shown in plain English; countdown displayed before retry. |
 
 - **Expected Final UI State:** Active unconsumed `AuthChallenge` exists and user is on `1.004`.
-- **Expected Frontend Navigation:** Follows approved transition on `Phone sign-in (`1.003`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.001` Welcome. Success: valid OTP request routes to `1.004` Code verification with selected channel (`SMS` or `WhatsApp`). Back/Cancel: returns to `1.001`. Failure: invalid phone or provider error stays on `1.003` with Retry.
 - **Expected Backend Behavior:** Validates E.164 phone and selected channel (`PD-001`); enforces `otpLimiter`.
 - **Expected Database Changes:** Inserts one `AuthChallenge` with hashed 6-digit code, `channel`, `attempts=0`, and `expiresAt`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE — OTP delivery uses SMS/WhatsApp provider, not Socket.IO.
-- **Specific Validation Rules:** Request phone verification code with OTP channel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate E.164 phone number and explicit OTP channel choice (`SMS` vs `WhatsApp`); enforce OTP request rate limits.
 - **Privacy & Consent Expectations:** Phone number never exposed in public profiles; challenge code stored hashed only.
 - **Story-Specific Negative Scenarios:** Empty phone; unsupported country code; rate-limited request.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.001` without consuming any challenge.
@@ -135,11 +135,11 @@
 | 4 | Request fresh code, enter `123456`, and tap `Verify`. | Code accepted; contact marked verified; session created; navigates to hub or `1.009`. |
 
 - **Expected Final UI State:** Verified contact + authenticated session, or remained on `1.004` with clear error.
-- **Expected Frontend Navigation:** Follows approved transition on `Code verification (`1.004`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.003` Phone sign-in. Success: verified OTP routes to next incomplete onboarding gate or `1.020` Live home. Change contact: returns to `1.003`/input. Back/Cancel: returns to `1.003`. Failure: expired/wrong OTP stays on `1.004`.
 - **Expected Backend Behavior:** `POST /api/v1/auth/whatsapp/verify-otp` (or email / proposed SMS) verifies hash, expiry, and `attempts < maxAttempts`.
 - **Expected Database Changes:** Marks `AuthChallenge.consumed=true`, sets `phoneVerified=true` (or `emailVerified=true`), creates `RefreshSession`.
 - **Expected Real-Time Behavior:** Socket connects only after session issuance.
-- **Specific Validation Rules:** Verify 6-digit OTP with resend and change contact; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate 6-digit OTP code, expiration window, single-use consumption, max attempt cap, and `change contact` reset.
 - **Privacy & Consent Expectations:** OTP cleared from input on exit; pending/failed check never grants access.
 - **Story-Specific Negative Scenarios:** Expired code; 5 consecutive wrong codes locking challenge; replay of consumed code.
 - **Story-Specific Cancellation Behavior:** `Change number`/`Change email` (`AuthSheetModal.tsx:686,762`) aborts cleanly.

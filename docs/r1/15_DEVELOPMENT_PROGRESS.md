@@ -44,3 +44,13 @@
 - Synchronized `18_TEST_COVERAGE_MATRIX.csv` (**148** rows: `95` primary + `53` boundary) and `11_ACCEPTANCE_TEST_CASES.md` + `acceptance-tests/*.md` (**148** unique anchors, **9** enhanced primary tests, **5** new boundary tests `TC-BND-049`–`TC-BND-053`).
 - Completed independent semantic validation and created [22_PHASE_0_FINAL_VALIDATION.md](./22_PHASE_0_FINAL_VALIDATION.md).
 - **Status:** `PHASE_0_DOCUMENTATION_COMPLETE` | `PHASE_0_VERIFICATION_COMPLETE` | `PENDING_PRODUCT_OWNER_SIGNOFF` | `PHASE_1_NOT_AUTHORIZED`.
+
+## Entry 05 — 2026-12-13 — Phase 0 Final Audit Corrections & Re-Certification (`F01`–`F12`)
+- Resolved all 12 independent audit findings (`F01`–`F12`) on top of checkpoint `b1bddc1`:
+  - `F01`: Updated `09_MASTER_DEVELOPMENT_CHECKLIST.md` Task `19.1` to require all `95` primary + `53` boundary (`148` total) cases and execution evidence.
+  - `F02`: Added `SM35` Password Recovery (`1.005`–`1.006`) to `05_DATABASE_ARCHITECTURE.md` Section 6 and reconciled `AuthChallenge.channel='password_reset'` across `05`, `19`, and `state-machines/01`.
+  - `F03`/`F08`/`F09`: Updated `08_REQUIREMENTS_TRACEABILITY_MATRIX.md` to report `0` unresolved reverse discrepancies, labeled historical pre-remediation (`51` partial + `3` missing) and `23`-story boundary snapshots as superseded, and listed exact current `95 FULL_COVERAGE` (`242` associations) and `18 NO_BOUNDARY_MAPPING` stories.
+  - `F04`: Reconciled `12.4` and `1.057` notes with `SM22-T04` (phone-number edit triggers consent reconfirmation; unrelated metadata edits do not).
+  - `F05`/`F06`/`F07`: Fixed test sequences in `TC-1.040`, `TC-1.047`, and `TC-1.065`.
+  - `F10`: Corrected root-level file inventory (`26` root + `24` AT + `4` SM = `54` total) in `22_PHASE_0_FINAL_VALIDATION.md`.
+  - `F11`: Replaced generic boilerplate (`Expected Frontend Navigation` & `Specific Validation Rules`) across all `95` primary acceptance tests (`0` generic templates remaining).

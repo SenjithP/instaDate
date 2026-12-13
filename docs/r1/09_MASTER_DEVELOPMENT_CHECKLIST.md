@@ -227,7 +227,7 @@
   - [ ] `12.1` **Backend & Frontend:** Unify `SafetyCenterScreen` & `TrustedContacts` with add/edit/remove & real contact consent (`1.056`, `1.057`).
   - [ ] `12.2` **Backend & Frontend:** Upgrade `1.058` Share Date Plan with contact picker, selectable expiry, and immediate revocation.
   - [ ] `12.3` **Backend & Frontend:** Remove Bengaluru fallback coords, integrate regional emergency numbers, real SOS delivery status (`Sent`/`failed`), and revocable `1.061` Live Safety Link (`1.059`–`1.061`).
-  - [ ] `12.4` **Backend & Frontend (`1.057`, `PD-012`):** Require consent reconfirmation (`PENDING`) whenever trusted-contact details are edited (`TC-1.057`).
+  - [ ] `12.4` **Backend & Frontend (`1.057`, `PD-012`):** Require fresh consent reconfirmation (`PENDING`, clearing prior `confirmedAt`) whenever a trusted contact's phone number is edited (`SM22-T04`); do not impose reconfirmation for unrelated metadata edits (`TC-1.057`; provider/consent policy remains pending `PD-012`).
   - [ ] `12.5` **Backend & Frontend (`1.060`, `PD-013`):** Record provider submission acknowledgement timestamps (`ackAt`), handle cancelled offline SMS drafts honestly as `FAILED`, and prevent unverified delivery claims (`TC-1.060`, `TC-BND-037`, `TC-BND-038`).
 - **Exit Criteria:** Failed SOS never shows success; cancelled SMS/revoked link stops access; no hardcoded fallback coords.
 
@@ -314,7 +314,7 @@
 - **Objective:** Execute full unit, API integration, MongoDB integrity, E2E, two-user, accessibility, privacy, security, and physical iOS/Android device testing.
 - **Stories:** All `1.001`–`1.095`.
 - **Checklist:**
-  - [ ] `19.1` Run all 48 mandatory boundary/regression scenarios in `11_ACCEPTANCE_TEST_CASES.md`.
+  - [ ] `19.1` Run all 95 primary acceptance cases and all 53 mandatory boundary/regression scenarios (148 total acceptance cases) in `11_ACCEPTANCE_TEST_CASES.md` and record execution evidence.
   - [ ] `19.2` Execute physical Android and iOS device test passes (GPS, camera, notifications, SMS, background tasks).
   - [ ] `19.3` Update `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` to `QA_PASSED` with evidence.
 - **Exit Criteria:** 0 open P0/P1 defects; 100% R1 acceptance cases passing.

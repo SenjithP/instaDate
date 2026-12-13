@@ -1,7 +1,7 @@
 # MeetNow Release 1 — Phase 0 Completion Report (`16_PHASE_0_COMPLETION_REPORT.md`)
 
 **Document ID:** `16_PHASE_0_COMPLETION_REPORT`  
-**Phase:** Phase 0 + Phase 0.1 + Phase 0.2 + Phase 0.3A–0.3F Final Certification  
+**Phase:** Phase 0 + Phase 0.1 + Phase 0.2 + Phase 0.3A–0.3F Final Audit Re-Certification (`F01`–`F12`)  
 **Date:** 2026-12-13  
 
 | Dimension | Status |

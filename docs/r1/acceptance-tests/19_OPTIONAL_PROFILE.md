@@ -22,11 +22,11 @@
 | 2 | Answer 2 of 10 prompts and tap `Save`. | Saves only the 2 answered prompts cleanly. |
 
 - **Expected Final UI State:** Skipped or partially saved cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `About Me (`1.072`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.069` Edit essentials. Save or `Skip`: updates or skips About Me and returns to `1.069`. Back: discards unsaved changes.
 - **Expected Backend Behavior:** Accepts absent or partial `about_me` object.
 - **Expected Database Changes:** Updates `User.prompts.about_me` partially.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** 10 optional About Me prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow selecting or skipping any of the 10 optional `About Me` prompts (`PD-019` pending) with zero mandatory completion lock.
 - **Privacy & Consent Expectations:** Prompt answers are public on profile only if saved.
 - **Story-Specific Negative Scenarios:** HTML/script input sanitized.
 - **Story-Specific Cancellation Behavior:** Back preserves previously saved prompts.
@@ -57,11 +57,11 @@
 | 2 | Answer 1 prompt and tap `Save`. | Saves partial Date Vibes data cleanly. |
 
 - **Expected Final UI State:** Skipped or partially saved cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Date Vibes (`1.073`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.069` Edit essentials. Save or `Skip`: updates or skips Date Vibes and returns to `1.069`. Back: discards unsaved changes.
 - **Expected Backend Behavior:** Accepts absent or partial `date_vibes` object.
 - **Expected Database Changes:** Updates `User.prompts.date_vibes`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** 10 optional Date Vibes prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow selecting or skipping any of the 10 optional `Date Vibes` prompts (`PD-019` pending) with zero mandatory completion lock.
 - **Privacy & Consent Expectations:** Intention/vibe never implies consent.
 - **Story-Specific Negative Scenarios:** Oversized text rejected.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
@@ -92,11 +92,11 @@
 | 2 | Select 2 topics and tap `Save`. | Saves partial Lets Chat data cleanly. |
 
 - **Expected Final UI State:** Skipped or partially saved cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Lets Chat (`1.074`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.069` Edit essentials. Save or `Skip`: updates or skips Lets Chat and returns to `1.069`. Back: discards unsaved changes.
 - **Expected Backend Behavior:** Accepts absent or partial `lets_chat_about` object.
 - **Expected Database Changes:** Updates `User.prompts.lets_chat_about`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** 7 optional Lets Chat prompts with Skip; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow selecting or skipping any of the 7 optional `Lets Chat` prompts (`PD-019` pending) with zero mandatory completion lock.
 - **Privacy & Consent Expectations:** User controls what conversation starters appear.
 - **Story-Specific Negative Scenarios:** Duplicate topic chips deduped.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
@@ -127,11 +127,11 @@
 | 2 | Fill occupation/city/language/lifestyle and tap `Save`. | Saves and displays on preview (`1.071`). |
 
 - **Expected Final UI State:** Optional details saved or left blank cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Personal details (`1.075`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.069` Edit essentials. Save or `Skip`: updates or skips Personal details and returns to `1.069`. Back: discards unsaved changes.
 - **Expected Backend Behavior:** Accepts optional nullable fields.
 - **Expected Database Changes:** Updates `User.personalDetails`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Optional occupation/city/language/lifestyle screen; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow entering or skipping optional personal details (occupation, city, languages, lifestyle) cleanly as a dedicated optional view.
 - **Privacy & Consent Expectations:** City only — never street address.
 - **Story-Specific Negative Scenarios:** Oversized text rejected.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.

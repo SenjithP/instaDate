@@ -23,11 +23,11 @@
 | 3 | Tap `Report` after unmatching. | Opens `1.062` Report cleanly. |
 
 - **Expected Final UI State:** Unmatched safely with post-unmatch reporting intact.
-- **Expected Frontend Navigation:** Follows approved transition on `Unmatch (`1.084`) opened from `1.039`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.039` Chat options. Confirm unmatch: removes chat access and routes to `1.037` Chats (with post-unmatch `1.062` Report option). Cancel/Back: stays in `1.038`/`1.039`.
 - **Expected Backend Behavior:** `POST /api/v1/matches/:matchId/unmatch` records optional `unmatchReason` and preserves report link.
 - **Expected Database Changes:** Updates `Match.status=UNMATCHED`, `unmatchedBy`, `unmatchReason`.
 - **Expected Real-Time Behavior:** Emits `match_unmatched` and `location_share_stopped`.
-- **Specific Validation Rules:** Unmatch with optional reason; report remains available; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit unmatch confirmation with optional reason; update `Match.status=UNMATCHED` without blocking post-unmatch `1.062` reporting.
 - **Privacy & Consent Expectations:** Partner sees neutral unmatch without optional private reason.
 - **Story-Specific Negative Scenarios:** Duplicate unmatch is idempotent.
 - **Story-Specific Cancellation Behavior:** Back/Cancel keeps match active.
@@ -58,11 +58,11 @@
 | 2 | Tap `Log out` and confirm. | Revokes current `RefreshSession`, clears local tokens, disconnects socket, navigates to `1.001`. |
 
 - **Expected Final UI State:** Logged out cleanly on `1.001`.
-- **Expected Frontend Navigation:** Follows approved transition on `Log out (`1.085`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Confirm: revokes current session and routes to `1.001` Welcome. Cancel/Back: preserves session and returns to `1.076`.
 - **Expected Backend Behavior:** `POST /api/v1/auth/logout` revokes current session only.
 - **Expected Database Changes:** Sets `RefreshSession.revoked=true`.
 - **Expected Real-Time Behavior:** Calls `disconnectSocket()`.
-- **Specific Validation Rules:** Confirm or cancel log out; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit logout confirmation; revoke only current `RefreshSession`, disconnect socket, and clear sensitive local tokens.
 - **Privacy & Consent Expectations:** Sensitive local storage cleared on logout.
 - **Story-Specific Negative Scenarios:** Expired token still clears local session cleanly.
 - **Story-Specific Cancellation Behavior:** `cancel` preserves session.
@@ -94,11 +94,11 @@
 | 3 | Tap `safety help`. | Opens Safety center (`1.056`). |
 
 - **Expected Final UI State:** User reads FAQ or enters `1.087`/`1.056`.
-- **Expected Frontend Navigation:** Follows approved transition on `Help center (`1.086`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings, `1.010`, `1.016`, or screen footer. `Contact`: routes to `1.087`. `Safety help`: routes to `1.056`. Back: returns to exact originating screen.
 - **Expected Backend Behavior:** Static/cached FAQ; no login required for basic help.
 - **Expected Database Changes:** NOT_APPLICABLE.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** FAQ + contact support + safety help; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Provide FAQ, contact support (`1.087`), and bundled offline safety help (`1.056`) accessible even to blocked or underage users.
 - **Privacy & Consent Expectations:** Accessible to blocked/underage users needing support.
 - **Story-Specific Negative Scenarios:** Offline still displays bundled safety help.
 - **Story-Specific Cancellation Behavior:** Back returns to exact originating screen.
@@ -129,11 +129,11 @@
 | 2 | Select `Eligibility`, enter details, tap `Submit`. | Creates `SupportTicket(status=OPEN)` and shows ticket ID + status. |
 
 - **Expected Final UI State:** Ticket saved with visible status.
-- **Expected Frontend Navigation:** Follows approved transition on `Support ticket (`1.087`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.086` Help center or `1.010` Age restriction. Submit: displays ticket ID & status on `1.087`. Back/Cancel: returns to `1.086`/`1.010`. Failure: retains draft with Retry.
 - **Expected Backend Behavior:** Proposed `POST /api/v1/support/tickets` and `GET /api/v1/support/tickets` (`PD-023`).
 - **Expected Database Changes:** Inserts `SupportTicket`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Submit support ticket with category/details/status; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate support ticket category and details; persist `SupportTicket` owned by authenticated/submitting user and display ticket ID + status (`PD-023` pending).
 - **Privacy & Consent Expectations:** User sees only own tickets.
 - **Story-Specific Negative Scenarios:** Oversized text rejected.
 - **Story-Specific Cancellation Behavior:** Back preserves unsent draft.

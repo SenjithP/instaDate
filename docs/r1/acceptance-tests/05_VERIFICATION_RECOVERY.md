@@ -23,11 +23,11 @@
 | 3 | Select `alternate approved method` or Appeal. | Routes to alternate method flow or `1.018` Appeal verification. |
 
 - **Expected Final UI State:** User retries verification or starts appeal (`1.018`).
-- **Expected Frontend Navigation:** Follows approved transition on `Verification failed (`1.017`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.016` Review status (`REJECTED`). Retry: routes to `1.014`. Alternate method: routes to `1.015`/alternate flow. Appeal: routes to `1.018` Appeal verification.
 - **Expected Backend Behavior:** Issues fresh single-use challenge only when user retries and is within rate limit.
 - **Expected Database Changes:** Appends new `VerificationRecord` attempt; retains audit history of prior rejection.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Retry verification or select alternate approved method; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display actionable failure reason and allow retry or alternate approved verification method (`PD-003` pending) without granting unverified access.
 - **Privacy & Consent Expectations:** Does not reveal anti-spoofing thresholds to attackers.
 - **Story-Specific Negative Scenarios:** Discovery remains strictly blocked while failed.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.016`.
@@ -59,11 +59,11 @@
 | 3 | Tap `support`. | Opens Help center / Support ticket (`1.086`/`1.087`). |
 
 - **Expected Final UI State:** Appeal queued (`APPEALED`); user blocked from discovery until moderator approves.
-- **Expected Frontend Navigation:** Follows approved transition on `Appeal verification (`1.018`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.017` Verification failed. Success: submits appeal and routes to `1.016` Review status (`APPEALED`). Back/Cancel: returns to `1.017`. Failure: offline retains draft with Retry.
 - **Expected Backend Behavior:** Proposed `POST /api/v1/profile/verification/appeal` validates reason & evidence.
 - **Expected Database Changes:** Updates `VerificationRecord.appeal` and sets status `APPEALED`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Submit appeal with reason and evidence; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate non-empty appeal reason and optional evidence attachment; allow at most one active appeal per rejected verification record.
 - **Privacy & Consent Expectations:** Evidence stored privately, visible only to authorized moderators.
 - **Story-Specific Negative Scenarios:** Duplicate open appeal rejected; oversized evidence rejected.
 - **Story-Specific Cancellation Behavior:** Back cancels without modifying verification status.
@@ -94,11 +94,11 @@
 | 2 | Tap `Enter app`. | Completes onboarding and navigates to Live home (`1.020`). |
 
 - **Expected Final UI State:** User lands on `1.020` Live home.
-- **Expected Frontend Navigation:** Follows approved transition on `Verified (`1.019`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.016` (`APPROVED` + `ASSURED`). Success (`Enter app`): completes onboarding and routes to `1.020` Live home. Back: returns to `1.016`. Failure: network error stays on `1.019` with Retry.
 - **Expected Backend Behavior:** Server marks `onboardingComplete=true` only when all prerequisite gates pass.
 - **Expected Database Changes:** Updates `User.onboardingStep = ONBOARDING_COMPLETED`, `isOnboardingComplete=true`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Explain verified badge with no safety guarantee; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require both `LIVE_SELFIE` and `AGE_ASSURANCE` approval before showing `1.019`; display explicit `"no safety guarantee"` notice.
 - **Privacy & Consent Expectations:** Badge communicates verification scope honestly without overpromising safety.
 - **Story-Specific Negative Scenarios:** Unverified user deep-linking to `1.019` is redirected to `1.016`.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.016`.

@@ -23,11 +23,11 @@
 | 3 | Re-open `1.032` and tap `Restart`. | Starts a fresh 90-minute session (after fresh GPS check) and opens `1.028`. |
 
 - **Expected Final UI State:** Offline (`1.020`) or fresh Live session (`1.028`).
-- **Expected Frontend Navigation:** Follows approved transition on `Live session ended (`1.032`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.028` Live radar after 90-min expiry or manual stop. `Restart Live`: routes to `1.027`/`1.028`. `Remain offline`: routes to `1.020` Live home.
 - **Expected Backend Behavior:** Expiry sweep sets `DiscoverySession.isActive=false`; existing matches remain active.
 - **Expected Database Changes:** Updates `DiscoverySession.stoppedAt` / `isActive=false`.
 - **Expected Real-Time Behavior:** Emits `discovery_expired`.
-- **Specific Validation Rules:** Restart Live session or remain offline after expiry/stop; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Confirm `DiscoverySession` is inactive/expired (`90m` or manual stop) and offer explicit `Restart Live` or `Remain offline` actions.
 - **Privacy & Consent Expectations:** Stops location broadcasting immediately upon expiry.
 - **Story-Specific Negative Scenarios:** Stale GPS on Restart routes to `1.022`.
 - **Story-Specific Cancellation Behavior:** `remain offline` clears live UI cleanly.
@@ -60,11 +60,11 @@
 | 4 | Tap `View profile` on User B and Like back. | Creates mutual `Match` and opens `1.036` Mutual match. |
 
 - **Expected Final UI State:** Free Likes processed cleanly without monetization gate.
-- **Expected Frontend Navigation:** Follows approved transition on `Likes (`1.033`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `Likes` tab. Mutual accept: routes to `1.036` Mutual match. Pass/Dismiss: stays on `1.033` removing item. Profile tap: opens `1.029`.
 - **Expected Backend Behavior:** `GET /api/v1/likes` returns unblurred incoming `PENDING` interests enforcing mutual eligibility, blocks, and `<= 3 km`.
 - **Expected Database Changes:** Updates `Interest.status` to `SKIPPED` or `ACCEPTED` (+ creates `Match`).
 - **Expected Real-Time Behavior:** Emits `match_created` to both users on accept.
-- **Specific Validation Rules:** Free access to incoming interests with mutual eligibility; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Provide free unblurred access to incoming interests (`isPremium` gate removed) filtered by mutual eligibility, block status, and `<=3 km` proximity.
 - **Privacy & Consent Expectations:** No paid entitlement required for core Likes.
 - **Story-Specific Negative Scenarios:** Expired/withdrawn interest cannot be accepted (`409`).
 - **Story-Specific Cancellation Behavior:** Back returns to originating tab.
@@ -97,11 +97,11 @@
 | 4 | User B tries to accept from previously opened stale view. | No match is created; User B sees clear stale-state explanation. |
 
 - **Expected Final UI State:** Withdrawn (no match) or expired (`1.035`) at 15 min.
-- **Expected Frontend Navigation:** Follows approved transition on `User B Nearby profile (`1.029`) -> Interest sent (`1.034`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.029` Nearby profile after sending Like. Accepted: routes to `1.036` Mutual match. Withdraw/Back: returns to `1.028`/`1.023`. Expired (15m): routes to `1.035` Interest expired.
 - **Expected Backend Behavior:** `POST /api/v1/interest` sets `expiresAt = now + 15m`; proposed `POST /api/v1/interest/:id/withdraw` transitions atomically `PENDING -> WITHDRAWN`.
 - **Expected Database Changes:** One authoritative `Interest` record; status `WITHDRAWN`; zero `Match` records created.
 - **Expected Real-Time Behavior:** Emits `interest_expired`/withdrawal sync to clear recipient card.
-- **Specific Validation Rules:** 15-minute pending timer with withdraw option; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce 15-minute pending interest TTL (`15 * 60 * 1000` ms) and atomic `Withdraw` preventing subsequent match creation.
 - **Privacy & Consent Expectations:** No private contact info shared while pending.
 - **Story-Specific Negative Scenarios:** Duplicate Like tap; concurrent Accept + Withdraw; User B blocks A while pending; app restart mid-timer.
 - **Story-Specific Cancellation Behavior:** `Withdraw` cancels cleanly before response.
@@ -133,11 +133,11 @@
 | 3 | Tap `Explore`. | Returns User A to `1.023` Explore / `1.028` Radar. |
 
 - **Expected Final UI State:** User returns to browsing cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Interest expired (`1.035`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.034` Interest sent after 15-min TTL. `Explore`: routes to `1.023`. `Go Live`: routes to `1.027`. Back: returns to `1.020` Live home.
 - **Expected Backend Behavior:** `runInterestExpirySweep` marks overdue `PENDING` interests `EXPIRED` at **15m** (not 30m).
 - **Expected Database Changes:** `Interest.status = EXPIRED`.
 - **Expected Real-Time Behavior:** Emits `interest_expired` to both users.
-- **Specific Validation Rules:** Show no-match expiry after 15m and browse again; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Transition expired pending interests (`now >= expiresAt`) cleanly to `EXPIRED` and provide `Explore` recovery without false match creation.
 - **Privacy & Consent Expectations:** No blame/shaming copy on expiry.
 - **Story-Specific Negative Scenarios:** Accepting expired interest fails cleanly.
 - **Story-Specific Cancellation Behavior:** Back returns to originating discovery screen.

@@ -23,11 +23,11 @@
 | 3 | Verify `Fake call`, `SOS`, and `End date` controls are accessible. | All three tools visible without extra paywalls. |
 
 - **Expected Final UI State:** Date Mode `ACTIVE` after explicit start.
-- **Expected Frontend Navigation:** Follows approved transition on `Date Mode (`1.052`) at `/date-mode/[meetupId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.046` Confirmed date via explicit `Start date`. Check-in: opens `1.053`. Fake call: opens `1.054`. SOS: opens `1.059`. End date: opens `1.055`.
 - **Expected Backend Behavior:** Date Mode starts only on explicit `POST` start endpoint, never inside venue confirmation.
 - **Expected Database Changes:** Creates `DateModeSession(status=ACTIVE, startedByUserId, startedAt)` with per-participant check-in schedule.
 - **Expected Real-Time Behavior:** Notifies participant device cleanly.
-- **Specific Validation Rules:** Explicitly Start date and access safety tools or end date; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit `Start date` action on a confirmed plan (`1.046`); record actual `startedAt` and start 20-minute check-in schedule.
 - **Privacy & Consent Expectations:** Core safety tools are completely free.
 - **Story-Specific Negative Scenarios:** Unconfirmed plan cannot start Date Mode (`400`).
 - **Story-Specific Cancellation Behavior:** `End date` opens `1.055`.
@@ -60,11 +60,11 @@
 | 4 | User A selects `fake call` (next due) or `need help`. | Opens Fake call (`1.054`) or SOS (`1.059`) respectively. |
 
 - **Expected Final UI State:** Accurate independent check-in status persisted.
-- **Expected Frontend Navigation:** Follows approved transition on `20-minute check-in (`1.053`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.052` Date Mode at 20-min check-in due. `All good`: returns to `1.052`. `Need a call`: launches `1.054`. `Need help`: routes to `1.059`/`1.056`.
 - **Expected Backend Behavior:** Check-in endpoint updates only authenticated user entry in `checkIns[]`; sweep marks overdue unanswered entries `UNANSWERED`.
 - **Expected Database Changes:** `DateModeSession.checkIns` stores independent per-user records.
 - **Expected Real-Time Behavior:** Emits `meetup_checkin_due` per participant.
-- **Specific Validation Rules:** Respond All good / fake call / need help to 20m check-in; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Schedule first safety check-in 20 minutes after actual Date Mode start; record independent per-participant status (`UNANSWERED` if ignored, never `ALL_GOOD`).
 - **Privacy & Consent Expectations:** One participant never speaks for the other.
 - **Story-Specific Negative Scenarios:** Unanswered check-in cannot auto-write `ALL_GOOD`.
 - **Story-Specific Cancellation Behavior:** Dismissing check-in leaves status `UNANSWERED`, never `ALL_GOOD`.
@@ -98,11 +98,11 @@
 | 5 | Confirm device call log and SOS table. | No real phone call is placed and no SOS event is created or modified. |
 
 - **Expected Final UI State:** Simulated call dismissed; user safely back on originating screen.
-- **Expected Frontend Navigation:** Follows approved transition on `Fake call (`1.054`) from `1.052` or `1.053`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.052` Date Mode or `1.053` `QuickCheckInModal` (`NEED_A_CALL`). Dismiss/Decline/Accept: closes simulation and returns cleanly to originating screen.
 - **Expected Backend Behavior:** NOT_APPLICABLE — Fake call is a purely local client-side simulation (no HTTP call required).
 - **Expected Database Changes:** NOT_APPLICABLE — no DB mutation (unrelated SOS status unchanged).
 - **Expected Real-Time Behavior:** NOT_APPLICABLE — local UI only.
-- **Specific Validation Rules:** Trigger or dismiss simulated incoming call; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Launch local simulated incoming call from both Date Mode and `QuickCheckInModal` `NEED_A_CALL`; cancel vibration/audio on dismiss without placing real calls or SOS.
 - **Privacy & Consent Expectations:** No external telecom call, no false alert notification, discreet exit.
 - **Story-Specific Negative Scenarios:** Double-tap does not stack duplicate modals; missing emergency contact uses neutral fallback caller name.
 - **Story-Specific Cancellation Behavior:** `Decline` / `Accept` cancels vibration/audio cleanly.
@@ -134,11 +134,11 @@
 | 3 | Confirm completion on another session. | Date transitions to `COMPLETED` and offers Private date feedback (`1.066`). |
 
 - **Expected Final UI State:** Date Mode ended; feedback (`1.066`) or report (`1.062`) available.
-- **Expected Frontend Navigation:** Follows approved transition on `End date (`1.055`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.052` Date Mode (`End date`). Confirm end: routes to `1.066` Private date feedback or `1.046`/`1.038`. Report: opens `1.062`. Back/Cancel: returns to `1.052` active Date Mode.
 - **Expected Backend Behavior:** `POST` end endpoint accepts boolean `reachedHomeSafely` honestly (never hardcoded `true`).
 - **Expected Database Changes:** Sets `DateModeSession.status=ENDED`, `endedAt`, `reachedHomeSafely`, and `DatePlan.status=COMPLETED`.
 - **Expected Real-Time Behavior:** Updates partner status cleanly without leaking safety report action.
-- **Specific Validation Rules:** Confirm completion or leave with report access; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit user choice for `reachedHomeSafely` (never hardcode `true`), end `DateModeSession` cleanly without cancelling active SOS, and expose `1.062` Report.
 - **Privacy & Consent Expectations:** Report option remains discreet and private.
 - **Story-Specific Negative Scenarios:** Ending twice is idempotent.
 - **Story-Specific Cancellation Behavior:** Cancel returns to active Date Mode.

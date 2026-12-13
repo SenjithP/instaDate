@@ -23,11 +23,11 @@
 | 3 | Tap `Open tools` / each card. | Routes cleanly to `1.057`, `1.062`, `1.080`, and `1.059`. |
 
 - **Expected Final UI State:** Unified free safety hub operational.
-- **Expected Frontend Navigation:** Follows approved transition on `Safety center (`1.056`) at `/safety-center`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me, `1.038`/`1.039` Chat, or `1.052` Date Mode. Routes to `1.057` Trusted contacts, `1.062` Report, `1.080` Blocked list, or `1.059` SOS. Back: returns to originating screen.
 - **Expected Backend Behavior:** Uses unified `/api/v1/safety/*` surface.
 - **Expected Database Changes:** Reads `TrustedContact`, `Block`, `SosEvent` summaries.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Hub for trusted contacts/report/blocked list/SOS; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Provide unified free access to `Trusted contacts`, `report`, `blocked list`, and `SOS` without paywalls or split legacy contact hubs.
 - **Privacy & Consent Expectations:** Trusted contacts clearly marked optional; no false dispatch promise.
 - **Story-Specific Negative Scenarios:** Free user accesses all safety tools with zero paywall.
 - **Story-Specific Cancellation Behavior:** Back returns to originating screen.
@@ -60,11 +60,11 @@
 | 4 | Remove contact. | Deleted/revoked cleanly; user can still use discovery with 0 contacts. |
 
 - **Expected Final UI State:** Unified consented trusted contacts list updated.
-- **Expected Frontend Navigation:** Follows approved transition on `Trusted contacts (`1.057`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.056` Safety center. Save/Edit/Remove: stays on `1.057` updating list. Back/Cancel: discards unsaved edits and returns to `1.056`.
 - **Expected Backend Behavior:** Unified CRUD endpoints enforce ownership and reset consent on phone edit; contact cap governed by `PD-026`.
 - **Expected Database Changes:** Updates single `TrustedContact` collection.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Add/edit/remove trusted contacts with consent; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate phone number and ownership on unified `TrustedContact` CRUD; keep contacts optional (`PD-026` pending) and reset consent to `PENDING` on phone edit (`PD-012` pending).
 - **Privacy & Consent Expectations:** Unconfirmed contact cannot receive live safety tracking links.
 - **Story-Specific Negative Scenarios:** Invalid phone rejected; duplicate phone for same user rejected.
 - **Story-Specific Cancellation Behavior:** Back cancels unsaved edit.
@@ -97,11 +97,11 @@
 | 4 | Tap `Revoke`. | Link immediately returns `410` / revoked state. |
 
 - **Expected Final UI State:** Share active until expiry or immediate revoke.
-- **Expected Frontend Navigation:** Follows approved transition on `Share date plan (`1.058`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.046` Confirmed date or `1.056` Safety center. Share: creates link and opens/links `1.061` Live safety link. Revoke: stops link immediately. Back: returns to `1.046`/`1.056`.
 - **Expected Backend Behavior:** Creates `DatePlanShare` with `shareToken`, `status=ACTIVE`, `expiresAt`; revoke sets `REVOKED`.
 - **Expected Database Changes:** One `DatePlanShare` record persisted.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Select contact + set expiry + share/revoke date plan; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow sharing confirmed `DatePlan` only with `CONFIRMED` trusted contacts using selectable expiry (`PD-016` pending) and immediate revocation (`410`).
 - **Privacy & Consent Expectations:** Only confirmed contacts selectable; no partner PII beyond necessary plan info.
 - **Story-Specific Negative Scenarios:** Expired/revoked link returns `410`; unconfirmed contact blocked.
 - **Story-Specific Cancellation Behavior:** Back cancels without sharing.
@@ -134,11 +134,11 @@
 | 4 | With valid GPS, hold for `2.5s`. | Transitions immediately to SOS status (`1.060`). |
 
 - **Expected Final UI State:** Cancelled (<2.5s) or routed honestly to `1.060` (>=2.5s).
-- **Expected Frontend Navigation:** Follows approved transition on `SOS (`1.059`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.056` Safety center or `1.052` Date Mode. Hold `>=2.5s`: routes to `1.060` SOS status. Release `<2.5s`/Back: cancels safely and stays on `1.059`/origin.
 - **Expected Backend Behavior:** `POST /api/v1/sos/trigger` validates real coords or explicit unavailable flag; never fabricates coordinates.
 - **Expected Database Changes:** Creates `SosEvent(status=ACTIVE, deliveryStatus=PENDING, expiresAt)`.
 - **Expected Real-Time Behavior:** Logs attempt cleanly without promising emergency dispatch.
-- **Specific Validation Rules:** Hold 2.5s for SOS + regional local emergency number; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require `>=2.5s` continuous hold to trigger SOS; submit real GPS or explicit `locationUnavailable` flag (never hardcoded fallback coords) and show regional emergency `tel:` (`PD-014`).
 - **Privacy & Consent Expectations:** Never send real emergency alerts during tests.
 - **Story-Specific Negative Scenarios:** Premature release <2.5s cancels; missing trusted contact still allows regional emergency calling.
 - **Story-Specific Cancellation Behavior:** Releasing before 2.5s cancels safely.

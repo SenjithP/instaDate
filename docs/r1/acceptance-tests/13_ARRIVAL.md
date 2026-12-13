@@ -23,11 +23,11 @@
 | 3 | Simulate missing GPS or maps app failure. | Shows plain-English error with copyable venue address. |
 
 - **Expected Final UI State:** User navigates to public venue or proceeds to Arrival status (`1.049`).
-- **Expected Frontend Navigation:** Follows approved transition on `Directions (`1.048`) opened from `1.046`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.046` Confirmed date. Open directions: launches device maps app. Arrival: transitions to `1.049`. Back: returns to `1.046`.
 - **Expected Backend Behavior:** NOT_APPLICABLE — directions handoff uses client maps URL or provider route endpoint.
 - **Expected Database Changes:** NOT_APPLICABLE — no DB mutation.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** View public venue route and leave time; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display public venue route/address and leave time without exposing partner live location; provide copyable address fallback if maps/GPS fail.
 - **Privacy & Consent Expectations:** Never exposes partner live location on Directions screen.
 - **Story-Specific Negative Scenarios:** Invalid venue coordinates handled gracefully without hardcoded fallback.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.046`.
@@ -59,11 +59,11 @@
 | 3 | Verify User B can independently update `En route` or `cancel`. | No cross-user overwriting occurs. |
 
 - **Expected Final UI State:** Independent arrival states persisted cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Arrival status (`1.049`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.046` Confirmed date or `1.048` Directions. En route/Arrived: updates participant status on `1.049`. Compass: opens `1.050`. Back: returns to `1.046`.
 - **Expected Backend Behavior:** Proposed `PATCH /dates/:dateId/arrival` updates only authenticated participant key in `arrivalStatus[userId]`.
 - **Expected Database Changes:** Updates `DatePlan.arrivalStatus[userId]` independently.
 - **Expected Real-Time Behavior:** Emits arrival update event to match room.
-- **Specific Validation Rules:** Independently update En route / arrived / cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Authorize only confirmed-plan participants to update `arrivalStatus[userId]` independently; block updates on cancelled plans.
 - **Privacy & Consent Expectations:** Arrival status is manual; no silent background arrival tracking.
 - **Story-Specific Negative Scenarios:** Unauthorized third user gets `403`.
 - **Story-Specific Cancellation Behavior:** `cancel` updates only the cancelling user / offers plan cancel confirmation.
@@ -96,11 +96,11 @@
 | 4 | User A taps `Stop sharing` / revokes consent. | Sharing stops immediately on **both** devices; direction disappears. |
 
 - **Expected Final UI State:** Either locked (one-sided/revoked) or active (`1.051`).
-- **Expected Frontend Navigation:** Follows approved transition on `Compass consent (`1.050`) at `/location-share/[matchId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.046` Confirmed date or `1.049` Arrival status. Mutual opt-in active: routes to `1.051` Compass active. Decline/Revoke/Back: returns to `1.046`/`1.049` without sharing.
 - **Expected Backend Behavior:** `POST /api/v1/matches/:matchId/location-consent` sets opt-in only; read-only `GET` checks status without renewing `expiresAt`.
 - **Expected Database Changes:** Updates `Match.compassConsent[userId]` independently; no raw coords exposed.
 - **Expected Real-Time Behavior:** Emits `location_consent_updated` and `location_share_stopped`.
-- **Specific Validation Rules:** Mutual opt-in limited direction sharing with revoke; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require independent explicit opt-in from both participants before compass activation; provide accessible non-compass alternative (`PD-011` pending).
 - **Privacy & Consent Expectations:** Mutual opt-in required; accessible non-compass alternative available.
 - **Story-Specific Negative Scenarios:** One-sided consent never returns bearing; periodic GPS push never re-enables revoked consent.
 - **Story-Specific Cancellation Behavior:** Immediate revocation at any time.
@@ -133,11 +133,11 @@
 | 4 | Tap `Stop sharing`. | Immediately revokes sharing and returns to locked state. |
 
 - **Expected Final UI State:** Sharing stopped or direction-only active while consent valid.
-- **Expected Frontend Navigation:** Follows approved transition on `Compass active (`1.051`) at `/location-share/[matchId]`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.050` Compass consent (both opted in). `Stop sharing`: revokes immediately and returns to `1.046`/`1.049`. Back: returns without revoking unless tapped.
 - **Expected Backend Behavior:** Read-only `GET /api/v1/matches/:matchId/location-consent` returns bearing only when both consented & fresh.
 - **Expected Database Changes:** Revoke sets `compassConsent[userId].enabled=false` immediately.
 - **Expected Real-Time Behavior:** Emits `location_share_stopped` to peer.
-- **Specific Validation Rules:** Direction-only compass with Stop sharing; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Use read-only polling/socket updates (never silently renew consent on GPS refresh); display direction-only/accessible output and revoke immediately on stop/block/unmatch.
 - **Privacy & Consent Expectations:** Never exposes exact coordinates or misleading placeholder directions.
 - **Story-Specific Negative Scenarios:** Revoking on peer device closes compass on current device immediately.
 - **Story-Specific Cancellation Behavior:** `Stop sharing` terminates session cleanly.

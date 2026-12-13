@@ -23,11 +23,11 @@
 | 3 | Return to `1.068` and tap `Edit profile`, `settings`, and `safety` individually. | Each entry navigates cleanly to `1.069` Edit essentials, `1.076` Settings, and `1.056` Safety Center respectively. |
 
 - **Expected Final UI State:** All 4 hub destinations reachable.
-- **Expected Frontend Navigation:** Follows approved transition on `Me (`1.068`) at `/(tabs)/profile`.` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `Me` root tab. Routes to `1.069` Edit essentials, `1.071` Profile preview, `1.056` Safety center, `1.076` Settings, and `1.067` Date history.
 - **Expected Backend Behavior:** `GET /api/v1/profile` loads own summary.
 - **Expected Database Changes:** Read-only.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Profile hub for profile/settings/safety/preview; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Load authenticated owner profile summary cleanly and route completed users to `1.069`, `1.071`, `1.056`, and `1.076` without `/home` redirect.
 - **Privacy & Consent Expectations:** Own private fields not displayed publicly.
 - **Story-Specific Negative Scenarios:** Offline error shows cached profile with `1.088` notice.
 - **Story-Specific Cancellation Behavior:** NOT_APPLICABLE (root tab).
@@ -58,11 +58,11 @@
 | 2 | Update Name, gender, and preferences to valid values, tap `Save`. | Saves confirmed changes and updates Profile preview (`1.071`). |
 
 - **Expected Final UI State:** Essentials updated cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Edit essentials (`1.069`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me or `1.071` Profile preview (`Edit`). Save: persists updates and returns to `1.068`/`1.071`. Media: opens `1.070`. Optional sections: open `1.072`–`1.075`. Back/Cancel: discards unsaved edits.
 - **Expected Backend Behavior:** Extends `PATCH /api/v1/profile/edit` to validate and save essential fields.
 - **Expected Database Changes:** Updates `User` fields only on valid save.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Edit Name/photo/gender/preferences post-onboarding; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate editable essential profile fields (`displayName`, `gender`, `interestedIn`) server-side while keeping `dateOfBirth`/eligibility rules protected.
 - **Privacy & Consent Expectations:** Does not allow editing DOB to bypass 18+ eligibility.
 - **Story-Specific Negative Scenarios:** Invalid characters in name rejected.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved edits.
@@ -95,11 +95,11 @@
 | 4 | Delete photos until 1 remains, then try deleting the last photo. | Blocked — minimum **1 photo** required. |
 
 - **Expected Final UI State:** Valid 1–4 ordered photos persisted.
-- **Expected Frontend Navigation:** Follows approved transition on `Media manager (`1.070`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.069` Edit essentials. Save/Back: persists valid `1`–`4` photo slots and returns to `1.069`. Failure: retains slots with `1.093` Retry.
 - **Expected Backend Behavior:** Enforces `1 <= media.length <= 4`, ownership prefix, and reverification rule (`PD-018`).
 - **Expected Database Changes:** Updates `User.media[]` slot order.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Add/reorder/delete up to 4 photo slots (min 1); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce `1` minimum and `4` maximum photo slots during add/reorder/delete operations; track conditional reverification under pending `PD-018`.
 - **Privacy & Consent Expectations:** Orphaned Cloudinary assets cleaned up only after DB commit.
 - **Story-Specific Negative Scenarios:** Deleting down to 0 blocked; 5th slot blocked.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved reorder.
@@ -131,11 +131,11 @@
 | 3 | Tap `edit` -> returns to edit; tap `Done` -> returns to `1.068` Me (NOT `/permissions`). | Navigation matches post-onboarding flow. |
 
 - **Expected Final UI State:** Accurate post-onboarding preview.
-- **Expected Frontend Navigation:** Follows approved transition on `Profile preview (`1.071`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me (`preview`). `Edit`: routes to `1.069`. `Done`/Back: returns cleanly to `1.068` Me (never `/home` or `/permissions`).
 - **Expected Backend Behavior:** `GET /api/v1/profile/preview` returns public projection only.
 - **Expected Database Changes:** Read-only.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Preview how others see profile with edit link; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Render public profile projection omitting `email`, `phone`, exact `DOB`, and exact GPS for completed users without onboarding redirects.
 - **Privacy & Consent Expectations:** Exact DOB/email/phone/coords omitted.
 - **Story-Specific Negative Scenarios:** Missing optional prompts render cleanly without blank broken cards.
 - **Story-Specific Cancellation Behavior:** `Done` returns cleanly to Me (`1.068`).

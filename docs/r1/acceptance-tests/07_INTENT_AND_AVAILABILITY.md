@@ -22,11 +22,11 @@
 | 2 | Select `casual` and `friendship`, tap `Next`. | Saves selection (per `PD-006`) and navigates to More intentions (`1.025`). |
 
 - **Expected Final UI State:** Selected intentions persisted; user advances to `1.025`.
-- **Expected Frontend Navigation:** Follows approved transition on `Intentions (`1.024`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.020` Live home (`Go Live`). Continue: routes to `1.026`/`1.027` (or `1.025` More intentions). Back/Cancel: returns to `1.020` without going Live.
 - **Expected Backend Behavior:** Persists selected intentions via profile/intent API.
 - **Expected Database Changes:** Updates `User.intentions[]` only on confirmed save.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Select Instant/casual/chemistry/FWB/situationship/friendship; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate selection from the six R1 dating intentions pre-Live (`PD-006` pending) without forcing legacy onboarding `relationshipGoal` options.
 - **Privacy & Consent Expectations:** UI reinforces that intention is NOT consent to intimacy.
 - **Story-Specific Negative Scenarios:** Unrecognized enum value rejected by Zod validator.
 - **Story-Specific Cancellation Behavior:** Back discards unsaved changes and returns to `1.020`.
@@ -57,11 +57,11 @@
 | 2 | Toggle `romance` and tap `Save`. | Saves combined intentions and navigates to Relationship preferences (`1.026`). |
 
 - **Expected Final UI State:** Extended intentions saved; advances to `1.026`.
-- **Expected Frontend Navigation:** Follows approved transition on `More intentions (`1.025`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.024` Intentions. Continue/Done: returns to `1.024` or advances to `1.026`. Back/Skip: returns to `1.024` without blocking flow.
 - **Expected Backend Behavior:** Validates and persists extended intention enum values.
 - **Expected Database Changes:** Updates `User.intentions[]`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Select Adventure/companionship/romance/serious/marriage/open; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate selection from the six extended R1 intentions and allow skipping/backing without blocking core availability.
 - **Privacy & Consent Expectations:** Intentions shown respectfully; never implies consent.
 - **Story-Specific Negative Scenarios:** Rejects invalid strings server-side.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.024` preserving previous selection.
@@ -92,11 +92,11 @@
 | 2 | Tap `Save`. | Persists preferences and navigates to Availability (`1.027`). |
 
 - **Expected Final UI State:** Preferences saved; advances to `1.027`.
-- **Expected Frontend Navigation:** Follows approved transition on `Relationship preferences (`1.026`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.024`/`1.025`. Continue: routes to `1.027` Availability. Back: returns to `1.024`. Failure: offline retains selections with Retry.
 - **Expected Backend Behavior:** Validates and stores `relationshipStructure` and `reciprocalPreferences`.
 - **Expected Database Changes:** Updates `User` fields.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Set relationship structure and reciprocal preferences; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate relationship structure and reciprocal preferences (`PD-007` pending) before proceeding to availability.
 - **Privacy & Consent Expectations:** Preferences private except where mutually relevant to matching.
 - **Story-Specific Negative Scenarios:** Invalid enum rejected.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.025`.
@@ -127,11 +127,11 @@
 | 2 | Tap `Go Live`. | Calls `POST /api/v1/discovery/start` (no emergency-contact gate) and opens Live radar (`1.028`) with 90-minute session timer. |
 
 - **Expected Final UI State:** Active 90m Live session started; user on `1.028`.
-- **Expected Frontend Navigation:** Follows approved transition on `Availability (`1.027`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.026` Relationship preferences / `1.020`. `Go Live`: starts 90-min session and routes to `1.028` Live radar. Back/Cancel: returns to `1.026`/`1.020` without broadcasting.
 - **Expected Backend Behavior:** `POST /api/v1/discovery/start` rejects paused/unverified/underage users; starts 90m TTL session.
 - **Expected Database Changes:** Creates `DiscoverySession(isActive=true, availabilityWindow=30M, vibe=Coffee now, expiresAt=+90m)`.
 - **Expected Real-Time Behavior:** Emits/tracks `discovery_expired` after 90m.
-- **Specific Validation Rules:** Select Now/15/30/60 minutes and activity then Go Live; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate availability window (`Now`, `15`, `30`, or `60` minutes) and activity selection before starting a 90-minute Live session.
 - **Privacy & Consent Expectations:** No precise coordinates broadcast.
 - **Story-Specific Negative Scenarios:** Paused user receives `403` and cannot start Live.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.026` without starting Live broadcast.

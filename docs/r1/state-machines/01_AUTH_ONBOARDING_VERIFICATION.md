@@ -104,7 +104,7 @@ stateDiagram-v2
     TOKEN_VALIDATED --> CANCELLED : Back / Cancel
     RESET_FAILED --> CANCELLED : Back / Cancel
 ```
-- **Owner:** `auth` service | **Initial:** `IDLE` | **Permitted:** `IDLE`, `REQUEST_SUBMITTED`, `TOKEN_ISSUED`, `DELIVERY_FAILED`, `TOKEN_VALIDATED`, `TOKEN_INVALID_OR_EXPIRED`, `UPDATING_PASSWORD`, `RESET_CONFIRMED`, `RESET_FAILED`, `CANCELLED` | **Terminal:** `RESET_CONFIRMED`, `TOKEN_INVALID_OR_EXPIRED`, `CANCELLED` | **Persistence:** `AuthChallenge` (`purpose='password_reset'`), `User.passwordHash`, `RefreshSession`.
+- **Owner:** `auth` service | **Initial:** `IDLE` | **Permitted:** `IDLE`, `REQUEST_SUBMITTED`, `TOKEN_ISSUED`, `DELIVERY_FAILED`, `TOKEN_VALIDATED`, `TOKEN_INVALID_OR_EXPIRED`, `UPDATING_PASSWORD`, `RESET_CONFIRMED`, `RESET_FAILED`, `CANCELLED` | **Terminal:** `RESET_CONFIRMED`, `TOKEN_INVALID_OR_EXPIRED`, `CANCELLED` | **Persistence:** `AuthChallenge` (`channel='password_reset'`), `User.passwordHash`, `RefreshSession`.
 - `SM35-T01` `IDLE` -> `REQUEST_SUBMITTED` | Trigger: Submit email on `1.005` Forgot password | Actor: Unauthenticated user | Validates email format, enforces rate limits, returns honest generic acknowledgement without account enumeration.
 - `SM35-T02` `REQUEST_SUBMITTED` -> `TOKEN_ISSUED` / `DELIVERY_FAILED` | Trigger: Email delivery attempt | Actor: System | Issues single-use hashed reset `AuthChallenge` token (no unapproved expiry duration prescribed) or records honest `DELIVERY_FAILED` with Retry.
 - `SM35-T03` `TOKEN_ISSUED` -> `TOKEN_VALIDATED` / `TOKEN_INVALID_OR_EXPIRED` | Trigger: Open reset link (`1.006`) | Actor: Unauthenticated user | Validates token hash, unconsumed status, and expiration; expired/consumed/invalid tokens link back to `1.005` without mandatory resend screens.

@@ -11,17 +11,17 @@
 ---
 
 ## 1. Actual Validation Date
-- **2026-12-13** (`2026-12-13T02:45:00+05:30`)
+- **2026-12-13** (`2026-12-13T09:53:00+05:30` — Phase 0 Final Audit Re-Certification `F01`–`F12`)
 
 ## 2. Git Branch and Baseline Information
 - **Repository:** `D:\instaDate`
 - **Active Development Branch:** `codex/release-1-development`
-- **Previous Documentation Checkpoint:** `095e7da`
+- **Previous Documentation Checkpoints:** `095e7da` -> `b1bddc1`
 - **Original Baseline Commit / Tag:** `0faff3d` (`meetnow-r1-pre-development`)
 
 ## 3. Complete Document Inventory
 - **Total Files in `docs/r1/`:** **54** (`50` Markdown + `4` CSV):
-  - Core documents: `README.md`, `00_PROJECT_BASELINE.md` through `22_PHASE_0_FINAL_VALIDATION.md` (`24` root docs, including `07_FILE_LEVEL_INVENTORY.csv`, `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`, `18_TEST_COVERAGE_MATRIX.csv`, `19_STATE_TRANSITION_MATRIX.csv`, plus `08_REQUIREMENTS_TRACEABILITY_MATRIX.md`).
+  - Root-level documentation files (`docs/r1/*`): **26** files (`README.md`, `00_PROJECT_BASELINE.md` through `22_PHASE_0_FINAL_VALIDATION.md`, including `07_FILE_LEVEL_INVENTORY.csv`, `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`, `08_REQUIREMENTS_TRACEABILITY_MATRIX.md`, `18_TEST_COVERAGE_MATRIX.csv`, `19_STATE_TRANSITION_MATRIX.csv`).
   - Acceptance test workflow files (`docs/r1/acceptance-tests/`): **24** files (`01_ACCOUNT_ACCESS.md`–`24_SHARED_RECOVERY_STATES.md`).
   - State-machine specification volumes (`docs/r1/state-machines/`): **4** files (`01_AUTH_ONBOARDING_VERIFICATION.md`–`04_SAFETY_MODERATION_ACCOUNT_RECOVERY.md`).
 

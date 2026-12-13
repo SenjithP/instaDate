@@ -23,11 +23,11 @@
 | 3 | Tap `Unblock` and confirm. | Removes `Block` record (`SM27-T02`); does NOT auto-restore old match, does NOT restore previously withdrawn sharing consent, and compass sharing does not silently resume without fresh consent. |
 
 - **Expected Final UI State:** Blocked list accurately updated.
-- **Expected Frontend Navigation:** Follows approved transition on `Blocked list (`1.080`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings or `1.056` Safety center. Unblock confirm: removes block and stays on `1.080`. Cancel/Back: keeps block intact and returns to `1.076`/`1.056`.
 - **Expected Backend Behavior:** `DELETE /api/v1/safety/blocked/:targetUserId` deletes `Block` only after confirmation.
 - **Expected Database Changes:** Deletes `Block` document.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** View blocked users and unblock with confirmation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require explicit confirmation before deleting `Block`; keep unblock idempotent and never auto-restore prior matches or withdrawn sharing consent (`SM27-T02`).
 - **Privacy & Consent Expectations:** Unblocking never exposes private reports.
 - **Story-Specific Negative Scenarios:** Unblocking non-blocked user is idempotent.
 - **Story-Specific Cancellation Behavior:** Cancel leaves block intact.
@@ -60,11 +60,11 @@
 | 4 | Simulate API error on toggle. | Toggle reverts AND displays plain-English error toast (`1.093`). |
 
 - **Expected Final UI State:** Account paused safely with chats retained.
-- **Expected Frontend Navigation:** Follows approved transition on `Pause account (`1.081`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Confirm pause/resume: updates `isPaused` and stays on `1.081`/`1.076`. Cancel/Back: keeps prior state. Failure: rolls back toggle with `1.093` error.
 - **Expected Backend Behavior:** `PATCH /api/v1/settings { isPaused: true }` stops active sessions; `discovery.service.start()` rejects paused users.
 - **Expected Database Changes:** Updates `User.isPaused=true`, `DiscoverySession.isActive=false`.
 - **Expected Real-Time Behavior:** Emits `discovery_expired`/stopped.
-- **Specific Validation Rules:** Hide from discovery while retaining existing chats; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Set `User.isPaused=true`, stop active `DiscoverySession`, block discovery starts/location broadcasts while preserving existing chats, and roll back UI on save failure.
 - **Privacy & Consent Expectations:** Existing matches never deleted when pausing.
 - **Story-Specific Negative Scenarios:** Paused user cannot appear in `/nearby` or `/likes`.
 - **Story-Specific Cancellation Behavior:** Unpausing returns user to offline (does not auto-Go-Live).
@@ -95,11 +95,11 @@
 | 2 | Complete identity confirmation and tap `Request`. | Creates `DataExportRequest(status=REQUESTED)` and displays tracking status. |
 
 - **Expected Final UI State:** Export request queued after confirmed identity.
-- **Expected Frontend Navigation:** Follows approved transition on `Export data (`1.082`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Identity confirm -> Request: queues export and updates status on `1.082`. Download ready: fetches archive. Cancel/Back: returns to `1.076`.
 - **Expected Backend Behavior:** Proposed `POST /api/v1/settings/export` verifies recent identity confirmation.
 - **Expected Database Changes:** Inserts `DataExportRequest`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Request personal data export with identity confirmation; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require fresh identity confirmation before queueing `DataExportRequest` (`PD-022` pending); restrict export contents strictly to owner data.
 - **Privacy & Consent Expectations:** Export excludes other users private PII and internal secrets.
 - **Story-Specific Negative Scenarios:** Failed identity confirmation rejects request (`401/403`).
 - **Story-Specific Cancellation Behavior:** Cancel leaves no export queued.
@@ -131,11 +131,11 @@
 | 3 | Confirm identity, enter exit reason, tap `Delete`. | Soft-deletes account, persists `exitReason`, revokes all `RefreshSession`s, logs out to `1.001`. |
 
 - **Expected Final UI State:** Account deleted cleanly and user signed out.
-- **Expected Frontend Navigation:** Follows approved transition on `Delete account (`1.083`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.076` Settings. Identity confirm -> Delete: clears tokens and routes to `1.001`. Cancel/Back: preserves account and returns to `1.076`. Failure: shows `DELETE_FAILED` with Retry.
 - **Expected Backend Behavior:** `DELETE /api/v1/settings/account` requires identity confirmation and passes `exitReason` to `softDeleteById`.
 - **Expected Database Changes:** Sets `User.deletedAt`, `User.exitReason`, revokes all `RefreshSession`s.
 - **Expected Real-Time Behavior:** Disconnects active sockets.
-- **Specific Validation Rules:** Explain retention + confirm identity + delete or cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display data-retention notice (`PD-021` pending), require fresh identity confirmation, persist optional `exitReason`, revoke all `RefreshSession`s, and clear local tokens.
 - **Privacy & Consent Expectations:** Clear retention explanation shown prior to deletion.
 - **Story-Specific Negative Scenarios:** Without identity confirmation returns `403`.
 - **Story-Specific Cancellation Behavior:** `cancel` preserves account intact.

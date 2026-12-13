@@ -23,11 +23,11 @@
 | 3 | Grant camera permission and tap `Allow camera` / `retry`. | Advances immediately to Live selfie (`1.014`). |
 
 - **Expected Final UI State:** Camera granted and user on `1.014`.
-- **Expected Frontend Navigation:** Follows approved transition on `Camera permission (`1.013`) before Live selfie (`1.014`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.012` Photo upload. Success (camera granted): routes immediately to `1.014` Live selfie. Permanently denied: opens OS settings (`1.094` recovery). Back: returns to `1.012` without bypassing verification.
 - **Expected Backend Behavior:** NOT_APPLICABLE — OS permission managed client-side; `User.permissions.camera` updated on completion.
 - **Expected Database Changes:** Updates `User.permissions.camera=true` only after OS confirms grant.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Explain why needed and allow camera before live selfie; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Present clear camera rationale before requesting OS permission; never capture camera frames without explicit OS grant.
 - **Privacy & Consent Expectations:** Camera is never activated silently without OS permission.
 - **Story-Specific Negative Scenarios:** Permanently denied permission directs user to OS settings.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.012` without bypassing verification.
@@ -60,11 +60,11 @@
 | 4 | Capture & submit matching live selfie with valid gesture. | Moves to Age assurance (`1.015`) — NOT directly to discovery. |
 
 - **Expected Final UI State:** Live selfie submitted (`PENDING` or `APPROVED`); user proceeds to `1.015`.
-- **Expected Frontend Navigation:** Follows approved transition on `Live selfie (`1.014`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.013` Camera permission. Success: submits selfie and routes to `1.015` Age assurance / `1.016` Review status. Back/Cancel: returns to `1.013` without granting verification. Failure: model-load/network error blocks progression with Retry.
 - **Expected Backend Behavior:** `POST /api/v1/profile/verification/challenge` (5m TTL, single-use) and `/submit` (5/hr rate limit).
 - **Expected Database Changes:** Creates `VerificationRecord(LIVE_SELFIE)` with actual status and provider confidence.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Complete live liveness selfie check; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate live single-face gesture challenge with expiry and single-use replay protection; fail closed on MediaPipe model-load or server validation errors.
 - **Privacy & Consent Expectations:** Selfie bytes size-capped (5MB), JPEG/PNG magic-byte checked, never publicly exposed.
 - **Story-Specific Negative Scenarios:** Replay consumed challenge; 6th attempt in 1 hour (`429`); dark frame; multiple faces.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.013` clearing temporary capture.
@@ -97,11 +97,11 @@
 | 4 | Submit with isolated mock returning underage failure. | Routes to `1.010` Age restriction and blocks discovery. |
 
 - **Expected Final UI State:** Authoritative age-assurance status stored; discovery only unlocked when both checks pass.
-- **Expected Frontend Navigation:** Follows approved transition on `Age assurance (`1.015`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.014` Live selfie. Success: routes to `1.016` Review status (or `1.019` if both checks approved). Back/Cancel: returns to `1.014`. Failure: provider error keeps user out of discovery with Retry.
 - **Expected Backend Behavior:** Real vendor adapter (replacing `DevMockKycProvider`) enforces authoritative `ASSURED`/`PENDING`/`FAILED`.
 - **Expected Database Changes:** Writes `VerificationRecord(AGE_ASSURANCE)` separately from `LIVE_SELFIE`.
 - **Expected Real-Time Behavior:** Webhook/status update triggers push or UI refresh when async review finishes.
-- **Specific Validation Rules:** Verify adult eligibility via approved method; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Require an approved adult age-assurance provider (`PD-002` pending) and explicit privacy notice; forbid mock KYC auto-approval in production.
 - **Privacy & Consent Expectations:** Raw ID documents never stored in public buckets or exposed to other users.
 - **Story-Specific Negative Scenarios:** Mock auto-approve must fail closed in production config (`NODE_ENV=production`).
 - **Story-Specific Cancellation Behavior:** Back cancels submission without marking age assured.
@@ -133,11 +133,11 @@
 | 3 | Set mock status to `APPROVED` (both checks) and tap `Check status`. | Navigates to Verified (`1.019`). |
 
 - **Expected Final UI State:** User accurately routed according to authoritative status.
-- **Expected Frontend Navigation:** Follows approved transition on `Review status (`1.016`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.014`/`1.015`. Approved: routes to `1.019` Verified. Rejected: routes to `1.017` Verification failed. Pending: stays on `1.016` blocking discovery. Support: opens `1.086`/`1.087`.
 - **Expected Backend Behavior:** Reads authoritative `VerificationRecord` statuses server-side.
 - **Expected Database Changes:** No DB mutation on read-only status check.
 - **Expected Real-Time Behavior:** Optional push/socket notification when async review changes state.
-- **Specific Validation Rules:** Show Pending/approved/rejected/appeal status; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce strict distinction between `PENDING`, `APPROVED`, and `REJECTED` verification states; never grant discovery access while `PENDING`.
 - **Privacy & Consent Expectations:** Internal reviewer notes never leaked to user UI.
 - **Story-Specific Negative Scenarios:** Only 1 of 2 checks approved keeps user blocked from discovery.
 - **Story-Specific Cancellation Behavior:** Back/Exit safely preserves pending status across app restarts.

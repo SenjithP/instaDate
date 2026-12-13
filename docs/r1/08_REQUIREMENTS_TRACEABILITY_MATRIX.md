@@ -74,9 +74,18 @@
 
 ---
 
-## 1B. Incomplete Development Task Coverage & Unreferenced Tasks (Phase 0.3C-2 Complete)
+## 1B. Development Task Coverage & Historical Pre-Remediation Findings
 
-### Stories with Incomplete Coverage (`PARTIAL_COVERAGE` and `MAPPING_GAP`)
+### Current Development Task Coverage Summary (Post-Phase 0.3E-2)
+- `FULL_COVERAGE`: **95** *(checklist planning coverage only; application implementation remains pending Phases 1–18)*
+- `PARTIAL_COVERAGE`: **0**
+- `MAPPING_GAP`: **0**
+- **Total Story-to-Development-Task Associations:** **242** across **104** referenced implementation tasks (`107` total implementation tasks in Phases 1–18; `113` total pending tasks across Phases 1–20).
+- **Resolution Tasks Added in Phase 0.3E-2:** `3.4`, `4.6`–`4.8`, `5.4`–`5.5`, `6.4`, `7.5`–`7.6`, `8.4`–`8.5`, `9.4`, `10.4`–`10.7`, `11.3`–`11.4`, `12.4`–`12.5`, `13.4`–`13.5`, `14.3`–`14.5`, `15.3`–`15.6`, `16.3`–`16.6`, `17.4`–`17.5`, `18.2`.
+
+### Historical Pre-Remediation Findings — Resolved During Phase 0.3E-2 (51 Partial + 3 Missing)
+
+*(Superseded historical snapshot from Phase 0.3C-2C prior to Phase 0.3E-2 checklist gap resolution; all 54 items below are now resolved in `09_MASTER_DEVELOPMENT_CHECKLIST.md` via tasks `3.4`–`18.2`.)*
 
 | Story ID | Screen Name | Classification | Referenced Tasks | Uncovered Requirements / Gap Explanation |
 |---|---|---|---|---|
@@ -146,7 +155,9 @@
 
 ---
 
-## 1C. Boundary Test Traceability (Phase 0.3C-3 / 0.3C-3A)
+## 1C. Boundary Test Traceability (Phase 0.3C-3 / 0.3E-1)
+
+- **Current Unresolved Reverse Association Discrepancies:** **0** *(verified across Documents `08`, `11`, `18`, and `acceptance-tests/*.md`: `73` direct + `46` supplementary = `119` combined associations across `77` mapped stories and `18` unmapped stories).*
 
 ### Rejected Supplementary Boundary Candidates (26 of 72)
 
@@ -179,17 +190,18 @@
 | `1.090` | `TC-BND-046` | `1.090` is a blocking minimum-version gate, not an in-form network submission failure. |
 | `1.095` | `TC-BND-046` | `1.095` is confirmed success/exit, which must not render on network failure (`TC-BND-046`). |
 
-### Missing Reverse Associations in Doc `18` Primary Rows (for Phase 0.3D)
+### Historical Reverse Association Discrepancies (Resolved in Phase 0.3D-1)
 
-- `1.022` -> `TC-BND-011` (`Location denied` directly covers `1.022` in Doc `11` / `18` `BOUNDARY` row, but `TC-1.022` `Related Boundary IDs` omits `TC-BND-011`).
-- `1.081` -> `TC-BND-017` (`Paused candidate` directly covers `1.081` in Doc `11` / `18` `BOUNDARY` row, but `TC-1.081` `Related Boundary IDs` omits `TC-BND-017`).
-- `1.088` -> `TC-BND-013` (`Stale coordinates` directly covers `1.088` in Doc `11` / `18` `BOUNDARY` row, but `TC-1.088` `Related Boundary IDs` omits `TC-BND-013`).
+- `1.022` -> `TC-BND-011` *(resolved: `TC-1.022` in Doc `18` and `06_HOME_AND_LOCATION.md` now includes `TC-BND-011`)*.
+- `1.081` -> `TC-BND-017` *(resolved: `TC-1.081` in Doc `18` and `21_ACCOUNT_CONTROLS.md` now includes `TC-BND-017`)*.
+- `1.088` -> `TC-BND-013` *(resolved: `TC-1.088` in Doc `18` and `23_RECOVERY_AND_SERVICE.md` now includes `TC-BND-013`)*.
 
-### Stories Without Valid Boundary Mapping (`NO_BOUNDARY_MAPPING` — 23 Stories)
+### Current Stories Without Boundary Mappings (`NO_BOUNDARY_MAPPING` — 18 Stories)
 
 - **Stateless navigation/selection hubs (primary acceptance test sufficient):** `1.001` (Welcome), `1.068` (Me), `1.076` (Settings), `1.086` (Help center).
-- **Dedicated service/version gates (review boundary edge cases in Phase 0.3D):** `1.089` (Service unavailable — HTTP `503` outage), `1.090` (Update required — `< minSupportedVersion`).
-- **Other stories without dedicated boundary mapping (review edge cases in Phase 0.3D):** `1.006` (Reset password), `1.008` (Device sessions), `1.013` (Camera permission), `1.019` (Verified), `1.040` (Meet now or later), `1.047` (Upcoming dates), `1.048` (Directions), `1.049` (Arrival status), `1.054` (Fake call), `1.064` (Report status), `1.065` (Appeal moderation), `1.066` (Private date feedback), `1.071` (Profile preview), `1.077` (Privacy), `1.080` (Blocked list), `1.085` (Log out), `1.095` (Success / exit).
+- **Other stories without boundary mappings (primary tests verified/enhanced in Phase 0.3E-1; `1.064` pending `PD-020`):** `1.008` (Device sessions), `1.013` (Camera permission), `1.019` (Verified), `1.040` (Meet now or later), `1.047` (Upcoming dates), `1.048` (Directions), `1.054` (Fake call), `1.064` (Report status), `1.065` (Appeal moderation), `1.066` (Private date feedback), `1.071` (Profile preview), `1.080` (Blocked list), `1.085` (Log out), `1.095` (Success / exit).
+
+*(Superseded historical Phase 0.3C-3A snapshot: `23` stories were unmapped prior to Phase 0.3E-1; the `5` stories `1.006 -> TC-BND-049`, `1.049 -> TC-BND-050`, `1.077 -> TC-BND-051`, `1.089 -> TC-BND-052`, and `1.090 -> TC-BND-053` are now `DIRECT_ONLY`.)*
 
 ---
 

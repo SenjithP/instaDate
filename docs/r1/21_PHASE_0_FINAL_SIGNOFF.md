@@ -17,7 +17,7 @@
 
 ## A. Baseline Summary
 - Original branch: `feat/core-dating-app` | Original commit: `0faff3db94c0cae8c5becadaf38bf93852d5053a` (`meetnow-r1-pre-development`)
-- Development branch: `codex/release-1-development` | Previous docs checkpoint: `97a83be40318ce85a7e281c7dd84ffdc394ba05e`
+- Development branch: `codex/release-1-development` | Previous docs checkpoints: `97a83be40318ce85a7e281c7dd84ffdc394ba05e` -> `095e7da` -> `b1bddc1`
 - Verified local backup: `D:\instaDate_Backups\MeetNow_R1_Preparation_20261212_175200\` (305 checksums, verified Git bundle)
 - Authoritative specs: `D:\user_stories\MeetNow_R1_Master_Screen_Flowbook.pdf` (26 pp), `D:\user_stories\MeetNow_R1_User_Stories.pdf` (51 pp)
 - Application source integrity: **0** non-doc files modified.

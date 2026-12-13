@@ -24,11 +24,11 @@
 | 4 | Tap `stop live`. | Stops session immediately and transitions to `1.032` Live session ended. |
 
 - **Expected Final UI State:** Active Live session browsing `<= 3 km`, or cleanly ended at `1.032`.
-- **Expected Frontend Navigation:** Follows approved transition on `Live radar (`1.028`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.027` Availability (`Go Live`). Profile tap: opens `1.029`. Filter tap: opens `1.030`. Empty: shows `1.031`. Expired/Stopped: routes to `1.032` Live session ended. Location lost: routes to `1.022`.
 - **Expected Backend Behavior:** `GET /api/v1/nearby` compares unrounded distance `<= 3,000 m`, checks blocks, pause, freshness.
 - **Expected Database Changes:** Marks `DiscoverySession.isActive=false` on stop or 90m expiry.
 - **Expected Real-Time Behavior:** Emits `discovery_expiring_soon` (-10m) and `discovery_expired`.
-- **Specific Validation Rules:** 90-minute Live session with coarse distance <=3 km; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce 90-minute session TTL, strict `<=3,000 m` unrounded radius, coarse distance display, and exclusion of paused/blocked/ineligible users.
 - **Privacy & Consent Expectations:** Raw coordinates never exposed; coarse rounded distance only.
 - **Story-Specific Negative Scenarios:** Blocked/paused/unverified candidates excluded; stale GPS returns empty/error (`1.022`).
 - **Story-Specific Cancellation Behavior:** `stop live` ends broadcast immediately.
@@ -61,11 +61,11 @@
 | 4 | Simulate network error on `Like`. | Displays plain-English error & Retry (`1.093`) — does NOT swallow silently. |
 
 - **Expected Final UI State:** Interest sent (`1.034`), matched (`1.036`), or passed.
-- **Expected Frontend Navigation:** Follows approved transition on `Nearby profile (`1.029`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.028` Live radar or `1.023` Explore. Like (non-reciprocal): routes to `1.034` Interest sent. Like (reciprocal): routes to `1.036` Mutual match. Pass/Back: returns to `1.028`/`1.023`.
 - **Expected Backend Behavior:** `POST /api/v1/interest` verifies eligibility, `<= 3 km`, and no block in either direction.
 - **Expected Database Changes:** Creates `Interest(status=PENDING, expiresAt=+15m)` or `SKIPPED`.
 - **Expected Real-Time Behavior:** Emits `interest_received` or `match_created`.
-- **Specific Validation Rules:** View photo/shared interests/intentions and Like or Pass; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display R1 intentions, photos, and shared interests while hiding private PII; enforce `<=3,000 m` and block checks on Like/Pass.
 - **Privacy & Consent Expectations:** No exact coordinates, phone, or email exposed on profile card.
 - **Story-Specific Negative Scenarios:** Attempting to Like blocked or >3 km candidate returns `403`.
 - **Story-Specific Cancellation Behavior:** Closing modal leaves candidate state unchanged.
@@ -97,11 +97,11 @@
 | 3 | Set distance `2 km`, age `22`–`35`, tap `Apply`. | Persists filters and refreshes discovery results within `2 km`. |
 
 - **Expected Final UI State:** Filters saved and applied strictly within `<= 3 km`.
-- **Expected Frontend Navigation:** Follows approved transition on `Filters (`1.030`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.028` Live radar or `1.023` Explore. Apply: returns to `1.028`/`1.023` with updated `<=3 km` query. Reset/Back: discards unsaved filter changes and returns to origin.
 - **Expected Backend Behavior:** Server Zod schema enforces `maxDistanceKm <= 3` and `minAge >= 18`.
 - **Expected Database Changes:** Updates `User.discoveryFilters`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Filter by age/preferences/distance (strict max 3 km); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Clamp maximum filter distance strictly to `<=3 km` alongside age/preference bounds; reject/clamp any radius `>3 km`.
 - **Privacy & Consent Expectations:** Filters never bypass block or adult-only enforcement.
 - **Story-Specific Negative Scenarios:** Min age > max age rejected; distance > 3 km rejected.
 - **Story-Specific Cancellation Behavior:** Back discards unapplied filter edits.
@@ -133,11 +133,11 @@
 | 3 | Tap `existing chats`. | Navigates to Chats list (`1.037`). |
 
 - **Expected Final UI State:** User chooses alternative without violating 3 km cap.
-- **Expected Frontend Navigation:** Follows approved transition on `No nearby people (`1.031`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.028` or `1.023` when 0 candidates match. `Adjust filters`: opens `1.030`. `Existing chats`: opens `1.037`. `Local future plans`: opens `1.023`/`1.047`. Back: returns to `1.020`.
 - **Expected Backend Behavior:** Backend returns empty list (`[]`) instead of broadening radius `> 3 km`.
 - **Expected Database Changes:** Optional `AreaNotify` record only if user toggles notify-me.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Offer adjust filters / local future plans / existing chats; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Render empty discovery recovery actions (`Adjust filters`, `local future plans`, `existing chats`) when zero eligible candidates exist `<=3 km`.
 - **Privacy & Consent Expectations:** Area count (if shown) is aggregated/anonymous.
 - **Story-Specific Negative Scenarios:** Verify no candidate at `3,001 m` is returned as fallback.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.020`.

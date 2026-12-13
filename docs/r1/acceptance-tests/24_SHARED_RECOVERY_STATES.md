@@ -22,11 +22,11 @@
 | 2 | Tap `Cancel` where cancellation is safe. | Returns cleanly without leaving corrupted state. |
 
 - **Expected Final UI State:** Single confirmed outcome.
-- **Expected Frontend Navigation:** Follows approved transition on `Shared Loading / pending state (`1.092`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: any async action. Confirmed `2xx`: transitions to `1.095` or target screen. Cancel (where safe): returns to `IDLE` on originating screen. Failure: transitions to `1.093`.
 - **Expected Backend Behavior:** Idempotency preserved on repeat requests.
 - **Expected Database Changes:** Single DB write only.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Progress + cancel where safe + no duplicate action; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Disable duplicate submission triggers while async request is in flight (`SM34-T01`) and permit cancellation only where safe without corrupting state.
 - **Privacy & Consent Expectations:** Honest pending state; no premature success.
 - **Story-Specific Negative Scenarios:** No spinner stuck forever after timeout.
 - **Story-Specific Cancellation Behavior:** Cancel available only where safe.
@@ -58,11 +58,11 @@
 | 3 | Tap `Retry` after backend recovers. | Completes cleanly without duplicate writes. |
 
 - **Expected Final UI State:** Recovered cleanly or safely retained draft.
-- **Expected Frontend Navigation:** Follows approved transition on `Shared Error / offline state (`1.093`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: any failed/offline request (`SM34-T03`). Retry: re-attempts idempotently with retained safe draft. Back/Help: returns to originating screen or opens `1.086`.
 - **Expected Backend Behavior:** Server returns structured error code + safe message.
 - **Expected Database Changes:** No partial DB writes on failure.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Plain-English failure + retry + retain safe draft; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display plain-English failure reason (`SM34-T03`) with `Retry` while retaining safe input drafts only (never passwords or OTPs).
 - **Privacy & Consent Expectations:** Sensitive inputs (passwords/OTPs) never persisted in draft.
 - **Story-Specific Negative Scenarios:** Never leaks raw stack trace.
 - **Story-Specific Cancellation Behavior:** Back returns safely keeping draft where appropriate.
@@ -93,11 +93,11 @@
 | 2 | Verify alternative action is shown (`settings`, `existing chats`, `Adjust filters`, `Back`). | User is never trapped on a blank screen. |
 
 - **Expected Final UI State:** Clear guidance with safe exit/alternative.
-- **Expected Frontend Navigation:** Follows approved transition on `Shared Empty / denied state (`1.094`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: empty dataset or denied permission (`SM34-T05`). Action (`settings`, `Adjust filters`, `existing chats`): routes to chosen recovery destination. Back: returns to origin.
 - **Expected Backend Behavior:** NOT_APPLICABLE (client presentation of empty/403 state).
 - **Expected Database Changes:** NOT_APPLICABLE.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Explain missing data/permission + offer alternative; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Distinguish empty datasets and denied OS permissions (`SM34-T05`) from errors/success and provide actionable alternatives (`settings`, `Adjust filters`, `existing chats`).
 - **Privacy & Consent Expectations:** Denied permissions never bypassed silently.
 - **Story-Specific Negative Scenarios:** Never confuses empty state with network error (`1.093`).
 - **Story-Specific Cancellation Behavior:** `Back` returns cleanly.
@@ -129,11 +129,11 @@
 | 3 | Tap `Done`. | Returns to originating screen cleanly. |
 
 - **Expected Final UI State:** Clean confirmed return to hub/origin.
-- **Expected Frontend Navigation:** Follows approved transition on `Shared Success / exit state (`1.095`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: confirmed `2xx` mutation (`SM34-T02`). `Undo` (where safe): reverts action cleanly. `Done`: returns to originating hub/screen.
 - **Expected Backend Behavior:** Only triggered on confirmed 2xx response.
 - **Expected Database Changes:** Persisted before UI confirms success.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Confirmation + undo where possible + clean return; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Render `1.095` confirmation only after confirmed `2xx` persistence (`SM34-T02`); expose `Undo` only for safe reversible actions.
 - **Privacy & Consent Expectations:** Clear confirmation copy.
 - **Story-Specific Negative Scenarios:** Failed action must NEVER render `1.095`.
 - **Story-Specific Cancellation Behavior:** `Undo` offered only where safe/reversible.

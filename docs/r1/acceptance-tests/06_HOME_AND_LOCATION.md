@@ -23,11 +23,11 @@
 | 3 | Tap `Explore`. | Navigates to Explore (`1.023`) without broadcasting live status. |
 
 - **Expected Final UI State:** User chooses Go Live or Explore cleanly.
-- **Expected Frontend Navigation:** Follows approved transition on `Live home (`1.020`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.019` Verified / app tab root. `Go Live`: routes to `1.024`/`1.027` (or `1.021` if location missing). `Explore`: routes to `1.023` (or `1.021`). Safety/Chats remain accessible.
 - **Expected Backend Behavior:** `GET /api/v1/discovery/status` and `POST /api/v1/discovery/start` do NOT require emergency contact.
 - **Expected Database Changes:** Reads active `DiscoverySession` (if any) without mutating contact state.
 - **Expected Real-Time Behavior:** Subscribes to `discovery_expired` and `discovery_expiring_soon` socket events.
-- **Specific Validation Rules:** Choose Go Live or Explore without mandatory contact; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Allow `Go Live` and `Explore` without requiring any emergency/trusted contact; enforce eligibility and verification prerequisites.
 - **Privacy & Consent Expectations:** Trusted contacts are strictly optional for discovery.
 - **Story-Specific Negative Scenarios:** Paused user (`isPaused=true`) is warned/blocked from broadcasting Live.
 - **Story-Specific Cancellation Behavior:** Back/Exit leaves user offline.
@@ -60,11 +60,11 @@
 | 4 | Grant precise location and tap `Allow`. | Obtains fresh GPS fix and proceeds to `1.023` or `1.028`. |
 
 - **Expected Final UI State:** Precise GPS granted -> discovery enabled, or denied -> `1.022`.
-- **Expected Frontend Navigation:** Follows approved transition on `Location permission (`1.021`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.020` Live home before `Explore`/`Go Live`. Granted: routes to `1.023` Explore or `1.024`/`1.027` Live flow. Denied: routes to `1.022` Location unavailable / OS settings. Back: returns to `1.020`.
 - **Expected Backend Behavior:** Client sends coordinates to `POST /api/v1/location/update` only after precise fix.
 - **Expected Database Changes:** Stores `UserLiveLocation` with fuzzed & server-only exact coords + `capturedAt`.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Request precise location for 3 km radius; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Request precise location permission with clear `<=3 km` rationale and OS-settings recovery link before discovery activation.
 - **Privacy & Consent Expectations:** Precise coordinates never exposed to other users.
 - **Story-Specific Negative Scenarios:** Denied or approximate-only permission cannot bypass 3 km discovery.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.020` without starting discovery.
@@ -96,11 +96,11 @@
 | 3 | Re-enable GPS and tap `Retry`. | Acquires fresh fix and returns to `1.020` / `1.023`. |
 
 - **Expected Final UI State:** Discovery paused until fresh GPS obtained; chats remain usable.
-- **Expected Frontend Navigation:** Follows approved transition on `Location unavailable (`1.022`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.020`/`1.021`/`1.023`/`1.028` when GPS unavailable or stale. Retry with valid GPS: returns to discovery. Existing chats: routes to `1.037` Chats list. Back: returns to `1.020`.
 - **Expected Backend Behavior:** Backend rejects `/nearby` and `/discovery/start` when coordinates are missing or stale.
 - **Expected Database Changes:** Does not overwrite `UserLiveLocation` with stale or default coordinates.
 - **Expected Real-Time Behavior:** Chat socket events continue operating normally.
-- **Specific Validation Rules:** Block discovery when location unavailable; keep chats; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Block `Explore` and `Go Live` whenever GPS is denied, unavailable, or stale (`PD-005` pending) while keeping existing chats accessible.
 - **Privacy & Consent Expectations:** Never substitutes fake city coordinates (e.g., Bengaluru default).
 - **Story-Specific Negative Scenarios:** Repeated timeout stays on `1.022` with clear settings link.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.020`.
@@ -132,11 +132,11 @@
 | 3 | Tap `likes` and `filters`. | Opens Likes (`1.033`) and Filters (`1.030`, capped at 3 km). |
 
 - **Expected Final UI State:** User browses `<= 3 km` quietly without broadcasting Live.
-- **Expected Frontend Navigation:** Follows approved transition on `Explore (`1.023`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.020` Live home (`Explore`). Card tap: opens `1.029` Nearby profile. Filter tap: opens `1.030` Filters. Empty: shows `1.031`. Location lost: routes to `1.022`. Back: returns to `1.020`.
 - **Expected Backend Behavior:** Explore query enforces `<= 3,000 m`, mutual eligibility, blocks, and `!isPaused` without creating a Live session.
 - **Expected Database Changes:** No `DiscoverySession(isActive=true)` created.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Browse nearby <=3 km without broadcasting live status; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Enforce strict `<=3,000 m` unrounded radius, mutual eligibility, pause/block exclusions, non-broadcasting state, and zero daily like limits.
 - **Privacy & Consent Expectations:** Only coarse distance shown; no exact lat/lng returned.
 - **Story-Specific Negative Scenarios:** Candidate at `3,001 m` excluded; blocked/paused excluded.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.020`.

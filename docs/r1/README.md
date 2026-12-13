@@ -44,4 +44,4 @@
 | 21 | [19_STATE_TRANSITION_MATRIX.csv](./19_STATE_TRANSITION_MATRIX.csv) | 145-row transition matrix across all 35 state machines |
 | 22 | [20_PHASE_0_2_SEMANTIC_VALIDATION.md](./20_PHASE_0_2_SEMANTIC_VALIDATION.md) | Phase 0.2 semantic validation report (0 generic phrases, 0 dupes) |
 | 23 | [21_PHASE_0_FINAL_SIGNOFF.md](./21_PHASE_0_FINAL_SIGNOFF.md) | Final Phase 0 sign-off & readiness report |
-| 24 | [22_PHASE_0_FINAL_VALIDATION.md](./22_PHASE_0_FINAL_VALIDATION.md) | Phase 0.3E–0.3F final certification & independent validation report |
+| 24 | [22_PHASE_0_FINAL_VALIDATION.md](./22_PHASE_0_FINAL_VALIDATION.md) | Phase 0.3E–0.3F final certification & `F01`–`F12` audit re-certification report |

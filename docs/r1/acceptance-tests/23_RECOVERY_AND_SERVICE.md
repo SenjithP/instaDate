@@ -23,11 +23,11 @@
 | 3 | Reconnect network and tap `Reconnect`. | App refreshes live state and retains unsent chat draft `"On my way"`. |
 
 - **Expected Final UI State:** Clean online recovery with zero lost drafts.
-- **Expected Frontend Navigation:** Follows approved transition on `Offline (`1.088`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: any screen on network disconnect. Reconnect/Retry: returns to originating screen with safe draft. Existing cached chats remain viewable; discovery blocked until online + fresh GPS.
 - **Expected Backend Behavior:** NOT_APPLICABLE (client connectivity guard + backend freshness check).
 - **Expected Database Changes:** NOT_APPLICABLE.
 - **Expected Real-Time Behavior:** Socket auto-reconnects when online.
-- **Specific Validation Rules:** Reconnect + retain safe draft + block stale location; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Block stale-location discovery while offline, retain only safe non-sensitive drafts, and keep cached existing chats readable.
 - **Privacy & Consent Expectations:** Never exposes stale location or falsely confirms offline submits.
 - **Story-Specific Negative Scenarios:** Offline SOS routes to SMS/call fallback (`1.060`).
 - **Story-Specific Cancellation Behavior:** Back returns to safe offline-capable view (drafts/help).
@@ -58,11 +58,11 @@
 | 2 | Restore backend and tap `Retry`. | Returns user to originating screen cleanly. |
 
 - **Expected Final UI State:** Recovered to working app when service returns.
-- **Expected Frontend Navigation:** Follows approved transition on `Service unavailable (`1.089`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: any screen on HTTP `503` outage. Retry (after restore): returns to originating screen. Support: opens `1.086`/`1.087`. Back: exits safely.
 - **Expected Backend Behavior:** `GET /health/ready` reports readiness honestly.
 - **Expected Database Changes:** NOT_APPLICABLE.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Retry + status + support on 5xx outage; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Route HTTP `503` readiness/API outages to `1.089` (`SM34-T04`, distinct from `1.093`/`TC-BND-046`) with `Retry`, `status`, and `support`, hiding internal stack traces.
 - **Privacy & Consent Expectations:** No stack traces or internal errors exposed to user.
 - **Story-Specific Negative Scenarios:** Never displays false success during `503`.
 - **Story-Specific Cancellation Behavior:** Back exits safely without crash.
@@ -93,11 +93,11 @@
 | 2 | Tap `Update`. | Opens appropriate App Store / Play Store URL. |
 
 - **Expected Final UI State:** User directed to app store update.
-- **Expected Frontend Navigation:** Follows approved transition on `Update required (`1.090`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: app startup when `version < minSupportedVersion`. `Update`: opens App Store / Play Store URL. Gate remains non-dismissible until updated.
 - **Expected Backend Behavior:** Proposed version-check field on `/health` or `/config/version`.
 - **Expected Database Changes:** NOT_APPLICABLE.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Show version notice and app store link; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Block app usage behind non-dismissible `1.090` gate when `appVersion < minSupportedVersion` (`SM34-T06`); allow `>= minSupportedVersion` and avoid forcing updates offline.
 - **Privacy & Consent Expectations:** NOT_APPLICABLE.
 - **Story-Specific Negative Scenarios:** Cannot dismiss forced update to bypass security/safety fixes.
 - **Story-Specific Cancellation Behavior:** Exit closes safely; store link remains accessible.
@@ -128,11 +128,11 @@
 | 2 | Verify NO payment, checkout, card form, or active subscription grant exists. | Zero purchase buttons; tapping `Back` returns cleanly. |
 
 - **Expected Final UI State:** Returned to app with no purchase or charge.
-- **Expected Frontend Navigation:** Follows approved transition on `Premium preview (`1.091`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.068` Me / `1.076` Settings (optional preview). Feedback/Dismiss/Back: returns to originating screen with zero payment or subscription gates.
 - **Expected Backend Behavior:** No paid checkout/receipt endpoint active in R1 (`TR-013`).
 - **Expected Database Changes:** No `isPremium` mutation triggered.
 - **Expected Real-Time Behavior:** NOT_APPLICABLE.
-- **Specific Validation Rules:** Optional research preview with no purchase (core free); enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Render optional no-purchase research preview only; ensure zero payment/subscription/Boost purchase flows or paywalled core features exist.
 - **Privacy & Consent Expectations:** Transparent preview copy; zero deceptive dark patterns.
 - **Story-Specific Negative Scenarios:** Core Likes, discovery, chat, and safety remain free.
 - **Story-Specific Cancellation Behavior:** `Back` returns cleanly to originating screen.

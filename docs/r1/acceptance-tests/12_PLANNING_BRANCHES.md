@@ -23,11 +23,11 @@
 | 3 | Verify original proposer must approve the new revision before `CONFIRMED`. | Plan is NOT confirmed until both approve the latest `version`. |
 
 - **Expected Final UI State:** Revised proposal awaits partner approval.
-- **Expected Frontend Navigation:** Follows approved transition on `Counterproposal (`1.044`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.043` Incoming invite or `1.047` Upcoming dates. Send counterproposal: creates `COUNTERED` revision and returns to `1.038`/`1.047`. Back/Cancel: returns without mutating plan.
 - **Expected Backend Behavior:** Optimistic lock on `version` prevents confirming an obsolete revision.
 - **Expected Database Changes:** Updates `DatePlan(status=COUNTERED, version+1, revisionCount+1)`.
 - **Expected Real-Time Behavior:** Emits `date_invite_updated`.
-- **Specific Validation Rules:** Revise time/venue/budget and require partner approval; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Validate revised time/venue/budget, increment `version`, clear prior approvals, and require mutual approval of the latest revision (`PD-009` pending).
 - **Privacy & Consent Expectations:** Clear history of revision shown to both users.
 - **Story-Specific Negative Scenarios:** Exceeded revision cap (`PD-009`) handled cleanly; venue outage fails closed.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.043` without sending revision.
@@ -59,11 +59,11 @@
 | 3 | Tap `Return to chat` / `Back`. | Returns to Conversation (`1.038`); match remains active. |
 
 - **Expected Final UI State:** User returns to chat or starts fresh plan.
-- **Expected Frontend Navigation:** Follows approved transition on `Plan declined or expired (`1.045`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.043`/`1.044`/`1.047` upon decline or expiry. `Back to chat`: routes to `1.038`. `New plan`: routes to `1.040`.
 - **Expected Backend Behavior:** Declined/expired plan cannot be accepted later (`409`).
 - **Expected Database Changes:** `DatePlan.status` = `DECLINED` or `EXPIRED`.
 - **Expected Real-Time Behavior:** Emits `date_invite_updated`.
-- **Specific Validation Rules:** Recover to chat or start new plan; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display `DECLINED` or `EXPIRED` status accurately without actionable confirm controls; offer `Back to chat` or `New plan` recovery.
 - **Privacy & Consent Expectations:** Neutral wording; no shaming.
 - **Story-Specific Negative Scenarios:** Accepting expired plan blocked.
 - **Story-Specific Cancellation Behavior:** Back returns to `1.038`.
@@ -95,11 +95,11 @@
 | 3 | Tap `share plan`. | Opens Share date plan (`1.058`). |
 
 - **Expected Final UI State:** Confirmed plan ready for `1.048` Directions / `1.052` Start Date.
-- **Expected Frontend Navigation:** Follows approved transition on `Confirmed date (`1.046`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.043`/`1.044`/`1.047`/`1.038` after mutual approval. Directions: opens `1.048`. Arrival: opens `1.049`. Share plan: opens `1.058`. Start date: opens `1.052`. Cancel: cancels plan cleanly.
 - **Expected Backend Behavior:** Ensures both approvals exist for current `version`; `cancel` sets `CANCELLED` and revokes shares.
 - **Expected Database Changes:** `DatePlan.status = CONFIRMED`.
 - **Expected Real-Time Behavior:** Emits `date_invite_updated` on cancel.
-- **Specific Validation Rules:** Show mutually approved plan with share plan and cancel; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Display `CONFIRMED` plan only after mutual approval of the latest `version`; never auto-activate Date Mode upon confirmation.
 - **Privacy & Consent Expectations:** No auto-sharing of plan without explicit user action (`1.058`).
 - **Story-Specific Negative Scenarios:** Single-user approval cannot load `1.046` as confirmed.
 - **Story-Specific Cancellation Behavior:** `cancel` prompts confirmation and notifies partner.
@@ -129,14 +129,15 @@
 | 1 | Open `1.047`. | Lists both `Planned` and `confirmed` dates sorted chronologically. |
 | 2 | Tap `View plan`. | Opens `1.046` Confirmed date or `1.043` Incoming invite. |
 | 3 | Tap `reschedule`. | Opens Counterproposal (`1.044`). |
-| 4 | While viewing `1.047`, cancel or expire one listed plan via `date_invite_updated` event. | List refreshes immediately removing the cancelled/expired plan so no stale actionable plan remains. |
+| 4 | Navigate back to `1.047` Upcoming dates while a separate independent `PROPOSED`/`CONFIRMED` plan remains in the list. | `1.047` is active and displays the independent upcoming plan. |
+| 5 | Cancel or expire that independent plan via `date_invite_updated` event while viewing `1.047`. | List refreshes immediately removing the cancelled/expired plan so no stale actionable plan remains. |
 
 - **Expected Final UI State:** Accurate upcoming dates view.
-- **Expected Frontend Navigation:** Follows approved transition on `Upcoming dates (`1.047`).` or returns to originating screen on Back/Cancel.
+- **Expected Frontend Navigation:** Origin: `1.037` Chats / `1.020` Home. View plan: opens `1.046` or `1.043`. Reschedule: opens `1.044`. Empty: shows `1.094`. Back: returns to originating hub.
 - **Expected Backend Behavior:** Queries `DatePlan` where `users` contains userId and status in `[PROPOSED, COUNTERED, CONFIRMED]`.
 - **Expected Database Changes:** Read-only query.
 - **Expected Real-Time Behavior:** Refreshes on `date_invite_updated`.
-- **Specific Validation Rules:** View planned/confirmed dates and reschedule; enforces R1 constraints (`>=18`, `<=3 km` new-person discovery, mutual consent, honest errors).
+- **Specific Validation Rules:** Query only participant-owned plans in `[PROPOSED, COUNTERED, CONFIRMED]` sorted chronologically; exclude cancelled/completed plans.
 - **Privacy & Consent Expectations:** Only participant plans visible.
 - **Story-Specific Negative Scenarios:** Cancelled/completed dates appear in `1.067` Date history instead.
 - **Story-Specific Cancellation Behavior:** Back returns to originating hub.
