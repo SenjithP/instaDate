@@ -9,6 +9,8 @@ import {
   dateFeedbackSchema,
   respondDateInviteSchema,
   spotsQuerySchema,
+  arrivalStatusSchema,
+  getDirectionsSchema,
 } from './dates.schemas.js';
 
 export function createDatesRouter(): Router {
@@ -21,11 +23,17 @@ export function createDatesRouter(): Router {
     asyncHandler(datesController.getSpots)
   );
 
+  router.get('/upcoming', asyncHandler(datesController.getUpcomingDates));
+
+  router.get('/:dateId', asyncHandler(datesController.getDateDetails));
+
   router.post(
     '/invite',
     validate({ body: createDateInviteSchema }),
     asyncHandler(datesController.createInvite)
   );
+
+  router.post('/:dateId/cancel', asyncHandler(datesController.cancelDate));
 
   router.patch(
     '/:dateId/respond',
@@ -43,6 +51,18 @@ export function createDatesRouter(): Router {
     '/:dateId/feedback',
     validate({ body: dateFeedbackSchema }),
     asyncHandler(datesController.submitFeedback)
+  );
+
+  router.patch(
+    '/:dateId/arrival',
+    validate({ body: arrivalStatusSchema }),
+    asyncHandler(datesController.updateArrivalStatus)
+  );
+
+  router.get(
+    '/:dateId/directions',
+    validate({ query: getDirectionsSchema }),
+    asyncHandler(datesController.getDirections)
   );
 
   return router;

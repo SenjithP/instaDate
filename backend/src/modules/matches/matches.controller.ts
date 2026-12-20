@@ -27,7 +27,8 @@ export const matchesController = {
     const data = await matchesService.updateLocationConsent(
       String(req.params.matchId),
       req.auth!.userId,
-      Boolean(req.body.enabled)
+      Boolean(req.body.enabled),
+      req.body.durationMinutes
     );
     res.status(200).json({ success: true, data });
   },

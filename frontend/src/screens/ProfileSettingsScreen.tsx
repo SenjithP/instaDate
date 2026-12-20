@@ -41,7 +41,7 @@ export function ProfileSettingsScreen() {
   const { emergencyContact } = useDiscovery();
   const [isPaused, setIsPaused] = useState(false);
   const [settings, setSettings] = useState<UserSettingsPayload['settings']>({
-    notifications: { matches: true, invites: true, messages: true },
+    notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
     privacy: { hideAge: false, hideDistance: false, incognito: false },
     verifiedOnly: false,
     womenFirstOnly: false,
@@ -277,6 +277,17 @@ export function ProfileSettingsScreen() {
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
 
+          <Pressable
+            onPress={() => router.push('/device-sessions')}
+            style={styles.rowCard}
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Device sessions</Text>
+              <Text style={styles.rowSub}>Manage active sessions on all devices</Text>
+            </View>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+
           <View style={styles.rowCard}>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Pause account</Text>
@@ -333,7 +344,7 @@ export function ProfileSettingsScreen() {
           <View style={styles.deleteModalCard}>
             <Text style={styles.deleteTitle}>Delete account?</Text>
             <Text style={styles.deleteSub}>
-              Optional: tell us why you're leaving so we can improve.
+              Optional: tell us why you&apos;re leaving so we can improve.
             </Text>
             <TextInput
               value={exitReason}

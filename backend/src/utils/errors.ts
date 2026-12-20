@@ -45,6 +45,12 @@ export class NotFoundError extends AppError {
   }
 }
 
+export class GoneError extends AppError {
+  constructor(message = 'Resource is no longer available', code = 'GONE') {
+    super(message, 410, code);
+  }
+}
+
 export class ConflictError extends AppError {
   constructor(message = 'Conflict', code = 'CONFLICT', details?: unknown) {
     super(message, 409, code, details);

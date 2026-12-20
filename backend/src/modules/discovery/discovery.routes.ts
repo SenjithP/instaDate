@@ -15,7 +15,6 @@ export function createDiscoveryRouter(): Router {
     validate({ body: startDiscoverySchema }),
     asyncHandler(discoveryController.start)
   );
-  router.post('/extend', asyncHandler(discoveryController.extend));
   router.post('/stop', asyncHandler(discoveryController.stop));
   router.post('/notify-me', asyncHandler(discoveryController.notifyMe));
 

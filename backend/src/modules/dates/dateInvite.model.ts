@@ -9,12 +9,24 @@ const dateInviteSchema = new Schema(
     spotCategory: { type: String, required: true, trim: true },
     distanceKm: { type: Number, required: true, min: 0 },
     scheduledTime: { type: String, required: true, trim: true },
+    scheduledFor: { type: Date },
+    expiresAt: { type: Date, index: true },
+    mode: { type: String, enum: ['NOW', 'LATER'], default: 'LATER' },
+    activity: { type: String, trim: true },
+    budgetTier: { type: String, trim: true },
+    address: { type: String, trim: true },
+    hours: { type: String, trim: true },
+    accessibility: { type: String, trim: true },
+    lat: { type: Number },
+    lng: { type: Number },
+    provider: { type: String, trim: true },
     status: {
       type: String,
       required: true,
-      enum: ['PENDING', 'ACCEPTED', 'DECLINED', 'RESCHEDULED'],
+      enum: ['PENDING', 'ACCEPTED', 'DECLINED', 'RESCHEDULED', 'EXPIRED', 'CANCELLED'],
       default: 'PENDING',
     },
+    version: { type: Number, required: true, default: 1, min: 1 },
     checkIns: {
       type: [
         new Schema(

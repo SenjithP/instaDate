@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { MediaPromptsScreen } from '../screens/MediaPromptsScreen';
 import { colors } from '../theme/tokens';
+import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function MediaPromptsRoute() {
   const {
@@ -28,12 +29,24 @@ export default function MediaPromptsRoute() {
     return <Redirect href="/" />;
   }
 
+  if (user?.isUnderageBlocked) {
+    return <Redirect href="/age-restriction" />;
+  }
+
   if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
     return <Redirect href="/home" />;
   }
 
+  if (onboardingStep === 'NONE') {
+    return <Redirect href="/" />;
+  }
+
+  if (shouldRequireCommunityRules(user)) {
+    return <Redirect href="/community-rules" />;
+  }
+
   if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
-    return <Redirect href="/profile-preview" />;
+    return <Redirect href={user?.isAgeVerified ? '/verified' : '/age-assurance'} />;
   }
 
   return (
@@ -42,7 +55,7 @@ export default function MediaPromptsRoute() {
       initialPrompts={user?.prompts}
       onComplete={async (payload) => {
         await completeMediaPrompts(payload);
-        router.replace('/photo-verification');
+        router.replace('/camera-permission');
       }}
     />
   );

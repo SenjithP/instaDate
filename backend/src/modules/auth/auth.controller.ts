@@ -47,6 +47,16 @@ export const authController = {
     res.status(200).json({ success: true, data: result });
   },
 
+  async requestPhoneOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.requestPhoneOtp(req.body);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async verifyPhoneOtp(req: Request, res: Response): Promise<void> {
+    const result = await authService.verifyPhoneOtp(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
   async refresh(req: Request, res: Response): Promise<void> {
     const result = await authService.refreshSession(
       req.body.refreshToken,
@@ -60,8 +70,50 @@ export const authController = {
     res.status(200).json({ success: true, data: { loggedOut: true } });
   },
 
+  async requestPasswordReset(req: Request, res: Response): Promise<void> {
+    const result = await authService.requestPasswordReset(req.body);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async validatePasswordResetToken(req: Request, res: Response): Promise<void> {
+    const result = await authService.validatePasswordResetToken(req.body.token);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async resetPassword(req: Request, res: Response): Promise<void> {
+    const result = await authService.resetPassword(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
   async me(req: Request, res: Response): Promise<void> {
-    const profile = await userService.getProfileById(req.auth!.userId);
+    const profile = await userService.getProfileById(req.auth!.userId, { fresh: true });
+    res.setHeader('Cache-Control', 'private, no-store');
     res.status(200).json({ success: true, data: { user: profile } });
+  },
+
+  async getSessions(req: Request, res: Response): Promise<void> {
+    const sessions = await authService.getUserSessions(
+      req.auth!.userId,
+      req.auth!.sessionId
+    );
+    res.status(200).json({ success: true, data: { sessions } });
+  },
+
+  async revokeOtherSessions(req: Request, res: Response): Promise<void> {
+    const count = await authService.revokeOtherSessions(
+      req.auth!.userId,
+      req.auth!.sessionId
+    );
+    res.status(200).json({ success: true, data: { revokedCount: count } });
+  },
+
+  async revokeSession(req: Request, res: Response): Promise<void> {
+    const { sessionId } = req.params;
+    await authService.revokeSession(
+      req.auth!.userId,
+      sessionId as string,
+      req.auth!.sessionId
+    );
+    res.status(200).json({ success: true, data: { revoked: true } });
   },
 };

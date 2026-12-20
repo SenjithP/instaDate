@@ -9,7 +9,7 @@ export interface WhatsAppOtpProvider {
 class MockWhatsAppProvider implements WhatsAppOtpProvider {
   async sendOtp(phoneE164: string, _code: string): Promise<void> {
     logger.info(
-      { phoneE164, mockOtpCode: env.MOCK_OTP_CODE },
+      { phoneE164 },
       'Mock WhatsApp OTP dispatched (dev mode)'
     );
   }
@@ -63,6 +63,7 @@ class MetaCloudWhatsAppProvider implements WhatsAppOtpProvider {
             : {}),
         },
       }),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {

@@ -1,4 +1,9 @@
 import type {
+  AvailabilityWindowOption,
+  R1IntentionOption,
+  RelationshipStructureOption,
+} from '../schemas/intentAvailabilitySchema';
+import type {
   AboutMeDetails,
   DateVibesDetails,
   LetsChatAboutDetails,
@@ -24,6 +29,7 @@ export interface EmergencyContactRecord {
 export interface DiscoverySession {
   id: string;
   vibe: DiscoveryVibe;
+  availabilityWindow?: AvailabilityWindowOption;
   verifiedOnly: boolean;
   womenFirstOnly: boolean;
   expiresAt: string;
@@ -37,7 +43,10 @@ export interface NearbyRadarUser {
   primaryPhoto: string | null;
   media?: MediaItemPayload[];
   isPhotoVerified: boolean;
-  vibe: DiscoveryVibe;
+  vibe?: DiscoveryVibe;
+  availabilityWindow?: AvailabilityWindowOption;
+  intentions?: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
   distanceBand: string;
   approximateDistanceMeters?: number;
   approximateAngleDeg: number;
@@ -54,7 +63,8 @@ export interface SuggestedVenue {
   address: string;
   lat: number;
   lng: number;
-  isOpenNow: boolean;
+  isOpenNow?: boolean;
+  hours?: string;
   distanceFromMidpointMeters: number;
 }
 
@@ -62,7 +72,8 @@ export interface MeetupRecord {
   id: string;
   matchId: string;
   users: [string, string];
-  status: 'PENDING_CONFIRMATION' | 'DATE_MODE_ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  status: 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'DATE_MODE_ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  version?: number;
   venueId: string;
   venueName: string;
   venueAddress?: string;
@@ -70,7 +81,22 @@ export interface MeetupRecord {
   lng: number;
   confirmations: Record<string, string>;
   activatedAt?: string;
+  checkinCycleNumber?: number;
+  myCheckIn?: {
+    status: 'PENDING' | 'ALL_GOOD' | 'NEED_HELP' | 'UNANSWERED';
+    cycleNumber?: number;
+  } | null;
+  participantCheckIns?: Record<
+    string,
+    {
+      status: 'PENDING' | 'ALL_GOOD' | 'NEED_HELP' | 'UNANSWERED';
+      cycleNumber?: number;
+    }
+  >;
   nextCheckinAt?: string;
+  startedAt?: string | null;
+  datePlanId?: string;
+  dateModeSessionId?: string;
   lastCheckinAt?: string;
   lastCheckinStatus?: 'ALL_GOOD' | 'NEED_HELP';
   endedAt?: string;
@@ -105,6 +131,7 @@ export interface UserSettingsPayload {
       matches: boolean;
       invites: boolean;
       messages: boolean;
+      mutedMatchIds: string[];
     };
     privacy: {
       hideAge: boolean;
@@ -162,7 +189,10 @@ export const proximityApi = {
 
   // Discovery (90-min session)
   getDiscoveryStatus() {
-    return apiRequest<{ session: DiscoverySession | null }>(
+    return apiRequest<{
+      session: DiscoverySession | null;
+      locationInvalidated?: boolean;
+    }>(
       '/api/v1/discovery/status',
       { method: 'GET', authenticated: true }
     );
@@ -170,6 +200,7 @@ export const proximityApi = {
 
   startDiscovery(body: {
     vibe: DiscoveryVibe;
+    availabilityWindow?: AvailabilityWindowOption;
     verifiedOnly?: boolean;
     womenFirstOnly?: boolean;
   }) {
@@ -177,14 +208,6 @@ export const proximityApi = {
       method: 'POST',
       authenticated: true,
       body,
-    });
-  },
-
-  extendDiscovery() {
-    return apiRequest<{ session: DiscoverySession }>('/api/v1/discovery/extend', {
-      method: 'POST',
-      authenticated: true,
-      body: {},
     });
   },
 
@@ -208,7 +231,12 @@ export const proximityApi = {
   },
 
   // Radar
-  updateLocation(body: { latitude: number; longitude: number }) {
+  updateLocation(body: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number;
+    capturedAt?: string;
+  }) {
     return apiRequest<{
       updated: boolean;
       geohash: string;
@@ -220,11 +248,34 @@ export const proximityApi = {
     });
   },
 
-  getNearby() {
+  getNearby(filters?: {
+    maxDistanceKm?: number;
+    minAge?: number;
+    maxAge?: number;
+    freeNowOnly?: boolean;
+    intentions?: R1IntentionOption[];
+  }) {
+    const qs = new URLSearchParams();
+    if (filters?.maxDistanceKm !== undefined) {
+      qs.set('maxDistanceKm', String(filters.maxDistanceKm));
+    }
+    if (filters?.minAge !== undefined) {
+      qs.set('minAge', String(filters.minAge));
+    }
+    if (filters?.maxAge !== undefined) {
+      qs.set('maxAge', String(filters.maxAge));
+    }
+    if (filters?.freeNowOnly !== undefined) {
+      qs.set('freeNowOnly', String(filters.freeNowOnly));
+    }
+    if (filters?.intentions && filters.intentions.length > 0) {
+      qs.set('intentions', filters.intentions.join(','));
+    }
+    const query = qs.toString();
     return apiRequest<{
       nearby: NearbyRadarUser[];
       recentAreaCount: number;
-    }>('/api/v1/nearby', {
+    }>(`/api/v1/nearby${query ? `?${query}` : ''}`, {
       method: 'GET',
       authenticated: true,
     });
@@ -237,6 +288,7 @@ export const proximityApi = {
       skipped?: boolean;
       matched?: boolean;
       alreadyPending?: boolean;
+      sharedInterests?: string[];
       interest?: {
         id: string;
         fromUserId: string;
@@ -248,7 +300,6 @@ export const proximityApi = {
         id: string;
         users: [string, string];
         status: string;
-        firstMessageExpiresAt?: string;
       };
       icebreakers?: string[];
     }>('/api/v1/interest', {
@@ -265,13 +316,61 @@ export const proximityApi = {
         id: string;
         users: [string, string];
         status: string;
-        firstMessageExpiresAt?: string;
       };
       icebreakers?: string[];
+      sharedInterests?: string[];
     }>(`/api/v1/interest/${interestId}/respond`, {
       method: 'POST',
       authenticated: true,
       body: { action },
+    });
+  },
+
+  withdrawInterest(interestId: string) {
+    return apiRequest<{
+      status: 'WITHDRAWN';
+      interest: {
+        id: string;
+        status: string;
+        respondedAt?: string;
+      };
+    }>(`/api/v1/interest/${interestId}/withdraw`, {
+      method: 'POST',
+      authenticated: true,
+    });
+  },
+
+  getPendingSentInterests() {
+    return apiRequest<{
+      interests: {
+        id: string;
+        toUserId: string;
+        toName: string;
+        status: string;
+        expiresAt: string;
+        createdAt: string;
+      }[];
+    }>('/api/v1/interest/pending', {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  getInterestStatus(interestId: string) {
+    return apiRequest<{
+      interest: {
+        id: string;
+        fromUserId: string;
+        toUserId: string;
+        toName: string;
+        status: 'PENDING' | 'ACCEPTED' | 'SKIPPED' | 'EXPIRED' | 'WITHDRAWN';
+        expiresAt: string;
+      };
+      matchId?: string;
+      sharedInterests?: string[];
+    }>(`/api/v1/interest/${encodeURIComponent(interestId)}`, {
+      method: 'GET',
+      authenticated: true,
     });
   },
 
@@ -290,13 +389,13 @@ export const proximityApi = {
     );
   },
 
-  updateLocationConsent(matchId: string, enabled: boolean) {
+  updateLocationConsent(matchId: string, enabled: boolean, durationMinutes?: number) {
     return apiRequest<LocationConsentResponse>(
       `/api/v1/matches/${matchId}/location-consent`,
       {
         method: 'POST',
         authenticated: true,
-        body: { enabled },
+        body: { enabled, ...(durationMinutes !== undefined ? { durationMinutes } : {}) },
       }
     );
   },
@@ -321,6 +420,7 @@ export const proximityApi = {
     venueAddress?: string;
     lat: number;
     lng: number;
+    version?: number;
   }) {
     return apiRequest<MeetupRecord>('/api/v1/meetup/confirm', {
       method: 'POST',
@@ -329,13 +429,58 @@ export const proximityApi = {
     });
   },
 
-  checkinMeetup(meetupId: string, status: 'ALL_GOOD' | 'NEED_HELP') {
+  getMeetupByMatch(matchId: string) {
+    return apiRequest<MeetupRecord | null>(`/api/v1/meetup/match/${matchId}`, {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  getMeetup(meetupId: string) {
+    return apiRequest<MeetupRecord>(`/api/v1/meetup/${meetupId}`, {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  getActiveDateMode() {
+    return apiRequest<{ activeMeetup: MeetupRecord | null }>('/api/v1/meetup/active', {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  startDateModeForDate(dateId: string) {
+    return apiRequest<MeetupRecord>(
+      `/api/v1/meetup/for-date/${encodeURIComponent(dateId)}/start`,
+      {
+        method: 'POST',
+        authenticated: true,
+      }
+    );
+  },
+
+  startDateMode(meetupId: string) {
+    return apiRequest<MeetupRecord>(`/api/v1/meetup/${meetupId}/start`, {
+      method: 'POST',
+      authenticated: true,
+    });
+  },
+
+  checkinMeetup(
+    meetupId: string,
+    status: 'ALL_GOOD' | 'NEED_HELP',
+    cycleNumber?: number
+  ) {
     return apiRequest<{ meetup: MeetupRecord; sosRecommended: boolean }>(
       `/api/v1/meetup/${meetupId}/checkin`,
       {
         method: 'POST',
         authenticated: true,
-        body: { status },
+        body: {
+          status,
+          ...(cycleNumber !== undefined ? { cycleNumber } : {}),
+        },
       }
     );
   },
@@ -352,6 +497,16 @@ export const proximityApi = {
     return apiRequest<{
       meetup: MeetupRecord;
       emergencyContactNotified: boolean;
+      safeHomeDeliveryStatus?:
+        | 'NOT_REQUESTED'
+        | 'NO_CONFIRMED_CONTACTS'
+        | 'DEV_LOGGED'
+        | 'PROVIDER_UNCONFIGURED'
+        | 'SENT'
+        | 'PARTIAL'
+        | 'FAILED';
+      safeHomeDeliveredCount?: number;
+      safeHomeFailedCount?: number;
     }>(`/api/v1/meetup/${meetupId}/end`, {
       method: 'POST',
       authenticated: true,
@@ -360,15 +515,88 @@ export const proximityApi = {
   },
 
   // SOS
-  triggerSos(body: { lat: number; lng: number; meetupId?: string }) {
+  getActiveSos(source?: 'DATE_MODE' | 'SAFETY_CENTER') {
+    const query = source ? `?source=${source}` : '';
+    return apiRequest<{
+      activeSos: {
+        id: string;
+        meetupId?: string | null;
+        source: 'DATE_MODE' | 'SAFETY_CENTER';
+        status: string;
+        locationUnavailable: boolean;
+        deliveryStatus?:
+          | 'SENT'
+          | 'DEV_LOGGED'
+          | 'PROVIDER_UNCONFIGURED'
+          | 'PROVIDER_FAILED'
+          | 'PARTIAL'
+          | 'NO_CONTACTS';
+        ackAt?: string | null;
+        dispatchedCount?: number;
+        failedCount?: number;
+        failedRecipients?: { id: string; name: string; phone: string }[];
+        liveTrackingUrl?: string;
+        emergencyNumber?: string | null;
+        expiresAt: string | null;
+        createdAt: string;
+      }[];
+    }>(`/api/v1/sos/active${query}`, {
+      authenticated: true,
+    });
+  },
+
+  triggerSos(body: {
+    lat?: number;
+    lng?: number;
+    locationUnavailable?: boolean;
+    meetupId?: string;
+  }) {
     return apiRequest<{
       sosEvent: SosEventRecord;
       liveTrackingUrl: string;
       alertDispatched: boolean;
+      deliveryStatus:
+        | 'SENT'
+        | 'PARTIAL'
+        | 'DEV_LOGGED'
+        | 'PROVIDER_UNCONFIGURED'
+        | 'NO_CONTACTS'
+        | 'PROVIDER_FAILED';
+      ackAt?: string | null;
+      dispatchedCount?: number;
+      failedCount?: number;
+      trustedContactsCount?: number;
+      failedRecipients?: { id: string; name: string; phone: string }[];
+      emergencyNumber?: string | null;
     }>('/api/v1/sos/trigger', {
       method: 'POST',
       authenticated: true,
       body,
+      timeoutMs: 6000,
+    });
+  },
+
+  retrySos(sosId: string) {
+    return apiRequest<{
+      sosEvent: SosEventRecord;
+      liveTrackingUrl: string;
+      alertDispatched: boolean;
+      deliveryStatus:
+        | 'SENT'
+        | 'PARTIAL'
+        | 'DEV_LOGGED'
+        | 'PROVIDER_UNCONFIGURED'
+        | 'NO_CONTACTS'
+        | 'PROVIDER_FAILED';
+      ackAt?: string | null;
+      dispatchedCount?: number;
+      failedCount?: number;
+      trustedContactsCount?: number;
+      failedRecipients?: { id: string; name: string; phone: string }[];
+      emergencyNumber?: string | null;
+    }>(`/api/v1/sos/${encodeURIComponent(sosId)}/retry`, {
+      method: 'POST',
+      authenticated: true,
       timeoutMs: 6000,
     });
   },

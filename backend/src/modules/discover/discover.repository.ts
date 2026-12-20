@@ -93,4 +93,12 @@ export const discoverRepository = {
       createdAt: d.createdAt,
     }));
   },
+
+  async deleteSwipe(swiperId: string, targetUserId: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      mockSwipes.delete(`${swiperId}:${targetUserId}`);
+      return;
+    }
+    await SwipeModel.deleteOne({ swiperId, targetUserId });
+  },
 };

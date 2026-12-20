@@ -11,4 +11,5 @@ export const sendMessageSchema = z.object({
     .string()
     .transform((v) => sanitizePromptText(v))
     .pipe(z.string().min(1, 'Message cannot be empty').max(1000)),
+  clientMessageId: z.string().trim().min(1).max(128).optional(),
 });

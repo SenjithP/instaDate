@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   Image,
   Pressable,
@@ -17,43 +17,66 @@ import { AnimatedPressable } from '../components/ui/AnimatedPressable';
 import { ResponsiveContainer } from '../components/ui/ResponsiveContainer';
 import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
+import { useAuth } from '../context/AuthContext';
 import { datingApi, type ChatConversation } from '../services/datingApi';
 import { getConnectedSocket } from '../services/socketClient';
 import { colors, fonts, shadows } from '../theme/tokens';
-
-function formatShortTimer(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')} left`;
-}
+import { useNetInfo } from '@react-native-community/netinfo';
+import { draftStorage } from '../services/draftStorage';
 
 export function ChatsListScreen() {
+  const { user } = useAuth();
+  const cacheKey = user?.id ? `cachedChatsList_${user.id}` : null;
+  return <AccountChats key={cacheKey} cacheKey={cacheKey} />;
+}
+
+function AccountChats({ cacheKey }: { cacheKey: string | null }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const netInfo = useNetInfo();
+  const isOnline = netInfo.isConnected ?? true;
+
+  const [conversations, setConversations] = useState<ChatConversation[] | null>(null);
+  const [cachedConversations, setCachedConversations] = useState<ChatConversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'all' | 'planned'>('all');
+  const requestId = useRef(0);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
     ? Math.max(36, Math.round((width - 420) / 2))
     : 20;
 
-  const loadChats = useCallback(async () => {
+  const loadChats = useCallback(async (isRefresh = false) => {
+    if (!cacheKey) return;
+    const id = ++requestId.current;
     try {
+      if (!isRefresh) {
+        setLoading(true);
+      }
+      setError(null);
       const res = await datingApi.getChats();
+      if (id !== requestId.current) return;
       setConversations(res.conversations);
-    } catch {
-      // Non-blocking chat list fetch
+      // A cache write failure must not turn a successful refresh into a fetch error.
+      await draftStorage.setItem(cacheKey, JSON.stringify(res.conversations)).catch(() => {});
+    } catch (err) {
+      if (id === requestId.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load chats. Check connection and retry.');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, []);
+  }, [cacheKey]);
 
   useFocusEffect(
     useCallback(() => {
-      void loadChats();
+      void loadChats(false);
     }, [loadChats])
   );
 
@@ -62,12 +85,14 @@ export function ChatsListScreen() {
     let cleanup: (() => void) | undefined;
     void getConnectedSocket().then((sock) => {
       if (!sock || !active) return;
-      const onRefresh = () => void loadChats();
+      const onRefresh = () => void loadChats(false);
       sock.on('new_message', onRefresh);
       sock.on('match_created', onRefresh);
+      sock.on('match_unmatched', onRefresh);
       cleanup = () => {
         sock.off('new_message', onRefresh);
         sock.off('match_created', onRefresh);
+        sock.off('match_unmatched', onRefresh);
       };
     });
     return () => {
@@ -76,9 +101,60 @@ export function ChatsListScreen() {
     };
   }, [loadChats]);
 
+  // Also load user-scoped cached data on mount / user switch for offline support
+  useEffect(() => {
+    let active = true;
+    const loadCache = async () => {
+      if (!cacheKey) return;
+      try {
+        const cached = await draftStorage.getItem(cacheKey);
+        if (!active) return;
+        if (cached) {
+          const parsed = JSON.parse(cached) as ChatConversation[];
+          setCachedConversations(parsed);
+        } else {
+          setCachedConversations([]);
+        }
+      } catch {
+        if (active) {
+          setCachedConversations([]);
+        }
+      }
+    };
+    void loadCache();
+    return () => {
+      active = false;
+      requestId.current += 1;
+    };
+  }, [cacheKey]);
+
+  // An empty server list is authoritative, including after the last unmatch.
+  const displayedConversations = conversations ?? cachedConversations;
+
+  const filteredConversations = activeTab === 'planned'
+    ? displayedConversations.filter(c => c.status === 'INVITE_SENT' || c.status === 'CONFIRMED')
+    : displayedConversations;
+
   return (
     <LinearGradient colors={colors.canvasGradient} style={styles.root}>
       <MediaPromptsBackground topSparkleOffset={insets.top + 16} />
+
+      {/* Offline banner */}
+      {!isOnline && (
+        <View style={styles.offlineBanner}>
+          <Text style={styles.offlineText}>You&apos;re offline — showing cached conversations</Text>
+        </View>
+      )}
+
+      {/* Error banner with retry */}
+      {error && !loading && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText} numberOfLines={2}>{error}</Text>
+          <Pressable onPress={() => void loadChats(true)} style={styles.retryBtn}>
+            <Text style={styles.retryBtnText}>Retry</Text>
+          </Pressable>
+        </View>
+      )}
 
       <ScrollView
         style={styles.flex}
@@ -87,7 +163,7 @@ export function ChatsListScreen() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void loadChats();
+              void loadChats(true);
             }}
             tintColor={colors.brandPrimary}
           />
@@ -105,13 +181,45 @@ export function ChatsListScreen() {
         <ResponsiveContainer>
         <Text style={styles.title}>Chats</Text>
 
-        {loading ? (
+        {/* Tab bar for All / Planned Dates */}
+        <View style={styles.tabBar}>
+          <Pressable
+            onPress={() => setActiveTab('all')}
+            style={[
+              styles.tabBtn,
+              activeTab === 'all' && styles.tabBtnActive,
+            ]}
+          >
+            <Text style={[
+              styles.tabBtnText,
+              activeTab === 'all' && styles.tabBtnTextActive,
+            ]}>
+              All
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setActiveTab('planned')}
+            style={[
+              styles.tabBtn,
+              activeTab === 'planned' && styles.tabBtnActive,
+            ]}
+          >
+            <Text style={[
+              styles.tabBtnText,
+              activeTab === 'planned' && styles.tabBtnTextActive,
+            ]}>
+              Planned Dates
+            </Text>
+          </Pressable>
+        </View>
+
+        {loading && displayedConversations.length === 0 ? (
           <View style={{ marginTop: 8 }}>
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
           </View>
-        ) : conversations.length === 0 ? (
+        ) : displayedConversations.length === 0 ? (
           <SurfaceCard style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No matches yet</Text>
             <Text style={styles.emptySub}>
@@ -120,39 +228,43 @@ export function ChatsListScreen() {
           </SurfaceCard>
         ) : (
           <>
-            <Text style={styles.sectionLabel}>New matches</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.avatarsRow}
-            >
-              {conversations.map((c) => (
-                <Pressable
-                  key={`av-${c.matchId}`}
-                  onPress={() =>
-                    router.push(
-                      `/chat/${encodeURIComponent(c.matchId)}?peerId=${encodeURIComponent(c.peer.id)}&peerName=${encodeURIComponent(c.peer.name)}&verified=${String(c.peer.isPhotoVerified)}`
-                    )
-                  }
-                  style={styles.avatarItem}
+            {activeTab === 'all' && (
+              <>
+                <Text style={styles.sectionLabel}>New matches</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.avatarsRow}
                 >
-                  <View style={styles.avatarCircle}>
-                    {c.peer.primaryPhotoUrl ? (
-                      <Image
-                        source={{ uri: c.peer.primaryPhotoUrl }}
-                        style={styles.avatarImg}
-                      />
-                    ) : null}
-                  </View>
-                  <Text style={styles.avatarName} numberOfLines={1}>
-                    {c.peer.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+                  {displayedConversations.map((c) => (
+                    <Pressable
+                      key={`av-${c.matchId}`}
+                      onPress={() =>
+                        router.push(
+                          `/chat/${encodeURIComponent(c.matchId)}?peerId=${encodeURIComponent(c.peer.id)}&peerName=${encodeURIComponent(c.peer.name)}&verified=${String(c.peer.isPhotoVerified)}`
+                        )
+                      }
+                      style={styles.avatarItem}
+                    >
+                      <View style={styles.avatarCircle}>
+                        {c.peer.primaryPhotoUrl ? (
+                          <Image
+                            source={{ uri: c.peer.primaryPhotoUrl }}
+                            style={styles.avatarImg}
+                          />
+                        ) : null}
+                      </View>
+                      <Text style={styles.avatarName} numberOfLines={1}>
+                        {c.peer.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            )}
 
             <View style={styles.listStack}>
-              {conversations.map((conv) => (
+              {filteredConversations.map((conv) => (
                 <AnimatedPressable
                   key={conv.matchId}
                   onPress={() =>
@@ -179,9 +291,23 @@ export function ChatsListScreen() {
                           ? 'Date confirmed'
                           : conv.status === 'INVITE_SENT'
                             ? 'Invite sent'
-                            : formatShortTimer(conv.remainingSeconds)}
+                            : 'Active'}
                       </Text>
                     </View>
+                    {/* Planned date info for INVITE_SENT or CONFIRMED status */}
+                    {(conv.scheduledTime || conv.venueName) && (
+                      <Text style={styles.plannedDateInfo} numberOfLines={1}>
+                        {conv.venueName ? `${conv.venueName} • ` : ''}
+                        {conv.scheduledTime
+                          ? new Date(conv.scheduledTime).toLocaleString([], {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : ''}
+                      </Text>
+                    )}
                     <Text style={styles.rowPreview} numberOfLines={1}>
                       {conv.lastMessage?.text ?? 'Say hi or plan an instant date'}
                     </Text>
@@ -195,6 +321,16 @@ export function ChatsListScreen() {
                 </AnimatedPressable>
               ))}
             </View>
+
+            {/* Show cached indicator when using cached data offline */}
+            {!isOnline && cachedConversations.length > 0 && conversations === null && (
+              <SurfaceCard style={styles.cachedCard}>
+                <Text style={styles.cachedText}>
+                  Showing {cachedConversations.length} cached conversation{cachedConversations.length !== 1 ? 's' : ''}.
+                  Pull to refresh when back online.
+                </Text>
+              </SurfaceCard>
+            )}
           </>
         )}
         </ResponsiveContainer>
@@ -314,6 +450,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
   },
+  plannedDateInfo: {
+    marginTop: 4,
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    color: colors.textMuted,
+  },
   unreadBadge: {
     minWidth: 22,
     height: 22,
@@ -327,5 +469,88 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 11,
     color: '#FFFFFF',
+  },
+  // New styles for Phase 9B
+  offlineBanner: {
+    backgroundColor: '#FFF3E0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFE0B2',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  offlineText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: '#E65100',
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFCDD2',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#C62828',
+    flex: 1,
+    marginRight: 12,
+  },
+  retryBtn: {
+    backgroundColor: colors.brandPrimary,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  retryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: '#FFFFFF',
+  },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2C9F9',
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  tabBtnActive: {
+    backgroundColor: colors.brandPrimary,
+  },
+  tabBtnText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.brandPrimary,
+  },
+  tabBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  cachedCard: {
+    marginTop: 16,
+    backgroundColor: '#FFF8E1',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FFE082',
+    padding: 14,
+  },
+  cachedText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#F57F17',
+    textAlign: 'center',
   },
 });

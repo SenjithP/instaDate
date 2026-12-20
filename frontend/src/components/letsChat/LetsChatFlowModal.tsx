@@ -39,6 +39,7 @@ interface LetsChatFlowModalProps {
   initialValue?: LetsChatAboutDetails | null;
   onComplete: (details: LetsChatAboutDetails) => void;
   onClose: () => void;
+  onSaveDraft?: (data: LetsChatAboutDraft) => void;
 }
 
 type StepNumber = 1 | 2 | 3;
@@ -64,6 +65,7 @@ export function LetsChatFlowModal({
   initialValue,
   onComplete,
   onClose,
+  onSaveDraft,
 }: LetsChatFlowModalProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -81,7 +83,13 @@ export function LetsChatFlowModal({
     : 22;
 
   const updateDraft = (patch: Partial<LetsChatAboutDraft>) => {
-    setDraft((prev) => ({ ...prev, ...patch }));
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      if (onSaveDraft) {
+        onSaveDraft(next);
+      }
+      return next;
+    });
   };
 
   const isStep1Valid = draft.topics.length >= 1 && draft.topics.length <= 5;

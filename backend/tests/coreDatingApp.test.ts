@@ -1,8 +1,16 @@
+import { approveTestAccount } from './support/approvedVerification.js';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { matchesRepository } from '../src/modules/matches/matches.repository.js';
+import {
+  resetPlaceValidatorForTests,
+  resetPlacesServiceForTests,
+  setPlaceValidatorForTests,
+  setPlacesServiceForTests,
+} from '../src/modules/meetups/meetups.service.js';
+import { userRepository } from '../src/modules/users/user.repository.js';
 import { createApp } from '../src/server.js';
 
 let server: Server;
@@ -112,6 +120,13 @@ async function createCompletedUser(opts: {
   });
   assert.equal(basic.status, 200);
 
+  const rules = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rules.status, 200);
+
   const media = await requestJson('/api/v1/profile/media-prompts', {
     method: 'PATCH',
     token,
@@ -122,6 +137,7 @@ async function createCompletedUser(opts: {
   });
   assert.equal(media.status, 200);
 
+  await approveTestAccount(userId);
   const perms = await requestJson('/api/v1/profile/permissions-complete', {
     method: 'PATCH',
     token,
@@ -135,11 +151,85 @@ async function createCompletedUser(opts: {
   });
   assert.equal(perms.status, 200);
 
+  const rulesRes = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rulesRes.status, 200);
+
+  // TASK 1: Must also update radar location with accurate metadata for Phase 5 validation
+  const { radarRepository } = await import('../src/modules/radar/radar.repository.js');
+  const now = new Date();
+  await radarRepository.upsertLocation({
+    userId,
+    fuzzedLat: opts.lat ?? 12.9716,
+    fuzzedLng: opts.lon ?? 77.5946,
+    exactLat: opts.lat ?? 12.9716,
+    exactLng: opts.lon ?? 77.5946,
+    accuracyMeters: 10,
+    geohash: 'tdr1y',
+    capturedAt: now,
+    updatedAt: now,
+  });
+
+  await userRepository.updateById(userId, {
+    isPhotoVerified: true,
+    photoVerifiedAt: new Date(),
+    isAgeVerified: true,
+    ageVerifiedAt: new Date(),
+  });
+
   return { token, userId };
 }
 
 describe('Core Dating App Modules A–E Suite', () => {
   before(async () => {
+    setPlacesServiceForTests({
+      async findPublicMidpointVenues(midLat, midLng) {
+        return [
+          {
+            venueId: 'gp-1',
+            name: 'Third Wave Roasters Café',
+            category: 'cafe',
+            address: '100 Main St',
+            lat: midLat,
+            lng: midLng,
+            isOpenNow: true,
+            distanceFromMidpointMeters: 200,
+            hours: 'Open now',
+            accessibility: 'Public, well-lit venue',
+            provider: 'google_places',
+          },
+          {
+            venueId: 'gp-2',
+            name: 'Central Promenade Park',
+            category: 'park',
+            address: '200 Park Ave',
+            lat: midLat,
+            lng: midLng,
+            isOpenNow: true,
+            distanceFromMidpointMeters: 400,
+            hours: 'Open 6 AM - 9 PM',
+            accessibility: 'Wheelchair accessible path',
+            provider: 'google_places',
+          },
+          {
+            venueId: 'gp-3',
+            name: 'Cornerstone Bistro',
+            category: 'restaurant',
+            address: '300 Market St',
+            lat: midLat,
+            lng: midLng,
+            isOpenNow: true,
+            distanceFromMidpointMeters: 500,
+            hours: 'Open now',
+            accessibility: 'Step-free entrance',
+            provider: 'google_places',
+          },
+        ];
+      },
+    });
     const app = createApp();
     await new Promise<void>((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -151,6 +241,7 @@ describe('Core Dating App Modules A–E Suite', () => {
   });
 
   after(async () => {
+    resetPlacesServiceForTests();
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
@@ -185,7 +276,7 @@ describe('Core Dating App Modules A–E Suite', () => {
       method: 'PATCH',
       token: alice.token,
       body: {
-        maxDistanceKm: 15,
+        maxDistanceKm: 3,
         minAge: 21,
         maxAge: 35,
         freeNowOnly: true,
@@ -265,23 +356,36 @@ describe('Core Dating App Modules A–E Suite', () => {
       token: alice.token,
     });
     assert.equal(spotsRes.status, 200);
-    const spots = (spotsRes.json.data as { spots: Array<{ spotName: string; safetyTag: string }> }).spots;
-    assert.ok(spots.length >= 3);
-    assert.equal(spots[0]?.safetyTag, 'Public & well-lit');
+    const spots = (spotsRes.json.data as { spots: Array<{ id: string; spotName: string; safetyTag: string }> }).spots;
+    assert.ok(spots.length >= 2);
+    assert.equal(spots[0]?.safetyTag, 'Google Places listing');
 
     // Send date invite
+    setPlaceValidatorForTests(async (placeId) => ({
+      placeId,
+      name: spots[0]!.spotName,
+      address: 'Church Street, Bengaluru',
+      lat: 12.974,
+      lng: 77.601,
+      provider: 'google_places',
+    }));
     const inviteRes = await requestJson('/api/v1/dates/invite', {
       method: 'POST',
       token: alice.token,
       body: {
         matchId,
+        placeId: spots[0]!.id,
         spotName: spots[0]!.spotName,
         spotCategory: 'Café',
         distanceKm: 1.2,
-        scheduledTime: 'Today 7:00 PM',
+        scheduledTime: 'Tomorrow evening',
+        activity: 'Coffee',
+        budgetTier: '$$',
+        provider: 'google_places',
       },
     });
     assert.equal(inviteRes.status, 201);
+    resetPlaceValidatorForTests();
     const dateId = (
       inviteRes.json.data as { dateInvite: { id: string } }
     ).dateInvite.id;
@@ -290,7 +394,7 @@ describe('Core Dating App Modules A–E Suite', () => {
     const acceptRes = await requestJson(`/api/v1/dates/${dateId}/respond`, {
       method: 'PATCH',
       token: bob.token,
-      body: { action: 'ACCEPT' },
+      body: { action: 'ACCEPT', version: 1 },
     });
     assert.equal(acceptRes.status, 200);
     assert.equal(
@@ -345,7 +449,7 @@ describe('Core Dating App Modules A–E Suite', () => {
     assert.equal(fbRes.status, 200);
   });
 
-  it('auto-expires unconfirmed matches past 30 minutes', async () => {
+  it('preserves mutual matches as persistent without auto-expiring', async () => {
     const u1 = await createCompletedUser({
       name: 'Sam',
       gender: 'Man',
@@ -357,21 +461,17 @@ describe('Core Dating App Modules A–E Suite', () => {
       interestedIn: 'Men',
     });
 
-    const expiredMatch = await matchesRepository.createOrGetMatch(
+    const match = await matchesRepository.createOrGetMatch(
       u1.userId,
       u2.userId,
       new Date(Date.now() - 60_000)
     );
 
     const spotsRes = await requestJson(
-      `/api/v1/dates/spots?matchId=${expiredMatch.id}`,
+      `/api/v1/dates/spots?matchId=${match.id}`,
       { token: u1.token }
     );
-    assert.equal(spotsRes.status, 400);
-    assert.equal(
-      (spotsRes.json.error as { code: string }).code,
-      'MATCH_EXPIRED'
-    );
+    assert.equal(spotsRes.status, 200);
   });
 
   it('supports Premium subscribe + boost, Edit Profile, Safety Center (contacts/SOS/block), and Settings/Delete', async () => {
@@ -386,28 +486,21 @@ describe('Core Dating App Modules A–E Suite', () => {
       interestedIn: 'Men',
     });
 
-    // Boost fails without Premium
+    // Out-of-scope R1 paid subscribe & boost endpoints are isolated (410 Gone)
     const boostFail = await requestJson('/api/v1/premium/boost', {
       method: 'POST',
       token: userA.token,
     });
-    assert.equal(boostFail.status, 403);
+    assert.equal(boostFail.status, 410);
+    assert.equal((boostFail.json.error as { code: string }).code, 'OUT_OF_SCOPE_R1');
 
-    // Subscribe + Boost succeeds
     const subRes = await requestJson('/api/v1/premium/subscribe', {
       method: 'POST',
       token: userA.token,
       body: { plan: '3m' },
     });
-    assert.equal(subRes.status, 200);
-    assert.equal((subRes.json.data as { isPremium: boolean }).isPremium, true);
-
-    const boostOk = await requestJson('/api/v1/premium/boost', {
-      method: 'POST',
-      token: userA.token,
-    });
-    assert.equal(boostOk.status, 200);
-    assert.equal((boostOk.json.data as { isBoosted: boolean }).isBoosted, true);
+    assert.equal(subRes.status, 410);
+    assert.equal((subRes.json.error as { code: string }).code, 'OUT_OF_SCOPE_R1');
 
     // Edit profile prompts
     const editRes = await requestJson('/api/v1/profile/edit', {
@@ -434,6 +527,11 @@ describe('Core Dating App Modules A–E Suite', () => {
         },
       });
       assert.equal(addRes.status, 201);
+      const token = (addRes.json.data as { consentToken?: string }).consentToken;
+      if (token) {
+        const confirmTc = await requestJson(`/api/v1/safety/trusted-contacts/confirm/${token}`);
+        assert.equal(confirmTc.status, 200);
+      }
     }
     const contact4 = await requestJson('/api/v1/safety/trusted-contacts', {
       method: 'POST',
@@ -456,11 +554,14 @@ describe('Core Dating App Modules A–E Suite', () => {
       },
     });
     assert.equal(sosRes.status, 200);
-    assert.equal(
-      (sosRes.json.data as { trustedContactsAlerted: unknown[] })
-        .trustedContactsAlerted.length,
-      3
-    );
+    const sosData = sosRes.json.data as {
+      deliveryStatus: string;
+      trustedContactsCount: number;
+      trustedContactsAlerted: unknown[];
+    };
+    assert.equal(sosData.deliveryStatus, 'DEV_LOGGED');
+    assert.equal(sosData.trustedContactsCount, 3);
+    assert.equal(sosData.trustedContactsAlerted.length, 0);
 
     // Report & block hides userB from userA's discover
     const blockRes = await requestJson('/api/v1/safety/report-block', {

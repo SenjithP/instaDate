@@ -24,6 +24,26 @@ export function createMeetupsRouter(): Router {
     validate({ body: confirmMeetupSchema }),
     asyncHandler(meetupsController.confirm)
   );
+  router.get(
+    '/active',
+    asyncHandler(meetupsController.getActiveDateMode)
+  );
+  router.post(
+    '/for-date/:dateId/start',
+    asyncHandler(meetupsController.startDateModeForDate)
+  );
+  router.get(
+    '/match/:matchId',
+    asyncHandler(meetupsController.getByMatchId)
+  );
+  router.get(
+    '/:meetupId',
+    asyncHandler(meetupsController.getById)
+  );
+  router.post(
+    '/:meetupId/start',
+    asyncHandler(meetupsController.startDateMode)
+  );
   router.post(
     '/:meetupId/checkin',
     validate({ body: checkinMeetupSchema }),

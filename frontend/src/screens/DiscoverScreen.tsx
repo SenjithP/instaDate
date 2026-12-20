@@ -26,20 +26,24 @@ import {
   LikesHeartIcon,
   SlidersFilterIcon,
 } from '../components/AppIcons';
+import { ApiError } from '../services/apiClient';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { CheckBadgeIcon } from '../components/MediaPromptsIcons';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { FiltersModal } from '../components/discover/FiltersModal';
 import { MatchModal } from '../components/discover/MatchModal';
 import { useAuth } from '../context/AuthContext';
+import { useExploreLocationGuard } from '../hooks/useExploreLocationGuard';
 import {
   datingApi,
   type DiscoverCard,
   type DiscoveryFilters,
 } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
+import { saveActiveInterestId } from '../utils/pendingInterestStorage';
 
 export function DiscoverScreen() {
+  useExploreLocationGuard();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
@@ -48,27 +52,33 @@ export function DiscoverScreen() {
   const [profiles, setProfiles] = useState<DiscoverCard[]>([]);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [filterError, setFilterError] = useState<string | null>(null);
   const [swiping, setSwiping] = useState(false);
-  const [isFreeNow, setIsFreeNow] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<DiscoveryFilters>({
-    maxDistanceKm: 10,
+    maxDistanceKm: 3,
     minAge: 18,
     maxAge: 45,
     freeNowOnly: false,
   });
+  const [pendingFilters, setPendingFilters] = useState<DiscoveryFilters | null>(null);
   const [matchState, setMatchState] = useState<{
     visible: boolean;
     matchId: string | null;
     expiresAt: string | null;
+    peerId: string | null;
     peerName: string;
     peerPhotoUrl: string | null;
+    sharedInterests: string[];
   }>({
     visible: false,
     matchId: null,
     expiresAt: null,
+    peerId: null,
     peerName: '',
     peerPhotoUrl: null,
+    sharedInterests: [],
   });
 
   const likeScale = useSharedValue(1);
@@ -79,17 +89,50 @@ export function DiscoverScreen() {
     ? Math.max(36, Math.round((width - 420) / 2))
     : 18;
 
-  const loadFeed = useCallback(async (overrideFilters?: DiscoveryFilters) => {
-    setLoading(true);
-    try {
-      const data = await datingApi.getDiscoverFeed(overrideFilters);
-      setProfiles(data.profiles);
-      setFilters(data.appliedFilters);
-      setPhotoIndex(0);
-    } finally {
-      setLoading(false);
+  const handleLocationFailure = useCallback((err: unknown): boolean => {
+    if (
+      err instanceof ApiError &&
+      (err.code === 'LOCATION_REQUIRED' ||
+        err.code === 'INACCURATE_LOCATION' ||
+        err.code === 'STALE_LOCATION')
+    ) {
+      router.replace('/location-unavailable?reason=unavailable&target=explore' as never);
+      return true;
     }
+    return false;
   }, []);
+
+  const loadFeed = useCallback(
+    async (overrideFilters?: DiscoveryFilters) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const clamped = overrideFilters
+          ? {
+              ...overrideFilters,
+              maxDistanceKm: Math.min(3, Math.max(1, overrideFilters.maxDistanceKm)),
+            }
+          : undefined;
+        const data = await datingApi.getDiscoverFeed(clamped);
+        setProfiles(data.profiles);
+        setFilters({
+          ...data.appliedFilters,
+          maxDistanceKm: Math.min(3, Math.max(1, data.appliedFilters.maxDistanceKm)),
+        });
+        setPhotoIndex(0);
+      } catch (err) {
+        if (handleLocationFailure(err)) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load nearby profiles right now.'
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [handleLocationFailure]
+  );
 
   useEffect(() => {
     let active = true;
@@ -98,8 +141,20 @@ export function DiscoverScreen() {
       .then((data) => {
         if (!active) return;
         setProfiles(data.profiles);
-        setFilters(data.appliedFilters);
+        setFilters({
+          ...data.appliedFilters,
+          maxDistanceKm: Math.min(3, Math.max(1, data.appliedFilters.maxDistanceKm)),
+        });
         setPhotoIndex(0);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (handleLocationFailure(err)) return;
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load nearby profiles right now.'
+        );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -107,19 +162,9 @@ export function DiscoverScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [handleLocationFailure]);
 
   const currentCard = profiles[0] ?? null;
-
-  const handleToggleFreeNow = async () => {
-    const next = !isFreeNow;
-    setIsFreeNow(next);
-    try {
-      await datingApi.toggleFreeNow(next);
-    } catch {
-      setIsFreeNow(!next);
-    }
-  };
 
   const handleSwipe = async (action: 'LIKE' | 'PASS') => {
     if (!currentCard || swiping) return;
@@ -142,10 +187,22 @@ export function DiscoverScreen() {
           visible: true,
           matchId: res.match.id,
           expiresAt: res.match.expiresAt,
+          peerId: swipedCard.id,
           peerName: swipedCard.name,
           peerPhotoUrl: swipedCard.media[0]?.url ?? null,
+          sharedInterests: res.sharedInterests ?? [],
         });
+      } else if (action === 'LIKE' && res.interest) {
+        if (user?.id) {
+          void saveActiveInterestId(user.id, res.interest.id);
+        }
+        router.push(
+          `/interest-sent?interestId=${encodeURIComponent(res.interest.id)}&toUserId=${encodeURIComponent(swipedCard.id)}&toName=${encodeURIComponent(swipedCard.name)}&expiresAt=${encodeURIComponent(res.interest.expiresAt)}` as never
+        );
       }
+    } catch (err) {
+      if (handleLocationFailure(err)) return;
+      setProfiles((prev) => [swipedCard, ...prev]);
     } finally {
       setSwiping(false);
     }
@@ -170,6 +227,11 @@ export function DiscoverScreen() {
     );
   };
 
+  const handleTapProfile = () => {
+    if (!currentCard) return;
+    router.push(`/explore/${encodeURIComponent(currentCard.id)}` as never);
+  };
+
   return (
     <LinearGradient
       colors={colors.canvasGradient}
@@ -189,22 +251,33 @@ export function DiscoverScreen() {
           },
         ]}
       >
-        <Text style={styles.brandTitle}>MeetNow</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Pressable
+            onPress={() => router.replace('/(tabs)' as never)}
+            style={styles.filterBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Home"
+            testID="explore-back-home"
+          >
+            <CloseXIcon size={17} color={colors.brandPrimary} />
+          </Pressable>
+          <View>
+            <Text style={styles.brandTitle}>Explore</Text>
+            <Text style={{ fontFamily: fonts.medium, fontSize: 11, color: colors.textMuted }}>
+              Private · Within 3 km
+            </Text>
+          </View>
+        </View>
 
         <View style={styles.topActions}>
           <Pressable
-            onPress={() => void handleToggleFreeNow()}
-            style={[styles.freeNowPill, isFreeNow && styles.freeNowPillActive]}
+            onPress={() => router.push('/(tabs)/likes' as never)}
+            style={styles.filterBtn}
             accessibilityRole="button"
+            accessibilityLabel="Open Likes"
+            testID="explore-likes-button"
           >
-            <Text
-              style={[
-                styles.freeNowText,
-                isFreeNow && styles.freeNowTextActive,
-              ]}
-            >
-              Free now
-            </Text>
+            <LikesHeartIcon size={18} color={colors.brandPrimary} />
           </Pressable>
 
           <Pressable
@@ -212,16 +285,63 @@ export function DiscoverScreen() {
             style={styles.filterBtn}
             accessibilityRole="button"
             accessibilityLabel="Open filters"
+            testID="explore-filters-button"
           >
             <SlidersFilterIcon size={19} color={colors.brandPrimary} />
           </Pressable>
         </View>
       </View>
 
+      {filterError ? (
+        <View
+          style={[
+            styles.centerState,
+            { paddingHorizontal: horizontalPadding + 12 },
+          ]}
+        >
+          <Text style={styles.emptyTitle}>Connection issue</Text>
+          <Text style={styles.emptySub}>{filterError}</Text>
+          <PrimaryGradientButton
+            label="Retry"
+            onPress={async () => {
+              setFilterError(null);
+              const targetFilters = pendingFilters ?? filters;
+              try {
+                const res = await datingApi.updateFilters(targetFilters);
+                setPendingFilters(null);
+                await loadFeed(res.filters);
+                setFilters(res.filters);
+                setFiltersOpen(false);
+              } catch (err) {
+                setFilterError(
+                  err instanceof Error
+                    ? err.message
+                    : 'Unable to save filters right now. Please try again.'
+                );
+              }
+            }}
+          />
+        </View>
+      ) : null}
+
       {loading ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={colors.brandPrimary} />
-          <Text style={styles.loadingText}>Finding people nearby...</Text>
+          <Text style={styles.loadingText}>Finding people within 3 km...</Text>
+        </View>
+      ) : loadError ? (
+        <View
+          style={[
+            styles.centerState,
+            { paddingHorizontal: horizontalPadding + 12 },
+          ]}
+        >
+          <Text style={styles.emptyTitle}>Connection issue</Text>
+          <Text style={styles.emptySub}>{loadError}</Text>
+          <PrimaryGradientButton
+            label="Retry"
+            onPress={() => void loadFeed(filters)}
+          />
         </View>
       ) : !currentCard ? (
         <View
@@ -230,15 +350,29 @@ export function DiscoverScreen() {
             { paddingHorizontal: horizontalPadding + 12 },
           ]}
         >
-          <Text style={styles.emptyTitle}>No one free nearby</Text>
+          <Text style={styles.emptyTitle}>No one nearby right now</Text>
           <Text style={styles.emptySub}>
-            Try a bigger distance or check back soon.
+            Explore shows verified people within 3 km without broadcasting your status. Try again soon or adjust your age filter.
           </Text>
           <View style={styles.emptyCta}>
             <PrimaryGradientButton
               label="Change filters"
               onPress={() => setFiltersOpen(true)}
             />
+            <Pressable
+              onPress={() => router.push('/upcoming-dates' as never)}
+              style={styles.emptySecondaryBtn}
+              testID="explore-empty-future-plans"
+            >
+              <Text style={styles.emptySecondaryBtnText}>Local future plans</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/(tabs)/chats' as never)}
+              style={styles.emptySecondaryBtn}
+              testID="explore-empty-existing-chats"
+            >
+              <Text style={styles.emptySecondaryBtnText}>Existing chats</Text>
+            </Pressable>
           </View>
         </View>
       ) : (
@@ -264,7 +398,7 @@ export function DiscoverScreen() {
               style={styles.cardsStack}
             >
               {/* Primary Photo Card with Tap Left/Right */}
-              <View style={styles.photoCard}>
+              <Pressable style={styles.photoCard} onPress={handleTapProfile}>
                 {activePhoto ? (
                   <Image
                     source={{ uri: activePhoto.url }}
@@ -318,8 +452,8 @@ export function DiscoverScreen() {
                   <Text style={styles.cardMeta}>
                     {[
                       currentCard.occupation,
-                      currentCard.distanceKm !== null
-                        ? `${currentCard.distanceKm} km away`
+                      currentCard.distanceBand
+                        ? `${currentCard.distanceBand} away`
                         : currentCard.city,
                       currentCard.isFreeNow && currentCard.freeNowMinutesLeft
                         ? `Free for ${currentCard.freeNowMinutesLeft} min`
@@ -329,7 +463,16 @@ export function DiscoverScreen() {
                       .join(' · ')}
                   </Text>
                 </LinearGradient>
-              </View>
+              </Pressable>
+
+              {currentCard.intentions && currentCard.intentions.length > 0 && (
+                <View style={styles.detailCard}>
+                  <Text style={styles.detailTitle}>Intentions</Text>
+                  <Text style={styles.detailBody}>
+                    {currentCard.intentions.join(' · ')}
+                  </Text>
+                </View>
+              )}
 
               {currentCard.about_me && (
                 <View style={styles.detailCard}>
@@ -409,10 +552,23 @@ export function DiscoverScreen() {
       <FiltersModal
         key={filtersOpen ? 'filters-open' : 'filters-closed'}
         visible={filtersOpen}
-        initialFilters={filters}
+        initialFilters={pendingFilters ?? filters}
         onApply={async (nextFilters) => {
-          const res = await datingApi.updateFilters(nextFilters);
-          await loadFeed(res.filters);
+          setPendingFilters(nextFilters);
+          try {
+            const res = await datingApi.updateFilters(nextFilters);
+            setFilterError(null);
+            setPendingFilters(null);
+            await loadFeed(res.filters);
+            setFilters(res.filters);
+            setFiltersOpen(false);
+          } catch (err) {
+            setFilterError(
+              err instanceof Error
+                ? err.message
+                : 'Unable to save filters right now. Please try again.'
+            );
+          }
         }}
         onClose={() => setFiltersOpen(false)}
       />
@@ -420,13 +576,21 @@ export function DiscoverScreen() {
       <MatchModal
         visible={matchState.visible}
         matchId={matchState.matchId}
-        expiresAt={matchState.expiresAt}
         myPhotoUrl={user?.media?.[0]?.url ?? null}
         peerName={matchState.peerName}
         peerPhotoUrl={matchState.peerPhotoUrl}
-        onPlanDate={(matchId) => {
+        sharedInterests={matchState.sharedInterests}
+        onOpenChat={(matchId) => {
           setMatchState((p) => ({ ...p, visible: false }));
-          router.push(`/plan-date?matchId=${encodeURIComponent(matchId)}`);
+          router.push(
+            `/chat/${encodeURIComponent(matchId)}?peerId=${encodeURIComponent(matchState.peerId ?? '')}&peerName=${encodeURIComponent(matchState.peerName)}` as never
+          );
+        }}
+        onMeetNow={(matchId) => {
+          setMatchState((p) => ({ ...p, visible: false }));
+          router.push(
+            `/meet-now/${encodeURIComponent(matchId)}?peerName=${encodeURIComponent(matchState.peerName)}` as never
+          );
         }}
         onBackToDiscover={() =>
           setMatchState((p) => ({ ...p, visible: false }))
@@ -454,26 +618,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  freeNowPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderWidth: 1.2,
-    borderColor: '#E2C9F9',
-  },
-  freeNowPillActive: {
-    backgroundColor: colors.brandPrimary,
-    borderColor: colors.brandPrimary,
-  },
-  freeNowText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    color: colors.brandPrimary,
-  },
-  freeNowTextActive: {
-    color: '#FFFFFF',
   },
   filterBtn: {
     width: 36,
@@ -512,6 +656,21 @@ const styles = StyleSheet.create({
   emptyCta: {
     width: '100%',
     marginTop: 22,
+    gap: 10,
+  },
+  emptySecondaryBtn: {
+    width: '100%',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderWidth: 1,
+    borderColor: '#E2C9F9',
+    borderRadius: 999,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  emptySecondaryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.brandPrimary,
   },
   cardScroll: {
     paddingTop: 4,

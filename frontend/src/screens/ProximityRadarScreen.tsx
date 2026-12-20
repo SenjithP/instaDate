@@ -2,27 +2,23 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
 import Animated, {
-  Easing,
   FadeInUp,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
-  withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { ProfileBackground } from '../components/ProfileBackground';
+import { FiltersModal } from '../components/discover/FiltersModal';
 import { EmergencyContactModal } from '../components/proximity/EmergencyContactModal';
 import { NearbyProfileModal } from '../components/proximity/NearbyProfileModal';
 import { ProximityMatchModal } from '../components/proximity/ProximityMatchModal';
@@ -32,13 +28,27 @@ import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
-import { ApiError } from '../services/apiClient';
+import {
+  datingApi,
+  type DiscoveryFilters,
+} from '../services/datingApi';
 import {
   proximityApi,
   type NearbyRadarUser,
 } from '../services/proximityApi';
 import { getConnectedSocket } from '../services/socketClient';
 import { colors, fonts, radii, shadows } from '../theme/tokens';
+import { resolveDiscoveryActionGate } from '../utils/communityRulesFlow';
+import {
+  executeWithdrawInterest,
+  pruneExpiredPendingInterests,
+  reconcilePendingInterestsFromServer,
+  removePendingInterestById,
+  removePendingInterestByPeerId,
+  upsertPendingInterest,
+  type PendingInterestState,
+} from '../utils/interestWithdrawal';
+import { saveActiveInterestId } from '../utils/pendingInterestStorage';
 
 const RADAR_SIZE = 300;
 const CENTER = RADAR_SIZE / 2;
@@ -51,11 +61,19 @@ function formatTimer(seconds: number): string {
 
 function getDotPosition(angleDeg: number, distanceBand: string) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
-  // Map 200m..500m onto inner-to-outer radar radius (62..126px)
-  const numericMatch = distanceBand.match(/\d+/);
-  const distM = numericMatch ? Number(numericMatch[0]) : 350;
-  const clamped = Math.min(500, Math.max(200, distM));
-  const r = 62 + ((clamped - 200) / 300) * 64;
+  // Map 0..3000 m onto 3 rings: 500 m (r=46), 1.5 km (r=90), 3 km (r=134)
+  const numericMatch = distanceBand.match(/(\d+(?:\.\d+)?)/);
+  const rawNum = numericMatch ? Number(numericMatch[1]) : 1500;
+  const distM = /km/i.test(distanceBand) ? rawNum * 1000 : rawNum;
+  const clamped = Math.min(3000, Math.max(0, distM));
+  let r: number;
+  if (clamped <= 500) {
+    r = 26 + (clamped / 500) * 20;
+  } else if (clamped <= 1500) {
+    r = 46 + ((clamped - 500) / 1000) * 44;
+  } else {
+    r = 90 + ((clamped - 1500) / 1500) * 44;
+  }
   return {
     left: CENTER + r * Math.cos(rad) - 22,
     top: CENTER + r * Math.sin(rad) - 22,
@@ -68,52 +86,223 @@ export function ProximityRadarScreen() {
   const {
     isDiscoveryOn,
     remainingSeconds,
-    emergencyContact,
     isLoadingState,
-    startDiscovery,
     stopDiscovery,
   } = useDiscovery();
   const reducedMotion = useReducedMotion();
 
+  // Declare all state and refs at the top level
   const [viewMode, setViewMode] = useState<'RADAR' | 'LIST'>('RADAR');
   const [nearby, setNearby] = useState<NearbyRadarUser[]>([]);
-  const [recentAreaCount, setRecentAreaCount] = useState(0);
   const [loadingNearby, setLoadingNearby] = useState(false);
+  const [nearbyError, setNearbyError] = useState<string | null>(null);
+  const [nearbyNeedsLocation, setNearbyNeedsLocation] = useState(false);
   const hasLoadedOnceRef = useRef(false);
-  const [notifyWhenNearby, setNotifyWhenNearby] = useState(false);
+  const [filtersVisible, setFiltersVisible] = useState(false);
+  const [filters, setFilters] = useState<DiscoveryFilters>({
+    maxDistanceKm: 3,
+    minAge: 18,
+    maxAge: 45,
+    freeNowOnly: false,
+  });
+  const [pendingFilters, setPendingFilters] = useState<DiscoveryFilters | null>(null);
   const [selectedDot, setSelectedDot] = useState<NearbyRadarUser | null>(null);
   const selectedDotRef = useRef<NearbyRadarUser | null>(null);
-  selectedDotRef.current = selectedDot;
+  const [filterError, setFilterError] = useState<string | null>(null);
   const [profileModalPerson, setProfileModalPerson] =
     useState<NearbyRadarUser | null>(null);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [matchPopup, setMatchPopup] = useState<{
     matchId: string;
+    partnerUserId?: string;
     partnerName: string;
     partnerPhotoUrl?: string | null;
+    sharedInterests?: string[];
   } | null>(null);
   const [bannerText, setBannerText] = useState<string | null>(null);
-
+  const [pendingInterests, setPendingInterests] = useState<PendingInterestState[]>([]);
+  const [withdrawingIds, setWithdrawingIds] = useState<Record<string, boolean>>({});
+  const [stopError, setStopError] = useState<string | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
+  const isDiscoveryOnRef = useRef<boolean>(isDiscoveryOn);
+  const wasDiscoveryOnRef = useRef<boolean>(isDiscoveryOn);
+  const explicitlyStoppedRef = useRef<boolean>(false);
   const pulse = useSharedValue(0);
   const sweep = useSharedValue(0);
 
+  // Load saved filters from server on mount (Issue 4)
+  const loadSavedFilters = useCallback(async () => {
+    try {
+      const res = await datingApi.getDiscoverFeed();
+      const appliedFilters = res.appliedFilters;
+      setFilters({
+        maxDistanceKm: appliedFilters.maxDistanceKm ?? 3,
+        minAge: appliedFilters.minAge ?? 18,
+        maxAge: appliedFilters.maxAge ?? 45,
+        freeNowOnly: appliedFilters.freeNowOnly ?? false,
+        intentions: appliedFilters.intentions,
+      });
+    } catch {
+      // Fall back to default filters on error
+      setFilters({
+        maxDistanceKm: 3,
+        minAge: 18,
+        maxAge: 45,
+        freeNowOnly: false,
+      });
+    }
+  }, []);
+
+  const handleLocationFailure = useCallback((err: unknown) => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    const isLocError =
+      code === 'LOCATION_REQUIRED' ||
+      code === 'INACCURATE_LOCATION' ||
+      code === 'STALE_LOCATION' ||
+      code === 'PERMISSION_DENIED';
+    if (isLocError) {
+      setNearbyNeedsLocation(true);
+      setNearbyError(
+        'Live GPS is unavailable or out of date. Update location to continue discovering nearby.'
+      );
+    } else {
+      setNearbyNeedsLocation(false);
+      setNearbyError(
+        'Could not refresh nearby people. Check your connection and try again.'
+      );
+    }
+  }, []);
+
+  // Load saved filters on mount and when discovery turns on (Issue 4)
   useEffect(() => {
-    if (reducedMotion || !isDiscoveryOn) {
-      pulse.value = 0;
-      sweep.value = 0;
+    let active = true;
+    void (async () => {
+      if (!active) return;
+      await loadSavedFilters();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadSavedFilters]);
+
+  // Reload filters when discovery turns on
+  useEffect(() => {
+    if (!isDiscoveryOn) return;
+    let active = true;
+    void (async () => {
+      if (!active) return;
+      await loadSavedFilters();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isDiscoveryOn, loadSavedFilters]);
+
+  useEffect(() => {
+    selectedDotRef.current = selectedDot;
+  }, [selectedDot]);
+
+  useEffect(() => {
+    activeUserIdRef.current = user?.id ?? null;
+  }, [user?.id]);
+
+  useEffect(() => {
+    isDiscoveryOnRef.current = isDiscoveryOn;
+  }, [isDiscoveryOn]);
+
+  const showTemporaryBanner = useCallback((text: string, durationMs = 6000) => {
+    if (bannerTimerRef.current) {
+      clearTimeout(bannerTimerRef.current);
+    }
+    setBannerText(text);
+    bannerTimerRef.current = setTimeout(() => {
+      setBannerText(null);
+      bannerTimerRef.current = null;
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) {
+        clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Clear local pending interests on logout or account switch to prevent cross-account leakage
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPendingInterests([]);
+      setWithdrawingIds({});
+    }, 0);
+    return () => clearTimeout(t);
+  }, [user?.id]);
+
+  // Periodically prune only expired pending interests while keeping non-expired ones active
+  useEffect(() => {
+    if (pendingInterests.length === 0) return;
+    const interval = setInterval(() => {
+      setPendingInterests((prev) => pruneExpiredPendingInterests(prev));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [pendingInterests.length]);
+
+  const refreshPendingInterests = useCallback(async () => {
+    const requestUserId = user?.id ?? null;
+    if (!requestUserId) {
+      setPendingInterests([]);
       return;
     }
-    pulse.value = withRepeat(
-      withTiming(1, { duration: 2400, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-    sweep.value = withRepeat(
-      withTiming(360, { duration: 4200, easing: Easing.linear }),
-      -1,
-      false
-    );
-  }, [isDiscoveryOn, pulse, reducedMotion, sweep]);
+    try {
+      const res = await proximityApi.getPendingSentInterests();
+      // Prevent an in-flight response from a previous account populating another account's state
+      if (activeUserIdRef.current !== requestUserId) {
+        return;
+      }
+      setPendingInterests(
+        reconcilePendingInterestsFromServer(
+          (res.interests ?? []).map((item) => ({
+            id: item.id,
+            toUserId: item.toUserId,
+            toName: item.toName,
+            expiresAt: item.expiresAt,
+          }))
+        )
+      );
+    } catch {
+      // Preserve current pending list on transient network failure
+    }
+  }, [user?.id]);
+
+  // Independently restore/refresh pending interests even when discovery is OFF
+  useEffect(() => {
+    if (!user?.id) return;
+    const initTimer = setTimeout(() => {
+      void refreshPendingInterests();
+    }, 0);
+    const pollTimer = setInterval(() => {
+      void refreshPendingInterests();
+    }, 15_000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(pollTimer);
+    };
+  }, [user?.id, refreshPendingInterests]);
+
+  useEffect(() => {
+    if (isDiscoveryOn) {
+      explicitlyStoppedRef.current = false;
+    } else if (wasDiscoveryOnRef.current && !explicitlyStoppedRef.current) {
+      wasDiscoveryOnRef.current = false;
+      router.replace('/live-session-ended?reason=expired' as never);
+      return;
+    }
+    wasDiscoveryOnRef.current = isDiscoveryOn;
+  }, [isDiscoveryOn, router]);
 
   const pulseRingStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 0.45 + pulse.value * 0.55 }],
@@ -124,60 +313,163 @@ export function ProximityRadarScreen() {
     transform: [{ rotate: `${sweep.value}deg` }],
   }));
 
-  const fetchNearby = useCallback(async () => {
-    if (!isDiscoveryOn) return;
-    const isInitial = !hasLoadedOnceRef.current;
-    if (isInitial) {
-      setLoadingNearby(true);
-    }
-    try {
-      const res = await proximityApi.getNearby();
-      const nextList = res.nearby ?? [];
-      setNearby((prev) => {
-        const prevSig = prev
-          .map((p) => `${p.userId}:${p.distanceBand}:${p.approximateAngleDeg}`)
-          .join('|');
-        const nextSig = nextList
-          .map((p) => `${p.userId}:${p.distanceBand}:${p.approximateAngleDeg}`)
-          .join('|');
-        return prevSig === nextSig ? prev : nextList;
-      });
-      setRecentAreaCount((prev) =>
-        prev === (res.recentAreaCount ?? 0) ? prev : (res.recentAreaCount ?? 0)
-      );
-      hasLoadedOnceRef.current = true;
-    } catch {
-      // Best-effort silent refresh
-    } finally {
+  const nearbyRequest = useRef(0);
+  const fetchNearby = useCallback(
+    async (overrideFilters?: DiscoveryFilters) => {
+      if (!isDiscoveryOn) return;
+      if (!filters) return;
+      const request = ++nearbyRequest.current;
+      const activeFilters = overrideFilters ?? filters;
+      const isInitial = !hasLoadedOnceRef.current;
       if (isInitial) {
-        setLoadingNearby(false);
+        setLoadingNearby(true);
       }
+      try {
+        const res = await proximityApi.getNearby({
+          maxDistanceKm: activeFilters.maxDistanceKm,
+          minAge: activeFilters.minAge,
+          maxAge: activeFilters.maxAge,
+          freeNowOnly: activeFilters.freeNowOnly,
+          intentions: activeFilters.intentions,
+        });
+        if (request !== nearbyRequest.current || !isDiscoveryOnRef.current) return;
+        const nextList = res.nearby ?? [];
+        setNearbyError(null);
+        setNearbyNeedsLocation(false);
+        setNearby((prev) => {
+          const prevSig = prev
+            .map((p) => `${p.userId}:${p.distanceBand}:${p.approximateAngleDeg}`)
+            .join('|');
+          const nextSig = nextList
+            .map((p) => `${p.userId}:${p.distanceBand}:${p.approximateAngleDeg}`)
+            .join('|');
+          return prevSig === nextSig ? prev : nextList;
+        });
+        hasLoadedOnceRef.current = true;
+      } catch (err) {
+        if (request !== nearbyRequest.current || !isDiscoveryOnRef.current) return;
+        // Clear stale profiles immediately when GPS or network refresh fails
+        setNearby([]);
+        setSelectedDot(null);
+        setProfileModalPerson(null);
+        handleLocationFailure(err);
+      } finally {
+        if (request === nearbyRequest.current) {
+          setLoadingNearby(false);
+        }
+      }
+    },
+    [filters, isDiscoveryOn, handleLocationFailure]
+  );
+
+  const handleApplyFilters = useCallback(
+    async (nextFilters: DiscoveryFilters) => {
+      const clamped: DiscoveryFilters = {
+        ...nextFilters,
+        maxDistanceKm: Math.min(3, Math.max(1, nextFilters.maxDistanceKm)),
+        minAge: Math.max(18, nextFilters.minAge),
+        maxAge: Math.max(Math.max(18, nextFilters.minAge), nextFilters.maxAge),
+      };
+      setPendingFilters(clamped);
+      try {
+        await datingApi.updateFilters(clamped);
+        setFilters(clamped);
+        setPendingFilters(null);
+        await fetchNearby(clamped);
+        setFilterError(null);
+      } catch (err) {
+        setFilterError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to save filters right now. Please try again.'
+        );
+      }
+    },
+    [fetchNearby]
+  );
+
+  // Filter error retry handler (Issue 3)
+  const retrySaveFilters = useCallback(async () => {
+    const targetFilters = pendingFilters ?? filters;
+    setFilterError(null);
+    try {
+      await datingApi.updateFilters(targetFilters);
+      setFilters(targetFilters);
+      setPendingFilters(null);
+      await fetchNearby(targetFilters);
+    } catch (err) {
+      setFilterError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save filters right now. Please try again.'
+      );
     }
-  }, [isDiscoveryOn]);
+  }, [pendingFilters, filters, fetchNearby]);
+
+  const handleStopLive = useCallback(async () => {
+    explicitlyStoppedRef.current = true;
+    try {
+      await stopDiscovery();
+    } catch (err) {
+      setStopError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to stop Live session right now. Please try again.'
+      );
+      return;
+    }
+    router.replace('/live-session-ended?reason=stopped' as never);
+  }, [router, stopDiscovery]);
 
   useEffect(() => {
     if (!isDiscoveryOn) {
       hasLoadedOnceRef.current = false;
-      setNearby([]);
-      setSelectedDot(null);
-      return;
+      const t = setTimeout(() => {
+        setNearby([]);
+        setSelectedDot(null);
+        setProfileModalPerson(null);
+        setLoadingNearby(false);
+      }, 0);
+      return () => clearTimeout(t);
     }
-    void fetchNearby();
-    const timer = setInterval(() => void fetchNearby(), 15_000);
-    return () => clearInterval(timer);
-  }, [isDiscoveryOn, fetchNearby]);
+    const initialTimer = setTimeout(() => {
+      void fetchNearby();
+      void refreshPendingInterests();
+    }, 0);
+    const timer = setInterval(() => {
+      void fetchNearby();
+      void refreshPendingInterests();
+    }, 15_000);
+    return () => {
+      nearbyRequest.current++;
+      clearTimeout(initialTimer);
+      clearInterval(timer);
+    };
+  }, [isDiscoveryOn, fetchNearby, refreshPendingInterests]);
 
   useEffect(() => {
     let active = true;
     let cleanup: (() => void) | undefined;
     void getConnectedSocket().then((socket) => {
       if (!socket || !active) return;
-      const onMatchCreated = (payload: { matchId: string }) => {
+      const onMatchCreated = (payload: {
+        matchId: string;
+        partnerUserId?: string;
+        sharedInterests?: string[];
+      }) => {
         const current = selectedDotRef.current;
+        if (payload.partnerUserId) {
+          setPendingInterests((prev) =>
+            removePendingInterestByPeerId(prev, payload.partnerUserId)
+          );
+        }
+        void refreshPendingInterests();
         setMatchPopup({
           matchId: payload.matchId,
+          partnerUserId: payload.partnerUserId,
           partnerName: current?.name ?? 'Your Match',
           partnerPhotoUrl: current?.primaryPhoto ?? null,
+          sharedInterests: payload.sharedInterests ?? [],
         });
       };
       socket.on('match_created', onMatchCreated);
@@ -189,56 +481,126 @@ export function ProximityRadarScreen() {
       active = false;
       cleanup?.();
     };
-  }, [selectedDot]);
+  }, [selectedDot, refreshPendingInterests]);
 
   const handleTurnOn = async () => {
-    if (!emergencyContact) {
-      setShowEmergencyModal(true);
+    const rulesGate = resolveDiscoveryActionGate(user);
+    if (rulesGate) {
+      router.push(rulesGate as never);
       return;
     }
-    try {
-      await startDiscovery();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'PREREQUISITES_INCOMPLETE') {
-        setShowEmergencyModal(true);
-      }
-    }
+    router.push('/go-live/intentions' as never);
   };
 
   const handleSkip = async (userId: string) => {
+    await proximityApi.sendInterest({ toUserId: userId, action: 'SKIP' });
     const remaining = nearby.filter((p) => p.userId !== userId);
     setNearby(remaining);
     setSelectedDot(null);
     setProfileModalPerson(remaining[0] ?? null);
-    await proximityApi.sendInterest({ toUserId: userId, action: 'SKIP' });
   };
 
   const handleInterested = async (userId: string) => {
     const targetPerson = nearby.find((p) => p.userId === userId) ?? selectedDot;
-    const remaining = nearby.filter((p) => p.userId !== userId);
-    setNearby(remaining);
-    setSelectedDot(null);
-    setProfileModalPerson(remaining[0] ?? null);
     const res = await proximityApi.sendInterest({
       toUserId: userId,
       action: 'INTERESTED',
     });
+    const remaining = nearby.filter((p) => p.userId !== userId);
+    setNearby(remaining);
+    setSelectedDot(null);
     if (res.matched && res.match) {
+      setPendingInterests((prev) => removePendingInterestByPeerId(prev, userId));
       setProfileModalPerson(null);
       setMatchPopup({
         matchId: res.match.id,
+        partnerUserId: userId,
         partnerName: targetPerson?.name ?? 'Your Match',
         partnerPhotoUrl: targetPerson?.primaryPhoto ?? null,
+        sharedInterests: res.sharedInterests ?? [],
       });
     } else if (res.interest) {
-      setBannerText('Interest sent! If they accept, chat unlocks for 15 min.');
-      setTimeout(() => setBannerText(null), 4000);
+      setProfileModalPerson(null);
+      const nextItem: PendingInterestState = {
+        id: res.interest.id,
+        toUserId: userId,
+        toName: targetPerson?.name ?? 'Nearby user',
+        expiresAt: res.interest.expiresAt,
+      };
+      setPendingInterests((prev) => upsertPendingInterest(prev, nextItem));
+      if (user?.id) {
+        void saveActiveInterestId(user.id, nextItem.id);
+      }
+      router.push(
+        `/interest-sent?interestId=${encodeURIComponent(nextItem.id)}&toUserId=${encodeURIComponent(userId)}&toName=${encodeURIComponent(nextItem.toName)}&expiresAt=${encodeURIComponent(nextItem.expiresAt)}` as never
+      );
+    } else {
+      setProfileModalPerson(remaining[0] ?? null);
+    }
+  };
+
+  const handleWithdrawPending = async (target: PendingInterestState) => {
+    if (withdrawingIds[target.id]) return;
+    setWithdrawingIds((prev) => ({ ...prev, [target.id]: true }));
+    try {
+      const outcome = await executeWithdrawInterest({
+        pendingInterest: target,
+        isWithdrawing: false,
+        withdrawFn: (id) => proximityApi.withdrawInterest(id),
+      });
+      if (outcome.kind === 'IGNORED') return;
+      if (outcome.clearPending) {
+        setPendingInterests((prev) => removePendingInterestById(prev, target.id));
+      }
+      showTemporaryBanner(outcome.message);
+      if (outcome.refresh) {
+        await refreshPendingInterests();
+        if (isDiscoveryOnRef.current) {
+          await fetchNearby();
+        }
+      }
+    } finally {
+      setWithdrawingIds((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
     }
   };
 
   const myPhotoUrl = useMemo(
     () => user?.avatarUrl ?? null,
     [user?.avatarUrl]
+  );
+
+  const renderPendingSection = () => (
+    <>
+      {bannerText ? (
+        <View style={styles.toastBanner}>
+          <Text style={styles.toastBannerText}>{bannerText}</Text>
+        </View>
+      ) : null}
+
+      {pendingInterests.map((item) => {
+        const busy = Boolean(withdrawingIds[item.id]);
+        return (
+          <View key={item.id} style={styles.toastBanner}>
+            <Text style={styles.toastBannerText}>
+              Interest pending for {item.toName}
+            </Text>
+            <Pressable
+              disabled={busy}
+              onPress={() => void handleWithdrawPending(item)}
+              style={{ marginTop: 6, alignSelf: 'flex-end', opacity: busy ? 0.6 : 1 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', textDecorationLine: 'underline' }}>
+                {busy ? 'Withdrawing...' : 'Withdraw'}
+              </Text>
+            </Pressable>
+          </View>
+        );
+      })}
+    </>
   );
 
   return (
@@ -248,21 +610,50 @@ export function ProximityRadarScreen() {
         {!isDiscoveryOn ? (
           <View style={styles.lockedWrap}>
             <ResponsiveContainer>
+              <View style={styles.utilityHeaderRow}>
+                <Pressable
+                  onPress={() => router.replace('/(tabs)' as never)}
+                  style={styles.utilityBtn}
+                  testID="radar-back-button"
+                >
+                  <Text style={styles.utilityBtnText}>Back</Text>
+                </Pressable>
+                <View style={styles.utilityRightRow}>
+                  <Pressable
+                    onPress={() => router.push('/help-center' as never)}
+                    style={styles.utilityBtn}
+                    testID="radar-help-button"
+                  >
+                    <Text style={styles.utilityBtnText}>Help</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => router.replace('/(tabs)' as never)}
+                    style={styles.utilityBtn}
+                    testID="radar-exit-button"
+                  >
+                    <Text style={styles.utilityBtnText}>Exit</Text>
+                  </Pressable>
+                </View>
+              </View>
               <SurfaceCard style={styles.lockedCard}>
                 <Text style={styles.lockedTitle}>Proximity Radar</Text>
                 <Text style={styles.lockedSubtitle}>
-                  Turn ON to discover people 200–500 m away.
+                  Turn ON to discover verified people within 3 km.
                 </Text>
                 <AnimatedPressable
                   onPress={() => void handleTurnOn()}
                   disabled={isLoadingState}
                   style={styles.turnOnBtn}
+                  testID="radar-turn-on-button"
                 >
                   <Text style={styles.turnOnBtnText}>
                     {isLoadingState ? 'Turning ON...' : 'Turn ON'}
                   </Text>
                 </AnimatedPressable>
               </SurfaceCard>
+              <View style={{ marginTop: 12 }}>
+                {renderPendingSection()}
+              </View>
             </ResponsiveContainer>
           </View>
         ) : (
@@ -271,67 +662,152 @@ export function ProximityRadarScreen() {
             showsVerticalScrollIndicator={false}
           >
             <ResponsiveContainer>
+            {/* Utility Navigation Row */}
+            <View style={styles.utilityHeaderRow}>
+              <Pressable
+                onPress={() => router.replace('/(tabs)' as never)}
+                style={styles.utilityBtn}
+                testID="radar-back-button"
+              >
+                <Text style={styles.utilityBtnText}>← Back</Text>
+              </Pressable>
+              <View style={styles.utilityRightRow}>
+                <Pressable
+                  onPress={() => router.push('/help-center' as never)}
+                  style={styles.utilityBtn}
+                  testID="radar-help-button"
+                >
+                  <Text style={styles.utilityBtnText}>Help</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleStopLive()}
+                  style={styles.utilityBtn}
+                  testID="radar-exit-button"
+                >
+                  <Text style={styles.utilityBtnText}>Exit</Text>
+                </Pressable>
+              </View>
+            </View>
+
             {/* Top Bar */}
             <View style={styles.topBar}>
               <View style={styles.livePill}>
                 <View style={styles.liveDot} />
                 <Text style={styles.livePillText}>
-                  Discovery ON · {formatTimer(remainingSeconds)}
+                  Live · {formatTimer(remainingSeconds)}
                 </Text>
               </View>
 
-              <Pressable
-                onPress={() =>
-                  setViewMode((v) => (v === 'RADAR' ? 'LIST' : 'RADAR'))
-                }
-                style={styles.toggleBtn}
-              >
-                <Text style={styles.toggleBtnText}>
-                  {viewMode === 'RADAR' ? 'List View' : 'Radar View'}
-                </Text>
-              </Pressable>
+              <View style={styles.topBarActions}>
+                <Pressable
+                  onPress={() => setFiltersVisible(true)}
+                  style={styles.toggleBtn}
+                  testID="radar-filters-button"
+                >
+                  <Text style={styles.toggleBtnText}>Filters</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    setViewMode((v) => (v === 'RADAR' ? 'LIST' : 'RADAR'))
+                  }
+                  style={styles.toggleBtn}
+                  testID="radar-view-people-button"
+                >
+                  <Text style={styles.toggleBtnText}>
+                    {viewMode === 'RADAR' ? 'View People' : 'Radar View'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
 
-            {bannerText ? (
-              <View style={styles.toastBanner}>
-                <Text style={styles.toastBannerText}>{bannerText}</Text>
+            {filterError && filters ? (
+              <View style={styles.errorBanner} testID="radar-filter-error-banner">
+                <Text style={styles.errorBannerText}>{filterError}</Text>
+                <View style={styles.errorBannerActions}>
+                  <Pressable
+                    onPress={() => {
+                      setFilterError(null);
+                      void retrySaveFilters();
+                    }}
+                    style={styles.retryBtn}
+                    testID="radar-filter-retry-button"
+                  >
+                    <Text style={styles.retryBtnText}>Retry</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
+
+            {nearbyError ? (
+              <View style={styles.errorBanner} testID="radar-error-banner">
+                <Text style={styles.errorBannerText}>{nearbyError}</Text>
+                <View style={styles.errorBannerActions}>
+                  <Pressable
+                    onPress={() => void fetchNearby()}
+                    style={styles.retryBtn}
+                    testID="radar-retry-button"
+                  >
+                    <Text style={styles.retryBtnText}>Retry</Text>
+                  </Pressable>
+                  {nearbyNeedsLocation ? (
+                    <Pressable
+                      onPress={() => router.push('/location-unavailable' as never)}
+                      style={styles.retryBtn}
+                      testID="radar-fix-location-button"
+                    >
+                      <Text style={styles.retryBtnText}>Update Location</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
+            {renderPendingSection()}
 
             {viewMode === 'RADAR' ? (
               <View style={styles.radarContainer}>
                 <View style={styles.radarCircleBox}>
                   <Svg width={RADAR_SIZE} height={RADAR_SIZE}>
-                    {/* Outer solid 500m ring */}
+                    {/* Outer solid 3 km ring */}
                     <Circle
                       cx={CENTER}
                       cy={CENTER}
-                      r={132}
+                      r={134}
                       stroke="#7E3AF2"
                       strokeWidth={2}
                       fill="rgba(126, 58, 242, 0.05)"
                     />
-                    {/* Inner dashed 200m ring */}
+                    {/* Middle dashed 1.5 km ring */}
                     <Circle
                       cx={CENTER}
                       cy={CENTER}
-                      r={64}
+                      r={90}
                       stroke="#9C5CE8"
                       strokeWidth={1.5}
                       strokeDasharray="6 6"
-                      fill="rgba(255,255,255,0.45)"
+                      fill="rgba(255,255,255,0.22)"
+                    />
+                    {/* Inner dashed 500 m ring */}
+                    <Circle
+                      cx={CENTER}
+                      cy={CENTER}
+                      r={46}
+                      stroke="#9C5CE8"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 4"
+                      fill="rgba(255,255,255,0.48)"
                     />
                     <Line
                       x1={CENTER}
-                      y1={18}
+                      y1={16}
                       x2={CENTER}
-                      y2={RADAR_SIZE - 18}
+                      y2={RADAR_SIZE - 16}
                       stroke="rgba(126, 58, 242, 0.14)"
                     />
                     <Line
-                      x1={18}
+                      x1={16}
                       y1={CENTER}
-                      x2={RADAR_SIZE - 18}
+                      x2={RADAR_SIZE - 16}
                       y2={CENTER}
                       stroke="rgba(126, 58, 242, 0.14)"
                     />
@@ -350,8 +826,9 @@ export function ProximityRadarScreen() {
                     </>
                   ) : null}
 
-                  <Text style={styles.ringLabel200}>200 m</Text>
                   <Text style={styles.ringLabel500}>500 m</Text>
+                  <Text style={styles.ringLabel1500}>1.5 km</Text>
+                  <Text style={styles.ringLabel3000}>3 km</Text>
 
                   {/* Center YOU */}
                   <View style={styles.youBadge}>
@@ -449,42 +926,81 @@ export function ProximityRadarScreen() {
               </View>
             )}
 
-            {/* Hybrid Empty State */}
+            {/* R1 Empty State (1.031) */}
             {loadingNearby && nearby.length === 0 ? (
               <View style={{ marginVertical: 12 }}>
                 <SkeletonCard />
               </View>
-            ) : nearby.length === 0 ? (
+            ) : nearby.length === 0 && !nearbyError ? (
+              <View testID="radar-empty-card">
               <SurfaceCard style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>No one around right now</Text>
+                <Text style={styles.emptyTitle}>No nearby people right now</Text>
                 <Text style={styles.emptySub}>
-                  {recentAreaCount} people active in your area earlier today
+                  No verified compatible people are Live within 3 km matching your current filters.
                 </Text>
-                <View style={styles.notifyRow}>
-                  <Text style={styles.notifyLabel}>
-                    Notify me when someone's nearby
-                  </Text>
-                  <Switch
-                    value={notifyWhenNearby}
-                    onValueChange={(val) => {
-                      setNotifyWhenNearby(val);
-                      void proximityApi.setNotifyMe(val).catch(() => {});
-                    }}
-                    trackColor={{ false: '#E2C9F9', true: colors.brandPrimary }}
-                  />
+                <View style={styles.emptyActionsCol}>
+                  <Pressable
+                    onPress={() => setFiltersVisible(true)}
+                    style={styles.emptyPrimaryBtn}
+                    testID="radar-empty-adjust-filters"
+                  >
+                    <Text style={styles.emptyPrimaryBtnText}>Adjust filters</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => router.push('/explore' as never)}
+                    style={styles.emptySecondaryBtn}
+                    testID="radar-empty-future-plans"
+                  >
+                    <Text style={styles.emptySecondaryBtnText}>Local future plans</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => router.push('/(tabs)/chats' as never)}
+                    style={styles.emptySecondaryBtn}
+                    testID="radar-empty-existing-chats"
+                  >
+                    <Text style={styles.emptySecondaryBtnText}>Existing chats</Text>
+                  </Pressable>
                 </View>
               </SurfaceCard>
+              </View>
+            ) : null}
+
+            {stopError ? (
+              <View style={styles.errorBanner} testID="radar-stop-error-banner">
+                <Text style={styles.errorBannerText}>{stopError}</Text>
+                <View style={styles.errorBannerActions}>
+                  <Pressable
+                    onPress={() => {
+                      setStopError(null);
+                      return handleStopLive();
+                    }}
+                    style={styles.retryBtn}
+                    testID="radar-stop-retry-button"
+                  >
+                    <Text style={styles.retryBtnText}>Retry</Text>
+                  </Pressable>
+                </View>
+              </View>
             ) : null}
 
             <AnimatedPressable
-              onPress={() => void stopDiscovery()}
+              onPress={() => void handleStopLive()}
               style={styles.bottomOffBtn}
+              testID="radar-stop-live-button"
             >
-              <Text style={styles.bottomOffText}>Turn OFF discovery</Text>
+              <Text style={styles.bottomOffText}>Stop Live</Text>
             </AnimatedPressable>
             </ResponsiveContainer>
           </ScrollView>
         )}
+
+        <FiltersModal
+          key={filtersVisible ? 'filters-open' : 'filters-closed'}
+          visible={filtersVisible}
+          initialFilters={pendingFilters ?? filters}
+          onApply={handleApplyFilters}
+          onClose={() => setFiltersVisible(false)}
+        />
 
         <NearbyProfileModal
           visible={Boolean(profileModalPerson)}
@@ -492,6 +1008,12 @@ export function ProximityRadarScreen() {
           onClose={() => setProfileModalPerson(null)}
           onSkip={handleSkip}
           onInterested={handleInterested}
+          onBlocked={(blockedUserId) => {
+            const remaining = nearby.filter((p) => p.userId !== blockedUserId);
+            setNearby(remaining);
+            setSelectedDot(null);
+            setProfileModalPerson(null);
+          }}
         />
 
         <ProximityMatchModal
@@ -500,9 +1022,19 @@ export function ProximityRadarScreen() {
           partnerName={matchPopup?.partnerName ?? 'Your Match'}
           partnerPhotoUrl={matchPopup?.partnerPhotoUrl}
           myPhotoUrl={myPhotoUrl}
+          sharedInterests={matchPopup?.sharedInterests ?? []}
           onSendMessage={(id) => {
+            const pId = matchPopup?.partnerUserId ?? '';
+            const pName = matchPopup?.partnerName ?? 'Match';
             setMatchPopup(null);
-            router.push(`/chat/${id}`);
+            router.push(
+              `/chat/${encodeURIComponent(id)}?peerId=${encodeURIComponent(pId)}&peerName=${encodeURIComponent(pName)}` as never
+            );
+          }}
+          onMeetNow={(id) => {
+            const name = matchPopup?.partnerName ?? 'Your Match';
+            setMatchPopup(null);
+            router.push(`/meet-now/${encodeURIComponent(id)}?peerName=${encodeURIComponent(name)}` as never);
           }}
           onClose={() => setMatchPopup(null)}
         />
@@ -510,7 +1042,7 @@ export function ProximityRadarScreen() {
         <EmergencyContactModal
           visible={showEmergencyModal}
           onClose={() => setShowEmergencyModal(false)}
-          onSaved={() => void startDiscovery()}
+          onSaved={() => router.push('/go-live/intentions' as never)}
         />
       </SafeAreaView>
     </LinearGradient>
@@ -561,11 +1093,67 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 32,
   },
+  utilityHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  utilityRightRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  utilityBtn: {
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.borderInput,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  utilityBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.brandPrimary,
+  },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+  },
+  topBarActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: radii.md,
+    padding: 12,
+    marginBottom: 12,
+  },
+  errorBannerText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: '#B91C1C',
+    marginBottom: 8,
+  },
+  errorBannerActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  retryBtn: {
+    backgroundColor: '#B91C1C',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  retryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.white,
   },
   livePill: {
     flexDirection: 'row',
@@ -637,16 +1225,23 @@ const styles = StyleSheet.create({
     height: 2,
     backgroundColor: 'rgba(126, 58, 242, 0.25)',
   },
-  ringLabel200: {
+  ringLabel500: {
     position: 'absolute',
-    top: CENTER - 78,
+    top: CENTER - 58,
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.textMuted,
   },
-  ringLabel500: {
+  ringLabel1500: {
     position: 'absolute',
-    top: 4,
+    top: CENTER - 103,
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    color: colors.textMuted,
+  },
+  ringLabel3000: {
+    position: 'absolute',
+    top: 3,
     fontFamily: fonts.bold,
     fontSize: 10,
     color: colors.textMuted,
@@ -771,12 +1366,29 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: 14,
   },
-  notifyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  emptyActionsCol: {
+    gap: 8,
+  },
+  emptyPrimaryBtn: {
+    backgroundColor: colors.brandPrimary,
+    borderRadius: radii.pill,
+    paddingVertical: 11,
     alignItems: 'center',
   },
-  notifyLabel: {
+  emptyPrimaryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.white,
+  },
+  emptySecondaryBtn: {
+    backgroundColor: colors.surfaceSelectedBand,
+    borderRadius: radii.pill,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderInput,
+  },
+  emptySecondaryBtnText: {
     fontFamily: fonts.bold,
     fontSize: 13,
     color: colors.brandPrimary,

@@ -11,10 +11,12 @@ export const confirmMeetupSchema = z.object({
   venueAddress: z.string().trim().optional(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
+  version: z.number().int().positive().optional(),
 });
 
 export const checkinMeetupSchema = z.object({
   status: z.enum(['ALL_GOOD', 'NEED_HELP']),
+  cycleNumber: z.number().int().positive().optional(),
 });
 
 export const endMeetupSchema = z.object({

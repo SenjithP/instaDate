@@ -20,22 +20,18 @@ import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
-import { ApiError } from '../services/apiClient';
 import {
   datingApi,
   type ChatConversation,
   type MatchItem,
 } from '../services/datingApi';
-import type { DiscoveryVibe } from '../services/proximityApi';
 import { colors, fonts, radii, shadows } from '../theme/tokens';
+import {
+  resolveDiscoveryActionGate,
+  shouldRequireCommunityRules,
+} from '../utils/communityRulesFlow';
+import { checkAndSyncPreciseLocation } from '../utils/locationGate';
 import { safeImpact } from '../utils/safeHaptics';
-
-const VIBE_OPTIONS: DiscoveryVibe[] = [
-  'Coffee now',
-  'Walk',
-  'Just chat',
-  'Quick bite',
-];
 
 function formatCountdown(totalSeconds: number): string {
   const hrs = Math.floor(totalSeconds / 3600);
@@ -54,11 +50,9 @@ export function HomeControlCentreScreen() {
     isDiscoveryOn,
     remainingSeconds,
     selectedVibe,
-    setSelectedVibe,
-    emergencyContact,
     isLoadingState,
-    startDiscovery,
-    extendDiscovery,
+    statusError,
+    refreshDiscoveryStatus,
     stopDiscovery,
   } = useDiscovery();
 
@@ -89,32 +83,69 @@ export function HomeControlCentreScreen() {
   }, []);
 
   useEffect(() => {
-    void loadActivity();
+    const t = setTimeout(() => {
+      void loadActivity();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadActivity]);
 
-  const handleTurnOn = async () => {
+  const handleGoLive = async () => {
     setErrorText(null);
-    if (!emergencyContact) {
-      setShowEmergencyModal(true);
+    if (user?.isPaused) {
+      setErrorText(
+        'Your account is paused. Resume in Settings to Go Live. Existing chats remain open.'
+      );
+      return;
+    }
+    const rulesGate = resolveDiscoveryActionGate(user);
+    if (rulesGate) {
+      router.push(rulesGate as never);
       return;
     }
 
-    try {
-      await safeImpact('medium');
-      await startDiscovery(selectedVibe);
-      router.push('/(tabs)/radar' as never);
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'PREREQUISITES_INCOMPLETE') {
-        const details = err.details as { missing?: string[] } | undefined;
-        if (details?.missing?.includes('emergencyContact')) {
-          setShowEmergencyModal(true);
-          return;
-        }
+    const loc = await checkAndSyncPreciseLocation({ requestIfUndetermined: false });
+    if (!loc.ok) {
+      if (loc.reason === 'undetermined') {
+        router.push('/location-permission?target=live' as never);
+      } else {
+        router.push(
+          `/location-unavailable?reason=${encodeURIComponent(loc.reason)}&target=live` as never
+        );
       }
-      setErrorText(
-        err instanceof Error ? err.message : 'Unable to start Discovery.'
-      );
+      return;
     }
+
+    await safeImpact('medium');
+    router.push('/go-live/intentions' as never);
+  };
+
+  const handleExplore = async () => {
+    setErrorText(null);
+    if (user?.isPaused) {
+      setErrorText(
+        'Your account is paused. Resume in Settings to Explore nearby people. Existing chats remain open.'
+      );
+      return;
+    }
+    const rulesGate = resolveDiscoveryActionGate(user);
+    if (rulesGate) {
+      router.push(rulesGate as never);
+      return;
+    }
+
+    const loc = await checkAndSyncPreciseLocation({ requestIfUndetermined: false });
+    if (!loc.ok) {
+      if (loc.reason === 'undetermined') {
+        router.push('/location-permission?target=explore' as never);
+      } else {
+        router.push(
+          `/location-unavailable?reason=${encodeURIComponent(loc.reason)}&target=explore` as never
+        );
+      }
+      return;
+    }
+
+    router.push('/explore' as never);
   };
 
   const firstName = user?.displayName?.split(' ')[0] ?? 'there';
@@ -159,6 +190,31 @@ export function HomeControlCentreScreen() {
             </AnimatedPressable>
           </View>
 
+          {shouldRequireCommunityRules(user) ? (
+            <SurfaceCard style={{ marginBottom: 14 }}>
+              <Text style={[styles.greeting, { fontSize: 16, marginBottom: 4 }]}>
+                Accept Community Rules for Discovery
+              </Text>
+              <Text style={[styles.subGreeting, { marginBottom: 10 }]}>
+                Your existing chats and account settings remain available. Accept the Community Rules to start Discovery.
+              </Text>
+              <Pressable
+                onPress={() => router.push('/community-rules' as never)}
+                style={{
+                  alignSelf: 'flex-start',
+                  backgroundColor: colors.brandPrimary,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontFamily: fonts.bold, fontSize: 13 }}>
+                  Review & Accept
+                </Text>
+              </Pressable>
+            </SurfaceCard>
+          ) : null}
+
           {/* Discovery Control Card */}
           <SurfaceCard style={styles.controlCard} delayMs={40}>
             <View style={styles.controlTopRow}>
@@ -172,17 +228,31 @@ export function HomeControlCentreScreen() {
                   style={[
                     styles.statusDot,
                     {
-                      backgroundColor: isDiscoveryOn ? '#16A34A' : '#9A71C4',
+                      backgroundColor: statusError
+                        ? '#DC2626'
+                        : isDiscoveryOn
+                          ? '#16A34A'
+                          : '#9A71C4',
                     },
                   ]}
                 />
                 <Text
                   style={[
                     styles.statusBadgeText,
-                    { color: isDiscoveryOn ? '#15803D' : colors.brandPrimary },
+                    {
+                      color: statusError
+                        ? '#B91C1C'
+                        : isDiscoveryOn
+                          ? '#15803D'
+                          : colors.brandPrimary,
+                    },
                   ]}
                 >
-                  {isDiscoveryOn ? 'Discovery ON' : 'Discovery OFF'}
+                  {statusError
+                    ? 'Offline · Status unavailable'
+                    : isDiscoveryOn
+                      ? 'Live · Discovery ON'
+                      : 'Offline · Not broadcasting'}
                 </Text>
               </View>
 
@@ -190,53 +260,41 @@ export function HomeControlCentreScreen() {
                 <Text style={styles.countdownText}>
                   {formatCountdown(remainingSeconds)}
                 </Text>
-              ) : null}
+              ) : (
+                <Text style={styles.nearbyStatusText} testID="home-nearby-status">
+                  Nearby: Within 3 km
+                </Text>
+              )}
             </View>
+
+            {statusError ? (
+              <View style={{ marginBottom: 10 }} testID="home-status-error">
+                <Text style={styles.errorText}>
+                  You appear offline or discovery status could not be loaded. Existing chats remain accessible.
+                </Text>
+                <Pressable onPress={() => void refreshDiscoveryStatus()}>
+                  <Text style={styles.seeAllText}>Retry status check</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {!isDiscoveryOn ? (
               <>
                 <Text style={styles.cardTitle}>Ready to go out?</Text>
                 <Text style={styles.cardBody}>
-                  Turn ON when you are out. People 200–500 m away can see you.
+                  Go Live to broadcast nearby, or Explore privately within 3 km without broadcasting.
                 </Text>
-
-                <Text style={styles.vibeLabel}>Pick your vibe (optional)</Text>
-                <View style={styles.vibeRow}>
-                  {VIBE_OPTIONS.map((vibe) => {
-                    const active = selectedVibe === vibe;
-                    return (
-                      <AnimatedPressable
-                        key={vibe}
-                        onPress={() => setSelectedVibe(vibe)}
-                        style={[
-                          styles.vibePill,
-                          active && styles.vibePillActive,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                      >
-                        <Text
-                          style={[
-                            styles.vibePillText,
-                            active && styles.vibePillTextActive,
-                          ]}
-                        >
-                          {vibe}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
 
                 {errorText ? (
                   <Text style={styles.errorText}>{errorText}</Text>
                 ) : null}
 
                 <AnimatedPressable
-                  onPress={() => void handleTurnOn()}
+                  onPress={() => void handleGoLive()}
                   disabled={isLoadingState}
                   style={styles.ctaWrap}
                   accessibilityRole="button"
+                  testID="home-go-live-button"
                 >
                   <LinearGradient
                     colors={colors.primaryCtaGradient}
@@ -245,11 +303,21 @@ export function HomeControlCentreScreen() {
                     style={styles.primaryCta}
                   >
                     <Text style={styles.primaryCtaText}>
-                      {isLoadingState
-                        ? 'Starting Discovery...'
-                        : 'Turn ON (auto-off 90 min)'}
+                      {isLoadingState ? 'Starting Discovery...' : 'Go Live'}
                     </Text>
                   </LinearGradient>
+                </AnimatedPressable>
+
+                <AnimatedPressable
+                  onPress={() => void handleExplore()}
+                  disabled={isLoadingState}
+                  style={[styles.secondaryBtn, { marginTop: 10, paddingVertical: 12 }]}
+                  accessibilityRole="button"
+                  testID="home-explore-button"
+                >
+                  <Text style={styles.secondaryBtnText}>
+                    Explore nearby (private)
+                  </Text>
                 </AnimatedPressable>
               </>
             ) : (
@@ -258,7 +326,7 @@ export function HomeControlCentreScreen() {
                   Live on Radar · {selectedVibe}
                 </Text>
                 <Text style={styles.cardBody}>
-                  Your approximate area (200–500 m) is visible to verified
+                  Your approximate area (within 3 km) is visible to verified
                   people nearby.
                 </Text>
 
@@ -270,18 +338,16 @@ export function HomeControlCentreScreen() {
                     <Text style={styles.openRadarText}>Open Radar</Text>
                   </AnimatedPressable>
                   <AnimatedPressable
-                    onPress={() => void extendDiscovery()}
-                    disabled={isLoadingState}
-                    style={styles.secondaryBtn}
-                  >
-                    <Text style={styles.secondaryBtnText}>Extend</Text>
-                  </AnimatedPressable>
-                  <AnimatedPressable
-                    onPress={() => void stopDiscovery()}
+                    onPress={() => {
+                      void stopDiscovery().then(() => {
+                        router.replace('/live-session-ended?reason=stopped' as never);
+                      }).catch(() => {});
+                    }}
                     disabled={isLoadingState}
                     style={styles.stopBtn}
+                    testID="home-stop-live-button"
                   >
-                    <Text style={styles.stopBtnText}>Turn OFF</Text>
+                    <Text style={styles.stopBtnText}>Stop Live</Text>
                   </AnimatedPressable>
                 </View>
               </>
@@ -354,9 +420,7 @@ export function HomeControlCentreScreen() {
           visible={showEmergencyModal}
           onClose={() => setShowEmergencyModal(false)}
           onSaved={() => {
-            void startDiscovery(selectedVibe).then(() => {
-              router.push('/(tabs)/radar' as never);
-            });
+            router.push('/go-live/intentions' as never);
           }}
         />
       </SafeAreaView>
@@ -448,6 +512,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     fontSize: 13,
     color: '#15803D',
+  },
+  nearbyStatusText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+    color: colors.textMuted,
   },
   cardTitle: {
     fontFamily: fonts.extraBold,

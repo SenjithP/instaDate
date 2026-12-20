@@ -5,9 +5,10 @@ import helmet from 'helmet';
 import { cache, initCache } from './config/cache.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
-import { httpLogger, logger } from './config/logger.js';
+import { httpLogger, logger, requestContext } from './config/logger.js';
 import { startProximityJobs, stopProximityJobs } from './jobs/proximityJobs.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
+import { safetyController } from './modules/safety/safety.controller.js';
 import { sosController } from './modules/sos/sos.controller.js';
 import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import { createHealthRouter } from './routes/health.routes.js';
@@ -21,6 +22,10 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  app.use(httpLogger);
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    requestContext.run(String(req.id), next);
+  });
   app.use(helmet());
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
@@ -30,6 +35,7 @@ export function createApp() {
     cors({
       origin: allowedOrigins.includes('*') ? true : allowedOrigins,
       credentials: true,
+      exposedHeaders: ['X-Request-ID'],
     })
   );
 
@@ -37,9 +43,15 @@ export function createApp() {
     '/api/v1/profile/verification/submit',
     express.json({ limit: '6mb' })
   );
-  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
-  app.use(httpLogger);
 
   // Request timeout guard
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -56,6 +68,7 @@ export function createApp() {
 
   app.use('/health', createHealthRouter());
   app.get('/sos/live/:token', asyncHandler(sosController.renderLiveTracking));
+  app.get('/safety/share/:shareId', asyncHandler(safetyController.renderSharedDateHtml));
   app.use('/api/v1', createApiV1Router());
 
   app.use(notFoundHandler);
@@ -115,18 +128,29 @@ async function bootstrap(): Promise<void> {
   server.headersTimeout = 66_000;
 }
 
-process.on('SIGINT', () => void shutdown('SIGINT', 0));
-process.on('SIGTERM', () => void shutdown('SIGTERM', 0));
-process.on('unhandledRejection', (reason) => {
-  logger.error({ reason }, 'Unhandled promise rejection');
-  void shutdown('unhandledRejection', 1);
-});
-process.on('uncaughtException', (err) => {
-  logger.fatal({ err }, 'Uncaught exception');
-  void shutdown('uncaughtException', 1);
-});
+export async function startServer(): Promise<void> {
+  process.on('SIGINT', () => void shutdown('SIGINT', 0));
+  process.on('SIGTERM', () => void shutdown('SIGTERM', 0));
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ reason }, 'Unhandled promise rejection');
+    void shutdown('unhandledRejection', 1);
+  });
+  process.on('uncaughtException', (err) => {
+    logger.fatal({ err }, 'Uncaught exception');
+    void shutdown('uncaughtException', 1);
+  });
 
-bootstrap().catch((err) => {
-  logger.fatal({ err }, 'Failed to start MeetNow backend');
-  process.exit(1);
-});
+  await bootstrap();
+}
+
+const isTestRunner =
+  process.env.NODE_ENV === 'test' ||
+  process.execArgv.some((arg) => arg.includes('--test')) ||
+  process.argv.some((arg) => arg.includes('--test') || arg.endsWith('.test.ts'));
+
+if (!isTestRunner) {
+  startServer().catch((err) => {
+    logger.fatal({ err }, 'Failed to start MeetNow backend');
+    process.exit(1);
+  });
+}

@@ -49,7 +49,7 @@ export async function disconnectDatabase(): Promise<void> {
 }
 
 export function isDatabaseEnabled(): boolean {
-  return Boolean(env.MONGODB_URI);
+  return Boolean(env.MONGODB_URI) || mongoose.connection.readyState === 1;
 }
 
 export async function checkDatabaseHealth(): Promise<'connected' | 'mock' | 'down'> {

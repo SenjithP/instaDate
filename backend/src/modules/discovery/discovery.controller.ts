@@ -7,11 +7,6 @@ export const discoveryController = {
     res.status(200).json({ success: true, data });
   },
 
-  async extend(req: Request, res: Response): Promise<void> {
-    const data = await discoveryService.extend(req.auth!.userId);
-    res.status(200).json({ success: true, data });
-  },
-
   async stop(req: Request, res: Response): Promise<void> {
     const data = await discoveryService.stop(req.auth!.userId);
     res.status(200).json({ success: true, data });

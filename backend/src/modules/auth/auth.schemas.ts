@@ -5,6 +5,31 @@ const normalizePhone = (val: unknown) => {
   return val.trim().replace(/[\s()-]+/g, '');
 };
 
+const COUNTRY_NATIONAL_LENGTHS: Array<{ prefix: string; lengths: number[]; firstDigit?: RegExp }> = [
+  { prefix: '+91', lengths: [10], firstDigit: /^[6-9]/ },
+  { prefix: '+1', lengths: [10] },
+  { prefix: '+44', lengths: [10] },
+  { prefix: '+61', lengths: [9] },
+  { prefix: '+65', lengths: [8] },
+  { prefix: '+971', lengths: [9] },
+  { prefix: '+49', lengths: [10, 11] },
+  { prefix: '+33', lengths: [9] },
+];
+
+export function isValidCountryAwareE164(phone: string): boolean {
+  if (!/^\+[1-9]\d{6,14}$/.test(phone)) return false;
+  for (const rule of COUNTRY_NATIONAL_LENGTHS) {
+    if (phone.startsWith(rule.prefix)) {
+      const national = phone.slice(rule.prefix.length);
+      if (!rule.lengths.includes(national.length)) return false;
+      if (rule.firstDigit && !rule.firstDigit.test(national)) return false;
+      return true;
+    }
+  }
+  // General E.164 minimum length safeguard for other country codes
+  return phone.length >= 9 && phone.length <= 16;
+}
+
 const e164PhoneSchema = z.preprocess(
   normalizePhone,
   z
@@ -13,6 +38,7 @@ const e164PhoneSchema = z.preprocess(
       /^\+[1-9]\d{6,14}$/,
       'Enter phone with country code (e.g. +919876543210 or +14155552671)'
     )
+    .refine(isValidCountryAwareE164, 'Enter a valid phone number for the selected country code')
 );
 
 const otpCodeSchema = z
@@ -56,6 +82,15 @@ export const whatsappVerifyOtpSchema = z.object({
   code: otpCodeSchema,
 });
 
+export const phoneRequestOtpSchema = z.object({
+  phone: e164PhoneSchema,
+});
+
+export const phoneVerifyOtpSchema = z.object({
+  phone: e164PhoneSchema,
+  code: otpCodeSchema,
+});
+
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().trim().min(16, 'Refresh token is required'),
 });
@@ -63,3 +98,41 @@ export const refreshTokenSchema = z.object({
 export const logoutSchema = z.object({
   refreshToken: z.string().trim().min(16).optional(),
 });
+
+export const passwordRequestResetSchema = z.object({
+  email: z.string().trim().email('Invalid email address').toLowerCase(),
+});
+
+export const passwordResetValidateSchema = z.object({
+  token: z.string().trim().min(16, 'Invalid or missing password reset link'),
+});
+
+export const passwordResetSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Invalid or missing password reset link'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128, 'Password is too long')
+      .optional(),
+    newPassword: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128, 'Password is too long')
+      .optional(),
+    confirmPassword: z.string().optional(),
+  })
+  .refine((v) => Boolean(v.password || v.newPassword), {
+    message: 'Password must be at least 8 characters',
+    path: ['password'],
+  })
+  .refine(
+    (v) => {
+      if (v.confirmPassword === undefined) return true;
+      return (v.password ?? v.newPassword) === v.confirmPassword;
+    },
+    {
+      message: 'Passwords do not match',
+      path: ['confirmPassword'],
+    }
+  );

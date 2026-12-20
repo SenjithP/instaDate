@@ -4,7 +4,8 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
-import { emergencyContactRepository } from '../emergencyContact/emergencyContact.repository.js';
+import { assertUserDiscoveryEligible } from '../users/eligibility.js';
+import { resolveAuthoritativeCoords } from '../radar/locationValidation.js';
 import { radarRepository } from '../radar/radar.repository.js';
 import { userRepository } from '../users/user.repository.js';
 import {
@@ -21,33 +22,58 @@ export function getDiscoveryCacheKey(userId: string): string {
 
 export const discoveryService = {
   async start(userId: string, input: StartDiscoveryInput) {
-    const [user, emergencyContact] = await Promise.all([
-      userRepository.findById(userId),
-      emergencyContactRepository.findByUserId(userId),
-    ]);
-
-    if (!user) {
-      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    const user = await assertUserDiscoveryEligible(
+      await userRepository.findById(userId)
+    );
+    if (user.permissions?.location === false) {
+      throw new ForbiddenError(
+        'Location permission is required to start discovery.',
+        'LOCATION_REQUIRED'
+      );
     }
 
-    const missing: string[] = [];
-    if (!user.isPhotoVerified) missing.push('photoVerification');
-    if (!emergencyContact) missing.push('emergencyContact');
-
-    if (missing.length > 0) {
+    const hasIntentions =
+      Array.isArray(user.intentions) && user.intentions.length >= 1;
+    const hasRelationshipPreferences =
+      Boolean(user.relationshipStructure) &&
+      Array.isArray(user.reciprocalPreferences) &&
+      user.reciprocalPreferences.length >= 1;
+    if (!hasIntentions || !hasRelationshipPreferences) {
       throw new ForbiddenError(
-        'Complete photo verification and emergency contact setup before starting discovery.',
-        'PREREQUISITES_INCOMPLETE',
-        { missing }
+        'Please select your intentions and relationship preferences before going Live.',
+        'INTENT_PREFERENCES_REQUIRED'
+      );
+    }
+
+    const liveLoc = await radarRepository.findByUserId(userId);
+    const validCoords = resolveAuthoritativeCoords(user, liveLoc, {
+      nowMs: Date.now(),
+    });
+    if (!validCoords) {
+      throw new ForbiddenError(
+        'A valid, fresh GPS location within 150 metres accuracy is required to start discovery.',
+        'LOCATION_REQUIRED'
       );
     }
 
     const expiresAt = new Date(
       Date.now() + DISCOVERY_SESSION_TTL_SECONDS * 1000
     );
+    const availabilityWindow = input.availabilityWindow ?? 'NOW';
+    // Persist availabilityWindow BEFORE creating the active Live session so
+    // any persistence failure keeps the user offline.
+    const updatedUser = await userRepository.updateById(userId, {
+      availabilityWindow,
+    });
+    if (!updatedUser) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    await cache.del(`user:profile:${userId}`);
+
     const session = await discoveryRepository.startSession({
       userId,
       vibe: input.vibe as DiscoveryVibe,
+      availabilityWindow,
       verifiedOnly:
         input.verifiedOnly ?? user.settings?.verifiedOnly ?? false,
       womenFirstOnly:
@@ -55,16 +81,22 @@ export const discoveryService = {
       expiresAt,
     });
 
-    await cache.set(
-      getDiscoveryCacheKey(userId),
-      { sessionId: session.id, expiresAt: expiresAt.toISOString() },
-      DISCOVERY_SESSION_TTL_SECONDS
-    );
+    try {
+      await cache.set(
+        getDiscoveryCacheKey(userId),
+        { sessionId: session.id, expiresAt: expiresAt.toISOString() },
+        DISCOVERY_SESSION_TTL_SECONDS
+      );
+    } catch (err) {
+      await discoveryRepository.stopActiveSessions(userId).catch(() => {});
+      throw err;
+    }
 
     return {
       session: {
         id: session.id,
         vibe: session.vibe,
+        availabilityWindow: session.availabilityWindow,
         verifiedOnly: session.verifiedOnly,
         womenFirstOnly: session.womenFirstOnly,
         expiresAt: session.expiresAt.toISOString(),
@@ -72,48 +104,34 @@ export const discoveryService = {
     };
   },
 
-  async extend(userId: string) {
-    const newExpiresAt = new Date(
-      Date.now() + DISCOVERY_SESSION_TTL_SECONDS * 1000
-    );
-    const updated = await discoveryRepository.extendActiveSession(
-      userId,
-      newExpiresAt
-    );
-    if (!updated) {
-      throw new BadRequestError(
-        'No active discovery session to extend',
-        'DISCOVERY_NOT_ACTIVE'
-      );
+  async getStatus(userId: string) {
+    const active = await discoveryRepository.findActiveByUserId(userId);
+    if (!active) {
+      return { session: null };
     }
 
-    await cache.set(
-      getDiscoveryCacheKey(userId),
-      { sessionId: updated.id, expiresAt: newExpiresAt.toISOString() },
-      DISCOVERY_SESSION_TTL_SECONDS
-    );
+    const [user, liveLoc] = await Promise.all([
+      userRepository.findById(userId),
+      radarRepository.findByUserId(userId),
+    ]);
+    const validCoords = user
+      ? resolveAuthoritativeCoords(user, liveLoc, { nowMs: Date.now() })
+      : null;
+    if (!validCoords) {
+      await discoveryRepository.stopActiveSessions(userId);
+      await cache.del(getDiscoveryCacheKey(userId));
+      return { session: null, locationInvalidated: true };
+    }
 
     return {
       session: {
-        id: updated.id,
-        vibe: updated.vibe,
-        expiresAt: updated.expiresAt.toISOString(),
+        id: active.id,
+        vibe: active.vibe,
+        availabilityWindow: active.availabilityWindow,
+        verifiedOnly: active.verifiedOnly,
+        womenFirstOnly: active.womenFirstOnly,
+        expiresAt: active.expiresAt.toISOString(),
       },
-    };
-  },
-
-  async getStatus(userId: string) {
-    const active = await discoveryRepository.findActiveByUserId(userId);
-    return {
-      session: active
-        ? {
-            id: active.id,
-            vibe: active.vibe,
-            verifiedOnly: active.verifiedOnly,
-            womenFirstOnly: active.womenFirstOnly,
-            expiresAt: active.expiresAt.toISOString(),
-          }
-        : null,
     };
   },
 

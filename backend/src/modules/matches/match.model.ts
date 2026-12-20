@@ -21,15 +21,10 @@ const matchSchema = new Schema(
     },
     expiresAt: {
       type: Date,
-      required: true,
       index: true,
     },
     confirmedAt: {
       type: Date,
-    },
-    firstMessageExpiresAt: {
-      type: Date,
-      index: true,
     },
     firstMessageSentAt: {
       type: Date,
@@ -44,6 +39,10 @@ const matchSchema = new Schema(
     },
     locationShareExpiresAt: {
       type: Date,
+    },
+    consentVersion: {
+      type: Number,
+      default: 0,
     },
   },
   { timestamps: true, versionKey: false }

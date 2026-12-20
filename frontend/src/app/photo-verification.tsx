@@ -1,12 +1,16 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { PhotoVerificationScreen } from '../screens/PhotoVerificationScreen';
 import { colors } from '../theme/tokens';
+import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function PhotoVerificationRoute() {
+  const { method } = useLocalSearchParams<{ method?: string }>();
+  const ageRoute = method === 'GOVT_ID' ? '/age-assurance?method=GOVT_ID' : '/age-assurance';
   const {
+    user,
     isAuthenticated,
     isPhotoVerified,
     isOnboardingComplete,
@@ -35,15 +39,24 @@ export default function PhotoVerificationRoute() {
     return <Redirect href="/home" />;
   }
 
-  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
-    return <Redirect href="/profile-preview" />;
+  if (shouldRequireCommunityRules(user)) {
+    return <Redirect href="/community-rules" />;
+  }
+
+  if (isPhotoVerified && user?.isAgeVerified) {
+    return <Redirect href="/verified" />;
+  }
+
+  if (isPhotoVerified) {
+    return <Redirect href={ageRoute} />;
   }
 
   return (
     <PhotoVerificationScreen
+      onRejected={() => router.replace('/verification-failed')}
       onVerifiedContinue={async () => {
         await refreshProfile();
-        router.replace('/profile-preview');
+        router.replace(ageRoute);
       }}
     />
   );

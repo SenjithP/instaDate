@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   View,
+  ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
@@ -21,18 +22,21 @@ import {
   canUseFirebaseWebPopup,
   isNativeGooglePickerAvailable,
   signInWithFirebaseGooglePopup,
-  signInWithNativeGoogleFirebase,
 } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
+import { authStorage } from '../services/authStorage';
 import { colors, fonts, layout } from '../theme/tokens';
+import { router } from 'expo-router';
 import { SparkleIcon } from './SparkleIcon';
 
-export type AuthModalMethod = 'whatsapp' | 'google' | 'email' | null;
+export type AuthModalMethod = 'whatsapp' | 'google' | 'email' | 'phone' | null;
 
 interface AuthSheetModalProps {
   method: AuthModalMethod;
+  initialEmailMode?: 'otp' | 'password' | 'forgot';
   onClose: () => void;
+  onPressHelp?: () => void;
 }
 
 function buildE164Phone(countryCode: string, localNumber: string): string {
@@ -138,11 +142,13 @@ function GradientPillButton({
   onPress,
   disabled,
   loading,
+  style,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  style?: ViewStyle;
 }) {
   return (
     <Pressable
@@ -152,6 +158,7 @@ function GradientPillButton({
         styles.pillWrapper,
         (disabled || loading) && styles.buttonDisabled,
         pressed && styles.buttonPressed,
+        style,
       ]}
     >
       <LinearGradient
@@ -255,54 +262,296 @@ function SheetBackgroundDecorations() {
   );
 }
 
-function FirebaseWebGoogleSection({
-  onSuccess,
-  onError,
-}: {
+type GoogleOAuthState = 'idle' | 'loading' | 'success' | 'cancelled' | 'error';
+
+interface GoogleOAuthSectionProps {
   onSuccess: () => void;
   onError: (err: unknown) => void;
-}) {
-  const { signInWithGoogle } = useAuth();
-  const [busy, setBusy] = useState(false);
+  onRetry: () => void;
+  canUsePopup: boolean;
+  isNativeAvailable: boolean;
+}
 
-  const handlePopup = async () => {
-    setBusy(true);
+function GoogleOAuthSection({
+  onSuccess,
+  onError,
+  onRetry,
+  canUsePopup,
+  isNativeAvailable,
+}: GoogleOAuthSectionProps) {
+  const { signInWithGoogle } = useAuth();
+  const [state, setState] = useState<GoogleOAuthState>('idle');
+  const [googleAlias, setGoogleAlias] = useState('meetnow');
+  const [mockError, setMockError] = useState<string | null>(null);
+
+  const isLoading = state === 'loading';
+  const isSuccess = state === 'success';
+  const isCancelled = state === 'cancelled';
+  const isError = state === 'error';
+
+  const handleFirebasePopup = async () => {
+    setState('loading');
+    setMockError(null);
     try {
       const firebaseIdToken = await signInWithFirebaseGooglePopup();
       await signInWithGoogle(firebaseIdToken);
-      onSuccess();
+      setState('success');
+      // Brief success feedback before closing
+      setTimeout(onSuccess, 600);
     } catch (err) {
-      onError(err);
-    } finally {
-      setBusy(false);
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (msg.includes('cancel') || msg.includes('popup-closed')) {
+        setState('cancelled');
+      } else {
+        setState('error');
+        onError(err);
+      }
     }
   };
 
-  return (
-    <GradientPillButton
-      label="Continue with Google"
-      onPress={() => void handlePopup()}
-      loading={busy}
-    />
+  const handleNativeGoogle = async () => {
+    setState('loading');
+    setMockError(null);
+    try {
+      const { signInWithNativeGoogleFirebase } = await import('../config/firebase');
+      const firebaseIdToken = await signInWithNativeGoogleFirebase();
+      await signInWithGoogle(firebaseIdToken);
+      setState('success');
+      setTimeout(onSuccess, 600);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (msg.includes('cancel') || msg.includes('popup-closed') || msg.includes('sign in was cancelled')) {
+        setState('cancelled');
+      } else if (msg.includes('play services')) {
+        setState('error');
+        onError(err);
+      } else {
+        setState('error');
+        onError(err);
+      }
+    }
+  };
+
+  const handleGoogleMock = async () => {
+    setState('loading');
+    setMockError(null);
+    try {
+      const slug =
+        googleAlias
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '') || 'user';
+      await signInWithGoogle(`mock-google-${slug}`);
+      setState('success');
+      setTimeout(onSuccess, 600);
+    } catch (err) {
+      setState('error');
+      onError(err);
+    }
+  };
+
+  const handleRetry = () => {
+    setState('idle');
+    onRetry();
+  };
+
+  const renderSuccessState = () => (
+    <View style={styles.oauthSuccessContainer}>
+      <Svg width={64} height={64} viewBox="0 0 24 24" fill="none">
+        <Circle cx="12" cy="12" r="10" stroke={colors.success} strokeWidth={2.5} />
+        <Path
+          d="M8 12L11 15L16 9"
+          stroke={colors.success}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+      <Text style={styles.oauthSuccessText}>Signed in with Google</Text>
+      <Text style={styles.oauthSuccessSubtext}>Redirecting...</Text>
+    </View>
   );
+
+  const renderCancelledState = () => (
+    <View style={styles.oauthCancelledContainer}>
+      <Svg width={56} height={56} viewBox="0 0 24 24" fill="none">
+        <Circle cx="12" cy="12" r="10" stroke={colors.warning} strokeWidth={2} />
+        <Path
+          d="M12 8V12M12 16H12.01"
+          stroke={colors.warning}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+      <Text style={styles.oauthCancelledText}>Sign in cancelled</Text>
+      <Text style={styles.oauthCancelledSubtext}>
+        You closed the Google account picker. Try again when ready.
+      </Text>
+      <GradientPillButton
+        label="Try again"
+        onPress={handleRetry}
+        style={styles.oauthRetryButton}
+      />
+    </View>
+  );
+
+  const renderErrorState = () => (
+    <View style={styles.oauthErrorContainer}>
+      <Svg width={56} height={56} viewBox="0 0 24 24" fill="none">
+        <Circle cx="12" cy="12" r="10" stroke={colors.errorAuth} strokeWidth={2} />
+        <Path
+          d="M12 8V12M12 16H12.01"
+          stroke={colors.errorAuth}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+      <Text style={styles.oauthErrorText}>Something went wrong</Text>
+      <Text style={styles.oauthErrorSubtext}>
+        Could not complete Google sign in. Please try again.
+      </Text>
+      <GradientPillButton
+        label="Try again"
+        onPress={handleRetry}
+        style={styles.oauthRetryButton}
+      />
+    </View>
+  );
+
+  const renderIdleState = () => {
+    if (canUsePopup) {
+      return (
+        <>
+          <Text style={styles.googleSubtitle}>
+            Sign in quickly and securely with your Google account via Firebase
+          </Text>
+          <View style={styles.googleInfoPill}>
+            <Text style={styles.googleInfoText}>
+              One-tap sign in • No password required
+            </Text>
+          </View>
+          {mockError && <Text style={styles.errorText}>{mockError}</Text>}
+          <GradientPillButton
+            label="Continue with Google"
+            onPress={handleFirebasePopup}
+            loading={isLoading}
+          />
+        </>
+      );
+    }
+
+    if (isNativeAvailable) {
+      return (
+        <>
+          <Text style={styles.googleSubtitle}>
+            Pick a Google account from your phone to create or access your MeetNow profile.
+          </Text>
+          <View style={styles.googleInfoPill}>
+            <Text style={styles.googleInfoText}>
+              One-tap sign in • No password required
+            </Text>
+          </View>
+          {mockError && <Text style={styles.errorText}>{mockError}</Text>}
+          <GradientPillButton
+            label="Choose Google Account"
+            onPress={handleNativeGoogle}
+            loading={isLoading}
+          />
+        </>
+      );
+    }
+
+    if (process.env.EXPO_PUBLIC_ISOLATED_E2E !== '1') {
+      return (
+        <View style={styles.oauthNotice}>
+          <Text style={styles.oauthNoticeText}>
+            Google OAuth is not available in this environment. Please choose another sign-in method.
+          </Text>
+        </View>
+      );
+    }
+    // Isolated Playwright provider only.
+    return (
+      <>
+        <Text style={styles.googleSubtitle}>
+          Native phone Google picker requires an Expo Dev Build (Expo Go uses Firebase dev test sign-in below)
+        </Text>
+        <View style={styles.oauthNotice}>
+          <Text style={styles.oauthNoticeText}>
+            Google OAuth is not available in this environment. Use the test alias below for development sign-in.
+          </Text>
+        </View>
+
+        <TextInput
+          style={[styles.input, styles.fullWidthInput]}
+          placeholder="Test user alias (e.g. alex)"
+          placeholderTextColor={colors.textPlaceholderAuth}
+          value={googleAlias}
+          onChangeText={setGoogleAlias}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!isLoading}
+        />
+
+        {mockError && <Text style={styles.errorText}>{mockError}</Text>}
+
+        <GradientPillButton
+          label="Continue with Google"
+          onPress={handleGoogleMock}
+          loading={isLoading}
+        />
+      </>
+    );
+  };
+
+  if (isSuccess) {
+    return renderSuccessState();
+  }
+
+  if (isCancelled) {
+    return renderCancelledState();
+  }
+
+  if (isError) {
+    return renderErrorState();
+  }
+
+  return renderIdleState();
 }
 
-export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
+export function AuthSheetModal({
+  method,
+  initialEmailMode = 'password',
+  onClose,
+  onPressHelp,
+}: AuthSheetModalProps) {
   const insets = useSafeAreaInsets();
   const [translateY] = useState(() => new Animated.Value(0));
 
   const {
+    registerWithEmail,
+    loginWithEmail,
     requestEmailOtp,
     verifyEmailOtp,
-    signInWithGoogle,
+    requestPasswordReset,
     requestWhatsAppOtp,
     verifyWhatsAppOtp,
+    requestPhoneOtp,
+    verifyPhoneOtp,
   } = useAuth();
 
   const [email, setEmail] = useState('');
   const [emailOtpCode, setEmailOtpCode] = useState('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailAuthMode, setEmailAuthMode] = useState<'otp' | 'password' | 'forgot'>(initialEmailMode);
+  const [isRegister, setIsRegister] = useState(false);
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
 
+  // Unified phone + channel selector state (SMS vs WhatsApp)
+  const [phoneChannel, setPhoneChannel] = useState<'SMS' | 'WHATSAPP'>(
+    method === 'whatsapp' ? 'WHATSAPP' : 'SMS'
+  );
   const [countryCode, setCountryCode] = useState('+91');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -310,10 +559,14 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
 
   const [resendSeconds, setResendSeconds] = useState(0);
   const [mockHint, setMockHint] = useState<string | null>(null);
-  const [googleAlias, setGoogleAlias] = useState('meetnow');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [androidKeyboardHeight, setAndroidKeyboardHeight] = useState(0);
+
+  // Forgot password state (secure link flow — no 6-digit reset OTP)
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotLinkSent, setForgotLinkSent] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -336,6 +589,22 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
       translateY.setValue(0);
     }
   }, [method, translateY]);
+
+  // Restore eligible phone input draft when returning from OTP via Back or Change phone number (A-01)
+  useEffect(() => {
+    if (method !== 'phone' && method !== 'whatsapp') return;
+    let active = true;
+    void authStorage.getPhoneAuthDraft().then((draft) => {
+      if (!active || !draft) return;
+      if (draft.channel === (method === 'whatsapp' ? 'WHATSAPP' : 'SMS')) {
+        setCountryCode((prev) => (prev ? draft.countryCode : prev));
+        setPhoneNumber((prev) => (prev ? prev : draft.phoneNumber));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [method]);
 
   const panResponder = useMemo(
     () =>
@@ -456,7 +725,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
       const res = await requestEmailOtp(cleanedEmail);
       setEmailOtpSent(true);
       setResendSeconds(30);
-      if (res.mockMode) {
+      if (process.env.EXPO_PUBLIC_ISOLATED_E2E === '1' && res.mockMode) {
         setMockHint('Dev mock mode active — use OTP code 123456');
       }
     } catch (err) {
@@ -485,23 +754,124 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
     }
   };
 
-  const fullE164Phone = buildE164Phone(countryCode, phoneNumber);
-
-  const handleRequestWhatsAppOtp = async () => {
+  const handleRequestPasswordReset = async () => {
     setErrorMsg(null);
+    setForgotMessage(null);
     setMockHint(null);
-    if (!/^\+[1-9]\d{6,14}$/.test(fullE164Phone)) {
-      setErrorMsg('Please enter a valid WhatsApp phone number.');
+    const cleanedEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanedEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await requestWhatsAppOtp(fullE164Phone);
-      setOtpSent(true);
+      const res = await requestPasswordReset(cleanedEmail);
+      setForgotLinkSent(true);
+      setForgotMessage(
+        res.message ||
+          'If an account matches that email, a password reset link has been sent.'
+      );
       setResendSeconds(30);
-      if (res.mockMode) {
-        setMockHint('Dev mock mode active — use OTP code 123456');
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleEmailPasswordSubmit = async () => {
+    setErrorMsg(null);
+    const cleanedEmail = email.trim().toLowerCase();
+    if (!cleanedEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+    if (isRegister && password.length < 8) {
+      setErrorMsg('Password must be at least 8 characters long.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (isRegister) {
+        await registerWithEmail({
+          email: cleanedEmail,
+          password,
+          ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+        });
+      } else {
+        await loginWithEmail({
+          email: cleanedEmail,
+          password,
+        });
+      }
+      onClose();
+    } catch (err) {
+      handleError(err);
+      // Clear password field on failed authentication for security
+      setPassword('');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const fullE164Phone = buildE164Phone(countryCode, phoneNumber);
+
+  const handleRequestUnifiedPhoneOtp = async () => {
+    setErrorMsg(null);
+    setMockHint(null);
+    const isValidIndian = !fullE164Phone.startsWith('+91') || /^\+91[6-9]\d{9}$/.test(fullE164Phone);
+    if (!/^\+[1-9]\d{8,14}$/.test(fullE164Phone) || !isValidIndian) {
+      setErrorMsg('Please enter a valid phone number.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res =
+        phoneChannel === 'WHATSAPP'
+          ? await requestWhatsAppOtp(fullE164Phone)
+          : await requestPhoneOtp(fullE164Phone);
+
+      // Navigate to code verification screen with challenge details stored via platform-safe storage
+      // (avoid exposing sensitive contact information in navigation URLs)
+      if (res.challengeId) {
+        await Promise.all([
+          authStorage.savePendingOtpChallenge({
+            challengeId: res.challengeId,
+            contact: fullE164Phone,
+            channel: phoneChannel,
+          }),
+          authStorage.savePhoneAuthDraft({
+            countryCode,
+            phoneNumber,
+            channel: phoneChannel,
+          }),
+        ]);
+        onClose();
+        router.push(
+          `/code-verification?challengeId=${encodeURIComponent(res.challengeId)}&channel=${encodeURIComponent(phoneChannel)}` as never
+        );
+      } else {
+        // Fallback to inline OTP verification if no challengeId
+        setOtpSent(true);
+        setResendSeconds(30);
+        if (process.env.EXPO_PUBLIC_ISOLATED_E2E === '1' && res.mockMode) {
+          setMockHint('Dev mock mode active — use OTP code 123456');
+        }
       }
     } catch (err) {
       handleError(err);
@@ -510,7 +880,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
     }
   };
 
-  const handleVerifyWhatsAppOtp = async () => {
+  const handleVerifyUnifiedPhoneOtp = async () => {
     setErrorMsg(null);
     const cleanedOtp = otpCode.replace(/\D/g, '');
     if (cleanedOtp.length !== 6) {
@@ -520,7 +890,11 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
 
     setSubmitting(true);
     try {
-      await verifyWhatsAppOtp(fullE164Phone, cleanedOtp);
+      if (phoneChannel === 'WHATSAPP') {
+        await verifyWhatsAppOtp(fullE164Phone, cleanedOtp);
+      } else {
+        await verifyPhoneOtp(fullE164Phone, cleanedOtp);
+      }
       onClose();
     } catch (err) {
       handleError(err);
@@ -529,36 +903,37 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
     }
   };
 
-  const handleNativeGoogle = async () => {
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      const firebaseIdToken = await signInWithNativeGoogleFirebase();
-      await signInWithGoogle(firebaseIdToken);
-      onClose();
-    } catch (err) {
-      handleError(err);
-    } finally {
-      setSubmitting(false);
+  // State-aware Back / hardware Back handler (FINAL-04)
+  const handleBack = () => {
+    if ((method === 'phone' || method === 'whatsapp') && otpSent) {
+      // Return from 1.004 OTP verification to editable contact entry preserving phone & channel
+      setOtpSent(false);
+      setOtpCode('');
+      setMockHint(null);
+      setErrorMsg(null);
+      return;
     }
-  };
-
-  const handleGoogleMock = async () => {
-    setErrorMsg(null);
-    setSubmitting(true);
-    try {
-      const slug =
-        googleAlias
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]/g, '') || 'user';
-      await signInWithGoogle(`mock-google-${slug}`);
-      onClose();
-    } catch (err) {
-      handleError(err);
-    } finally {
-      setSubmitting(false);
+    if (method === 'email' && emailAuthMode === 'otp' && emailOtpSent) {
+      setEmailOtpSent(false);
+      setEmailOtpCode('');
+      setMockHint(null);
+      setErrorMsg(null);
+      return;
     }
+    if (method === 'email' && emailAuthMode === 'forgot') {
+      setEmailAuthMode('password');
+      setForgotLinkSent(false);
+      setForgotMessage(null);
+      setPassword('');
+      setErrorMsg(null);
+      return;
+    }
+    // Clear sensitive inputs before dismissing
+    setPassword('');
+    setOtpCode('');
+    setEmailOtpCode('');
+    setErrorMsg(null);
+    onClose();
   };
 
   return (
@@ -566,7 +941,7 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
       visible={method !== null}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={handleBack}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -606,7 +981,23 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
             >
 
           <View style={styles.headerRow}>
-            <View style={styles.headerSideSpacer} />
+            <Pressable
+              onPress={handleBack}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              style={styles.closeButton}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M19 12H5M12 19l-7-7 7-7"
+                  stroke={colors.sparkleDeep}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Pressable>
             <View style={styles.handle} />
             <Pressable
               onPress={onClose}
@@ -627,100 +1018,385 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
           </View>
 
           {method === 'email' && (
-            <StepTransition key={emailOtpSent ? 'email-otp' : 'email-input'}>
-              <Text style={styles.title}>
-                {emailOtpSent ? 'Enter verification code' : 'Continue with Email'}
-              </Text>
-              <Text style={styles.subtitle}>
-                {emailOtpSent
-                  ? `We've sent a 6-digit OTP to ${email.trim().toLowerCase()}`
-                  : 'Enter your email address to receive a 6-digit OTP'}
-              </Text>
+            <StepTransition
+              key={
+                emailAuthMode === 'otp'
+                  ? emailOtpSent
+                    ? 'email-otp'
+                    : 'email-input'
+                  : emailAuthMode === 'forgot'
+                  ? forgotLinkSent
+                    ? 'forgot-link-sent'
+                    : 'forgot-email'
+                  : isRegister
+                  ? 'email-reg'
+                  : 'email-login'
+              }
+            >
+              {emailAuthMode === 'forgot' ? (
+                // Forgot Password Flow (secure reset link — no 6-digit recovery OTP)
+                <>
+                  <Text style={styles.title}>
+                    {forgotLinkSent ? 'Check your email' : 'Forgot Password?'}
+                  </Text>
+                  <Text style={styles.subtitle}>
+                    {forgotLinkSent
+                      ? forgotMessage ||
+                        'If an account matches that email, a password reset link has been sent.'
+                      : "Enter your email address and we'll send you a secure reset link."}
+                  </Text>
 
-              {!emailOtpSent ? (
-                <TextInput
-                  style={styles.input}
-                  placeholder="you@example.com"
-                  placeholderTextColor={colors.textPlaceholderAuth}
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-              ) : (
-                <SixDigitOtpInput value={emailOtpCode} onChange={setEmailOtpCode} />
-              )}
+                  {!forgotLinkSent ? (
+                    <TextInput
+                      style={styles.input}
+                      placeholder="you@example.com"
+                      placeholderTextColor={colors.textPlaceholderAuth}
+                      value={forgotEmail}
+                      onChangeText={setForgotEmail}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  ) : null}
 
-              {mockHint && <Text style={styles.hintText}>{mockHint}</Text>}
-              {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
-              <GradientPillButton
-                label={emailOtpSent ? 'Verify' : 'Send OTP'}
-                onPress={emailOtpSent ? handleVerifyEmailOtp : handleRequestEmailOtp}
-                loading={submitting}
-              />
-
-              {emailOtpSent && (
-                <View style={styles.footerActions}>
-                  {resendSeconds > 0 ? (
-                    <Text style={styles.resendText}>
-                      {'Resend OTP in '}
-                      <Text style={styles.resendBold}>{formatTimer(resendSeconds)}</Text>
-                    </Text>
+                  {!forgotLinkSent ? (
+                    <GradientPillButton
+                      label="Send link"
+                      onPress={() => void handleRequestPasswordReset()}
+                      loading={submitting}
+                    />
                   ) : (
-                    <Pressable onPress={() => void handleRequestEmailOtp()} disabled={submitting}>
-                      <Text style={[styles.resendText, styles.resendLink]}>Resend OTP</Text>
-                    </Pressable>
+                    <View style={styles.footerActions}>
+                      {resendSeconds > 0 ? (
+                        <Text style={styles.resendText}>
+                          {'Resend link in '}
+                          <Text style={styles.resendBold}>
+                            {formatTimer(resendSeconds)}
+                          </Text>
+                        </Text>
+                      ) : (
+                        <Pressable
+                          onPress={() => void handleRequestPasswordReset()}
+                          disabled={submitting}
+                        >
+                          <Text style={[styles.resendText, styles.resendLink]}>Resend link</Text>
+                        </Pressable>
+                      )}
+
+                      <Pressable
+                        onPress={() => {
+                          setForgotLinkSent(false);
+                          setForgotMessage(null);
+                          setErrorMsg(null);
+                        }}
+                        style={styles.changeLink}
+                      >
+                        <Text style={styles.changeLinkText}>Change email</Text>
+                      </Pressable>
+                    </View>
                   )}
 
-                  <Pressable
-                    onPress={() => {
-                      setEmailOtpSent(false);
-                      setEmailOtpCode('');
-                      setMockHint(null);
-                      setErrorMsg(null);
-                    }}
-                    style={styles.changeLink}
-                  >
-                    <Text style={styles.changeLinkText}>Change email</Text>
-                  </Pressable>
-                </View>
+                  <View style={styles.footerActions}>
+                    <Pressable
+                      onPress={() => {
+                        setEmailAuthMode('password');
+                        setForgotLinkSent(false);
+                        setForgotMessage(null);
+                        setPassword('');
+                        setErrorMsg(null);
+                      }}
+                      style={styles.changeLink}
+                    >
+                      <Text style={styles.changeLinkText}>Back to Sign In</Text>
+                    </Pressable>
+                    {onPressHelp ? (
+                      <Pressable onPress={onPressHelp} style={styles.changeLink}>
+                        <Text style={styles.changeLinkText}>Help</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </>
+              ) : (
+                // Regular Email Flow (OTP / Password)
+                <>
+                  <Text style={styles.title}>
+                    {emailAuthMode === 'otp'
+                      ? emailOtpSent
+                        ? 'Enter verification code'
+                        : 'Continue with Email'
+                      : isRegister
+                      ? 'Create Email Account'
+                      : 'Email Sign In'}
+                  </Text>
+                  <Text style={styles.subtitle}>
+                    {emailAuthMode === 'otp'
+                      ? emailOtpSent
+                        ? `We've sent a 6-digit OTP to ${email.trim().toLowerCase()}`
+                        : 'Enter your email address to receive a 6-digit OTP'
+                      : isRegister
+                      ? 'Enter your details to create a password-protected account'
+                      : 'Enter your email and password to sign in'}
+                  </Text>
+
+                  {emailAuthMode === 'otp' ? (
+                    !emailOtpSent ? (
+                      <TextInput
+                        style={styles.input}
+                        placeholder="you@example.com"
+                        placeholderTextColor={colors.textPlaceholderAuth}
+                        value={email}
+                        onChangeText={setEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                    ) : (
+                      <SixDigitOtpInput value={emailOtpCode} onChange={setEmailOtpCode} />
+                    )
+                  ) : (
+                    <View>
+                      {isRegister && (
+                        <TextInput
+                          style={styles.input}
+                          placeholder="Your Name (Optional)"
+                          placeholderTextColor={colors.textPlaceholderAuth}
+                          value={displayName}
+                          onChangeText={setDisplayName}
+                          autoCapitalize="words"
+                        />
+                      )}
+                      <TextInput
+                        style={styles.input}
+                        placeholder="you@example.com"
+                        placeholderTextColor={colors.textPlaceholderAuth}
+                        value={email}
+                        onChangeText={setEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TextInput
+                        style={styles.input}
+                        placeholder="Password (min 8 chars)"
+                        placeholderTextColor={colors.textPlaceholderAuth}
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry
+                      />
+                    </View>
+                  )}
+
+                  {mockHint && <Text style={styles.hintText}>{mockHint}</Text>}
+                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
+
+                  <GradientPillButton
+                    label={
+                      emailAuthMode === 'otp'
+                        ? emailOtpSent
+                          ? 'Verify'
+                          : 'Send OTP'
+                        : isRegister
+                        ? 'Create Account'
+                        : 'Continue'
+                    }
+                    onPress={
+                      emailAuthMode === 'otp'
+                        ? emailOtpSent
+                          ? handleVerifyEmailOtp
+                          : handleRequestEmailOtp
+                        : handleEmailPasswordSubmit
+                    }
+                    loading={submitting}
+                  />
+
+                  {emailAuthMode === 'otp' && emailOtpSent && (
+                    <View style={styles.footerActions}>
+                      {resendSeconds > 0 ? (
+                        <Text style={styles.resendText}>
+                          {'Resend OTP in '}
+                          <Text style={styles.resendBold}>
+                            {formatTimer(resendSeconds)}
+                          </Text>
+                        </Text>
+                      ) : (
+                        <Pressable
+                          onPress={() => void handleRequestEmailOtp()}
+                          disabled={submitting}
+                        >
+                          <Text style={[styles.resendText, styles.resendLink]}>Resend OTP</Text>
+                        </Pressable>
+                      )}
+
+                      <Pressable
+                        onPress={() => {
+                          setEmailOtpSent(false);
+                          setEmailOtpCode('');
+                          setMockHint(null);
+                          setErrorMsg(null);
+                        }}
+                        style={styles.changeLink}
+                      >
+                        <Text style={styles.changeLinkText}>Change email</Text>
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {/* Mode Toggle Actions */}
+                  <View style={styles.footerActions}>
+                    {emailAuthMode === 'otp' ? (
+                      <>
+                        <Pressable
+                          onPress={() => {
+                            setEmailAuthMode('password');
+                            setErrorMsg(null);
+                          }}
+                          style={styles.changeLink}
+                        >
+                          <Text style={styles.changeLinkText}>Use Password instead</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setEmailAuthMode('forgot');
+                            setErrorMsg(null);
+                          }}
+                          style={styles.changeLink}
+                        >
+                          <Text style={styles.changeLinkText}>Forgot Password?</Text>
+                        </Pressable>
+                      </>
+                    ) : (
+                      <>
+                        {!isRegister && (
+                          <Pressable
+                            onPress={() => {
+                              setForgotEmail(email);
+                              setEmailAuthMode('forgot');
+                              setForgotLinkSent(false);
+                              setForgotMessage(null);
+                              setPassword('');
+                              setErrorMsg(null);
+                            }}
+                            style={styles.changeLink}
+                          >
+                            <Text style={styles.changeLinkText}>Forgot password?</Text>
+                          </Pressable>
+                        )}
+
+                        <Pressable
+                          onPress={() => {
+                            setIsRegister(!isRegister);
+                            setErrorMsg(null);
+                          }}
+                          style={styles.changeLink}
+                        >
+                          <Text style={styles.changeLinkText}>
+                            {isRegister
+                              ? 'Already have an account? Sign In'
+                              : 'Need an account? Register'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => {
+                            setEmailAuthMode('otp');
+                            setErrorMsg(null);
+                          }}
+                          style={styles.changeLink}
+                        >
+                          <Text style={styles.changeLinkText}>Use OTP Code instead</Text>
+                        </Pressable>
+                        {onPressHelp ? (
+                          <Pressable onPress={onPressHelp} style={styles.changeLink}>
+                            <Text style={styles.changeLinkText}>Help</Text>
+                          </Pressable>
+                        ) : null}
+                      </>
+                    )}
+                  </View>
+                </>
               )}
             </StepTransition>
           )}
 
-          {method === 'whatsapp' && (
-            <StepTransition key={otpSent ? 'wa-otp' : 'wa-input'}>
+          {(method === 'phone' || method === 'whatsapp') && (
+            <StepTransition key={otpSent ? 'phone-unified-otp' : `phone-unified-${phoneChannel}`}>
               <Text style={styles.title}>
-                {otpSent ? 'Enter verification code' : 'Continue with WhatsApp'}
+                {otpSent ? 'Enter verification code' : 'Continue with Phone'}
               </Text>
               <Text style={styles.subtitle}>
                 {otpSent
-                  ? "We've sent a 6-digit OTP to your WhatsApp number"
-                  : 'Enter your country code and WhatsApp number'}
+                  ? `We've sent a 6-digit code via ${phoneChannel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'} to ${fullE164Phone}`
+                  : 'Enter your country code, phone number, and choose how to receive your code'}
               </Text>
 
               {!otpSent ? (
-                <View style={styles.phoneRow}>
-                  <TextInput
-                    style={[styles.input, styles.countryInput]}
-                    placeholder="+91"
-                    placeholderTextColor={colors.textPlaceholderAuth}
-                    value={countryCode}
-                    onChangeText={setCountryCode}
-                    keyboardType="phone-pad"
-                    maxLength={5}
-                  />
-                  <TextInput
-                    style={[styles.input, styles.phoneInput]}
-                    placeholder="9876543210"
-                    placeholderTextColor={colors.textPlaceholderAuth}
-                    value={phoneNumber}
-                    onChangeText={setPhoneNumber}
-                    keyboardType="phone-pad"
-                  />
-                </View>
+                <>
+                  <View style={styles.phoneRow}>
+                    <TextInput
+                      style={[styles.input, styles.countryInput]}
+                      placeholder="+91"
+                      placeholderTextColor={colors.textPlaceholderAuth}
+                      value={countryCode}
+                      onChangeText={setCountryCode}
+                      keyboardType="phone-pad"
+                      maxLength={5}
+                    />
+                    <TextInput
+                      style={[styles.input, styles.phoneInput]}
+                      placeholder="9876543210"
+                      placeholderTextColor={colors.textPlaceholderAuth}
+                      value={phoneNumber}
+                      onChangeText={setPhoneNumber}
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                  <View style={styles.channelRow}>
+                    <Pressable
+                      onPress={() => {
+                        setPhoneChannel('SMS');
+                        setErrorMsg(null);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: phoneChannel === 'SMS' }}
+                      style={[
+                        styles.channelPill,
+                        phoneChannel === 'SMS' && styles.channelPillActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.channelPillText,
+                          phoneChannel === 'SMS' && styles.channelPillTextActive,
+                        ]}
+                      >
+                        SMS
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setPhoneChannel('WHATSAPP');
+                        setErrorMsg(null);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: phoneChannel === 'WHATSAPP' }}
+                      style={[
+                        styles.channelPill,
+                        phoneChannel === 'WHATSAPP' && styles.channelPillActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.channelPillText,
+                          phoneChannel === 'WHATSAPP' && styles.channelPillTextActive,
+                        ]}
+                      >
+                        WhatsApp
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
               ) : (
                 <SixDigitOtpInput value={otpCode} onChange={setOtpCode} />
               )}
@@ -729,8 +1405,8 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
               {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
 
               <GradientPillButton
-                label={otpSent ? 'Verify' : 'Send OTP'}
-                onPress={otpSent ? handleVerifyWhatsAppOtp : handleRequestWhatsAppOtp}
+                label={otpSent ? 'Verify' : 'Send code'}
+                onPress={otpSent ? handleVerifyUnifiedPhoneOtp : handleRequestUnifiedPhoneOtp}
                 loading={submitting}
               />
 
@@ -738,15 +1414,15 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                 <View style={styles.footerActions}>
                   {resendSeconds > 0 ? (
                     <Text style={styles.resendText}>
-                      {'Resend OTP in '}
+                      {'Resend code in '}
                       <Text style={styles.resendBold}>{formatTimer(resendSeconds)}</Text>
                     </Text>
                   ) : (
                     <Pressable
-                      onPress={() => void handleRequestWhatsAppOtp()}
+                      onPress={() => void handleRequestUnifiedPhoneOtp()}
                       disabled={submitting}
                     >
-                      <Text style={[styles.resendText, styles.resendLink]}>Resend OTP</Text>
+                      <Text style={[styles.resendText, styles.resendLink]}>Resend</Text>
                     </Pressable>
                   )}
 
@@ -763,6 +1439,13 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
                   </Pressable>
                 </View>
               )}
+              {onPressHelp ? (
+                <View style={styles.footerActions}>
+                  <Pressable onPress={onPressHelp} style={styles.changeLink}>
+                    <Text style={styles.changeLinkText}>Help</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </StepTransition>
           )}
 
@@ -771,64 +1454,13 @@ export function AuthSheetModal({ method, onClose }: AuthSheetModalProps) {
               <GoogleBadgeIcon />
               <Text style={styles.title}>Continue with Google</Text>
 
-              {canUseFirebaseWebPopup ? (
-                <>
-                  <Text style={styles.googleSubtitle}>
-                    Sign in quickly and securely with your Google account via Firebase
-                  </Text>
-                  <View style={styles.googleInfoPill}>
-                    <Text style={styles.googleInfoText}>
-                      One-tap sign in • No password required
-                    </Text>
-                  </View>
-                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
-                  <FirebaseWebGoogleSection
-                    onSuccess={onClose}
-                    onError={handleError}
-                  />
-                </>
-              ) : isNativeGooglePickerAvailable ? (
-                <>
-                  <Text style={styles.googleSubtitle}>
-                    Pick a Google account from your phone to create or access your MeetNow profile.
-                  </Text>
-                  <View style={styles.googleInfoPill}>
-                    <Text style={styles.googleInfoText}>
-                      One-tap sign in • No password required
-                    </Text>
-                  </View>
-                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
-                  <GradientPillButton
-                    label="Choose Google Account"
-                    onPress={() => void handleNativeGoogle()}
-                    loading={submitting}
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.googleSubtitle}>
-                    Native phone Google picker requires an Expo Dev Build (Expo Go uses Firebase dev test sign-in below)
-                  </Text>
-
-                  <TextInput
-                    style={[styles.input, styles.fullWidthInput]}
-                    placeholder="Test user alias (e.g. alex)"
-                    placeholderTextColor={colors.textPlaceholderAuth}
-                    value={googleAlias}
-                    onChangeText={setGoogleAlias}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-
-                  {errorMsg && <Text style={styles.errorText}>{errorMsg}</Text>}
-
-                  <GradientPillButton
-                    label="Continue with Google"
-                    onPress={handleGoogleMock}
-                    loading={submitting}
-                  />
-                </>
-              )}
+              <GoogleOAuthSection
+                onSuccess={onClose}
+                onError={handleError}
+                onRetry={() => setErrorMsg(null)}
+                canUsePopup={canUseFirebaseWebPopup}
+                isNativeAvailable={isNativeGooglePickerAvailable}
+              />
             </View>
           )}
             </ScrollView>
@@ -1120,5 +1752,112 @@ const styles = StyleSheet.create({
   },
   fullWidthInput: {
     width: '100%',
+  },
+  channelRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  channelPill: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.borderInput,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  channelPillActive: {
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.surfaceSelectedBand,
+  },
+  channelPillText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  channelPillTextActive: {
+    fontFamily: fonts.bold,
+    color: colors.brandPrimary,
+  },
+  oauthNotice: {
+    backgroundColor: colors.surfaceInfoBox,
+    borderWidth: 1,
+    borderColor: colors.borderInfoBox,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  oauthNoticeText: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textBrandDeep,
+    textAlign: 'center',
+  },
+  oauthSuccessContainer: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  oauthSuccessText: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    color: colors.success,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  oauthSuccessSubtext: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  oauthCancelledContainer: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  oauthCancelledText: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    color: colors.warning,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  oauthCancelledSubtext: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    marginTop: 4,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
+  oauthErrorContainer: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  oauthErrorText: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    color: colors.errorAuth,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  oauthErrorSubtext: {
+    fontFamily: fonts.regular,
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    marginTop: 4,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
+  oauthRetryButton: {
+    marginTop: 16,
+    width: '100%',
+    maxWidth: 280,
   },
 });

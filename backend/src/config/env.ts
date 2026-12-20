@@ -60,6 +60,16 @@ const envSchema = z
     SMTP_USER: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_PASS: z.preprocess(emptyToUndefined, z.string().optional()),
     SMTP_FROM: z.preprocess(emptyToUndefined, z.string().optional()),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    PASSWORD_RESET_URL_BASE: z.preprocess(
+      emptyToUndefined,
+      z.string().min(1).default('meetnow://reset-password')
+    ),
+
+    TWILIO_ACCOUNT_SID: z.preprocess(emptyToUndefined, z.string().optional()),
+    TWILIO_AUTH_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
+    TWILIO_MESSAGING_SERVICE_SID: z.preprocess(emptyToUndefined, z.string().optional()),
+    TWILIO_FROM_NUMBER: z.preprocess(emptyToUndefined, z.string().optional()),
 
     STORAGE_PROVIDER: z.enum(['cloudinary']).default('cloudinary'),
     CLOUDINARY_CLOUD_NAME: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -84,10 +94,27 @@ const envSchema = z
 
     // Proximity Instant Dating & SOS
     GOOGLE_PLACES_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    GOOGLE_MAPS_ROUTES_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
     SOS_TRACKING_BASE_URL: z.preprocess(
       emptyToUndefined,
       z.string().url().default('http://localhost:4000')
     ),
+
+    // Compass sharing duration (minutes)
+    COMPASS_SHARE_DURATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
+
+    // Phase 4: Age Verification (Didit) & Appeals Moderation
+    DIDIT_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    DIDIT_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+    DIDIT_WEBHOOK_SECRET_PREVIOUS: z.preprocess(emptyToUndefined, z.string().optional()),
+    DIDIT_ID_WORKFLOW_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+    DIDIT_WORKFLOW_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+    DIDIT_API_BASE_URL: z.preprocess(
+      emptyToUndefined,
+      z.string().url().default('https://verification.didit.me')
+    ),
+    DIDIT_CALLBACK_URL: z.preprocess(emptyToUndefined, z.string().optional()),
+    MODERATOR_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {
@@ -104,6 +131,33 @@ const envSchema = z
         message: 'MONGODB_URI is required when NODE_ENV=production or AUTH_MOCK_MODE=false',
       });
     }
+    if (data.NODE_ENV === 'production') {
+      for (const field of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+        const secret = data[field].trim();
+        if (secret.length < 32 || /^(your[_-]|replace[_-]|change[-_]?me|example|placeholder)/i.test(secret) ||
+            new Set(secret).size < 8 || data.JWT_ACCESS_SECRET === data.JWT_REFRESH_SECRET) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field],
+            message: 'Production requires independent randomly generated signing keys.' });
+        }
+      }
+      const origins = data.CORS_ORIGINS.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+      if (origins.length === 0 || origins.includes('*')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CORS_ORIGINS'],
+          message: 'CORS_ORIGINS must specify explicit allowed origins (not "*") when NODE_ENV=production',
+        });
+      }
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(data.SOS_TRACKING_BASE_URL)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SOS_TRACKING_BASE_URL'],
+          message: 'SOS_TRACKING_BASE_URL must not point to localhost when NODE_ENV=production',
+        });
+      }
+    }
   });
 
 const parsed = envSchema.safeParse(process.env);
@@ -113,14 +167,19 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-const CLOUDINARY_PLACEHOLDERS = new Set([
+const PLACEHOLDER_SECRETS = new Set([
   'your_cloud_name_here',
   'your_api_key_here',
   'your_api_secret_here',
+  'your_didit_api_key_here',
+  'your_didit_webhook_secret_here',
+  'your_didit_workflow_id_here',
+  'your_didit_id_workflow_id_here',
+  'your_moderator_api_secret_here',
 ]);
 
-function isConfiguredSecret(value: string | undefined): boolean {
-  return Boolean(value && value.trim().length > 0 && !CLOUDINARY_PLACEHOLDERS.has(value.trim()));
+export function isConfiguredSecret(value: string | undefined): boolean {
+  return Boolean(value && value.trim().length > 0 && !PLACEHOLDER_SECRETS.has(value.trim()));
 }
 
 const hasCloudinary =
@@ -134,10 +193,28 @@ if (!hasCloudinary) {
   );
 }
 
+const hasDidit =
+  isConfiguredSecret(parsed.data.DIDIT_API_KEY) &&
+  isConfiguredSecret(parsed.data.DIDIT_WEBHOOK_SECRET) &&
+  isConfiguredSecret(parsed.data.DIDIT_WORKFLOW_ID) &&
+  isConfiguredSecret(parsed.data.DIDIT_ID_WORKFLOW_ID) &&
+  parsed.data.DIDIT_WORKFLOW_ID !== parsed.data.DIDIT_ID_WORKFLOW_ID;
+
+if (!hasDidit) {
+  console.warn(
+    '[env] Didit credentials are missing or using placeholder values; age verification will fail closed with 503 until configured.'
+  );
+}
+
 export const env = {
   ...parsed.data,
   isProduction: parsed.data.NODE_ENV === 'production',
-  isMockMode: parsed.data.NODE_ENV !== 'production' && parsed.data.AUTH_MOCK_MODE,
+  isMockMode:
+    parsed.data.NODE_ENV === 'test'
+      ? parsed.data.AUTH_MOCK_MODE
+      : parsed.data.NODE_ENV !== 'production' &&
+        !parsed.data.MONGODB_URI &&
+        parsed.data.AUTH_MOCK_MODE,
   hasDatabase: Boolean(parsed.data.MONGODB_URI),
   hasRedis: Boolean(parsed.data.REDIS_URL),
   hasFirebaseAdmin: Boolean(
@@ -148,8 +225,13 @@ export const env = {
   hasSmtp: Boolean(
     parsed.data.SMTP_HOST && parsed.data.SMTP_USER && parsed.data.SMTP_PASS
   ),
+  hasSms: Boolean(
+    parsed.data.TWILIO_ACCOUNT_SID && parsed.data.TWILIO_AUTH_TOKEN && parsed.data.TWILIO_MESSAGING_SERVICE_SID
+  ),
   hasWhatsApp: Boolean(
     parsed.data.WHATSAPP_API_TOKEN && parsed.data.WHATSAPP_PHONE_NUMBER_ID
   ),
   hasCloudinary,
+  hasDidit,
+  hasModeratorSecret: isConfiguredSecret(parsed.data.MODERATOR_API_SECRET),
 } as const;

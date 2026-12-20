@@ -6,8 +6,14 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-e2e-web/
 web-build/
 expo-env.d.ts
+
+# Test & E2E artifacts
+coverage/
+playwright-report/
+test-results/
 
 # Native
 .kotlin/

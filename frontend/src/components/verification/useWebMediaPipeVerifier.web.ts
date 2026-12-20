@@ -81,7 +81,13 @@ export function useWebMediaPipeVerifier(options: {
 
     async function loadModels() {
       try {
-        const vision = await import('@mediapipe/tasks-vision');
+        // Load browser ESM bundle at runtime so Metro does not fail parsing MediaPipe's internal dynamic import()
+        const dynamicImport = new Function('u', 'return import(u)') as (
+          url: string
+        ) => Promise<typeof import('@mediapipe/tasks-vision')>;
+        const vision = await dynamicImport(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs'
+        );
         const fileset = await vision.FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
         );
@@ -128,12 +134,12 @@ export function useWebMediaPipeVerifier(options: {
         if (!cancelled) {
           modelFailedRef.current = true;
           setState({
-            isModelReady: true,
-            hasSingleFace: true,
-            isLightingGood: true,
-            hasMatchingGesture: true,
-            gestureConfidence: 0.65,
-            statusHint: 'Ready to capture your pose',
+            isModelReady: false,
+            hasSingleFace: false,
+            isLightingGood: false,
+            hasMatchingGesture: false,
+            gestureConfidence: 0,
+            statusHint: 'Unable to load pose verification model. Check your connection and retry.',
           });
         }
       }

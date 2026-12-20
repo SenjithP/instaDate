@@ -28,6 +28,9 @@ const refreshSessionSchema = new Schema(
     revokedAt: {
       type: Date,
     },
+    lastActiveAt: {
+      type: Date,
+    },
     expiresAt: {
       type: Date,
       required: true,

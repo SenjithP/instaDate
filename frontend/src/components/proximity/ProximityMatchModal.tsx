@@ -23,7 +23,9 @@ interface ProximityMatchModalProps {
   partnerName: string;
   partnerPhotoUrl?: string | null;
   myPhotoUrl?: string | null;
+  sharedInterests?: string[];
   onSendMessage: (matchId: string) => void;
+  onMeetNow?: (matchId: string) => void;
   onClose: () => void;
 }
 
@@ -33,7 +35,9 @@ export function ProximityMatchModal({
   partnerName,
   partnerPhotoUrl,
   myPhotoUrl,
+  sharedInterests = [],
   onSendMessage,
+  onMeetNow,
   onClose,
 }: ProximityMatchModalProps) {
   const reducedMotion = useReducedMotion();
@@ -63,14 +67,25 @@ export function ProximityMatchModal({
       <View style={styles.backdrop}>
         <ResponsiveContainer maxWidth={440}>
         <Animated.View style={[styles.card, shadows.floating, cardStyle]}>
-          <View style={styles.timerBadge}>
-            <Text style={styles.timerText}>15-min first message window</Text>
-          </View>
-
-          <Text style={styles.title}>It's a Match!</Text>
-          <Text style={styles.subtitle}>
-            Both of you are interested. Chat is now unlocked.
-          </Text>
+          <Text style={styles.title}>It&apos;s a Match!</Text>
+          {sharedInterests.length > 0 ? (
+            <>
+              <Text style={styles.subtitle}>
+                You both share interests in:
+              </Text>
+              <View style={styles.interestsRow}>
+                {sharedInterests.slice(0, 3).map((interest) => (
+                  <View key={interest} style={styles.interestBadge}>
+                    <Text style={styles.interestText}>{interest}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : (
+            <Text style={styles.noiInterests}>
+              You &amp; {partnerName} matched! Start chatting or meet up whenever you&apos;re ready.
+            </Text>
+          )}
 
           <View style={styles.avatarsRow}>
             {myPhotoUrl ? (
@@ -99,11 +114,20 @@ export function ProximityMatchModal({
 
           <View style={styles.actions}>
             <PrimaryGradientButton
-              label="Send a message"
+              label="Open Chat"
               onPress={() => onSendMessage(matchId)}
             />
+            {onMeetNow ? (
+              <Pressable
+                onPress={() => onMeetNow(matchId)}
+                style={styles.meetNowBtn}
+                accessibilityRole="button"
+              >
+                <Text style={styles.meetNowText}>Meet Now</Text>
+              </Pressable>
+            ) : null}
             <Pressable onPress={onClose} style={styles.keepBtn}>
-              <Text style={styles.keepText}>Keep browsing</Text>
+              <Text style={styles.keepText}>Dismiss</Text>
             </Pressable>
           </View>
         </Animated.View>
@@ -128,18 +152,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSheet,
   },
-  timerBadge: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    marginBottom: 10,
-  },
-  timerText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    color: '#B45309',
-  },
   title: {
     fontFamily: fonts.extraBold,
     fontSize: 28,
@@ -151,7 +163,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginBottom: 18,
+    marginBottom: 12,
+  },
+  interestsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  interestBadge: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  interestText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.brandPrimary,
+  },
+  noiInterests: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 16,
   },
   avatarsRow: {
     flexDirection: 'row',
@@ -191,6 +230,21 @@ const styles = StyleSheet.create({
   actions: {
     width: '100%',
     gap: 10,
+  },
+  meetNowBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  meetNowText: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.brandPrimary,
   },
   keepBtn: {
     alignItems: 'center',

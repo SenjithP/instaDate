@@ -153,7 +153,7 @@ describe('Media & Prompts Onboarding Suite', () => {
     });
   });
 
-  it('sets onboardingStep to PROFILE_BASIC_COMPLETED on basic profile setup', async () => {
+  it('sets onboardingStep to PROFILE_BASIC_COMPLETED on basic profile setup and gates uploads behind community rules', async () => {
     const { status, json } = await requestJson('/api/v1/profile/onboarding', {
       method: 'PATCH',
       token: accessToken,
@@ -161,7 +161,6 @@ describe('Media & Prompts Onboarding Suite', () => {
         name: 'Jordan Lee',
         dateOfBirth: '1998-04-20',
         gender: 'Man',
-        showGenderOnProfile: true,
         interestedIn: 'Women',
       },
     });
@@ -169,6 +168,31 @@ describe('Media & Prompts Onboarding Suite', () => {
     assert.equal(status, 200);
     const user = (json.data as { user: { onboardingStep: string } }).user;
     assert.equal(user.onboardingStep, 'PROFILE_BASIC_COMPLETED');
+
+    // Photo upload signature must be blocked until community rules are accepted
+    const blockedSig = await requestJson('/api/v1/profile/media/upload-signature', {
+      method: 'POST',
+      token: accessToken,
+      body: { slotIndex: 0, mediaType: 'image', mimeType: 'image/jpeg', sizeBytes: 1024 * 1024 },
+    });
+    assert.equal(blockedSig.status, 403);
+    assert.equal((blockedSig.json.error as { code: string }).code, 'COMMUNITY_RULES_REQUIRED');
+
+    // Accept community rules
+    const rulesRes = await requestJson('/api/v1/profile/community-rules', {
+      method: 'POST',
+      token: accessToken,
+      body: { accepted: true },
+    });
+    assert.equal(rulesRes.status, 200);
+    const rulesData = rulesRes.json.data as {
+      accepted: boolean;
+      communityRulesAcceptedAt: string;
+      communityRulesVersion: string;
+    };
+    assert.equal(rulesData.accepted, true);
+    assert.ok(rulesData.communityRulesAcceptedAt);
+    assert.equal(rulesData.communityRulesVersion, 'r1-v1');
   });
 
   it('returns 503 on upload-signature when Cloudinary credentials are not configured', async () => {
@@ -259,7 +283,7 @@ describe('Media & Prompts Onboarding Suite', () => {
     }
   });
 
-  it('rejects IDOR publicId, duplicate slots, wrong media count, and invalid prompts', async () => {
+  it('rejects IDOR publicId, duplicate slots, empty media count, and too many media', async () => {
     const idorRes = await requestJson('/api/v1/profile/media-prompts', {
       method: 'PATCH',
       token: accessToken,
@@ -289,6 +313,29 @@ describe('Media & Prompts Onboarding Suite', () => {
       },
     });
     assert.equal(duplicateSlotRes.status, 400);
+
+    const emptyMediaRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [],
+        prompts: VALID_PROMPTS,
+      },
+    });
+    assert.equal(emptyMediaRes.status, 400);
+
+    const tooManyMediaRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [
+          ...[0, 1, 2, 3].map((i) => makeMediaItem(userId, i, 'image', '-test')),
+          makeMediaItem(userId, 4, 'image', '-test'),
+        ],
+        prompts: VALID_PROMPTS,
+      },
+    });
+    assert.equal(tooManyMediaRes.status, 400);
 
     const invalidStructuredCases = [
       { ...VALID_PROMPTS, about_me: { ...VALID_ABOUT_ME, relationshipGoal: 'InvalidGoal' } },
@@ -505,5 +552,59 @@ describe('Media & Prompts Onboarding Suite', () => {
       meUser.media.map((m) => m.type),
       ['image', 'image', 'image', 'image']
     );
+  });
+
+  it('accepts 1-3 photos (optional media requirement) and optional prompts omitted', async () => {
+    // Test with 1 photo and no prompts - user who skipped optional prompts and other slots
+    const onePhotoRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [makeMediaItem(userId, 0, 'image', '-one')],
+      },
+    });
+    assert.equal(onePhotoRes.status, 200);
+    const onePhotoUser = (
+      onePhotoRes.json.data as { user: { media: Array<{ slotIndex: number }> } }
+    ).user;
+    assert.equal(onePhotoUser.media.length, 1);
+    assert.equal(onePhotoUser.media[0].slotIndex, 0);
+
+    // Test with 2 photos
+    const twoPhotosRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [
+          makeMediaItem(userId, 0, 'image', '-two-0'),
+          makeMediaItem(userId, 2, 'image', '-two-1'),
+        ],
+        prompts: VALID_PROMPTS,
+      },
+    });
+    assert.equal(twoPhotosRes.status, 200);
+    const twoPhotosUser = (
+      twoPhotosRes.json.data as { user: { media: Array<{ slotIndex: number }> } }
+    ).user;
+    assert.equal(twoPhotosUser.media.length, 2);
+
+    // Test with 3 photos
+    const threePhotosRes = await requestJson('/api/v1/profile/media-prompts', {
+      method: 'PATCH',
+      token: accessToken,
+      body: {
+        media: [
+          makeMediaItem(userId, 1, 'image', '-three-0'),
+          makeMediaItem(userId, 2, 'image', '-three-1'),
+          makeMediaItem(userId, 3, 'image', '-three-2'),
+        ],
+        prompts: VALID_PROMPTS,
+      },
+    });
+    assert.equal(threePhotosRes.status, 200);
+    const threePhotosUser = (
+      threePhotosRes.json.data as { user: { media: Array<{ slotIndex: number }> } }
+    ).user;
+    assert.equal(threePhotosUser.media.length, 3);
   });
 });

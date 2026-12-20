@@ -191,7 +191,7 @@ export const PRESET_LANGUAGE_OPTIONS = [
 ] as const;
 
 export interface AboutMeDetails {
-  relationshipGoal: RelationshipGoalOption;
+  relationshipGoal?: RelationshipGoalOption;
   drinking: DrinkingOption;
   smoking: SmokingOption;
   workout: WorkoutOption;
@@ -391,9 +391,11 @@ export function validateLocalMediaAsset(input: {
 }
 
 export const aboutMeDetailsSchema = z.object({
-  relationshipGoal: z.enum(RELATIONSHIP_GOAL_OPTIONS, {
-    error: 'Please select your relationship goal',
-  }),
+  relationshipGoal: z
+    .enum(RELATIONSHIP_GOAL_OPTIONS, {
+      error: 'Please select your relationship goal',
+    })
+    .optional(),
   drinking: z.enum(DRINKING_OPTIONS, {
     error: 'Please select your drinking preference',
   }),
@@ -555,12 +557,15 @@ export const mediaPromptsFormSchema = z.object({
         sizeBytes: z.number().int().positive(),
       })
     )
-    .length(4, 'Please upload all 4 photos'),
-  prompts: z.object({
-    about_me: aboutMeDetailsSchema,
-    date_vibes: dateVibesDetailsSchema,
-    lets_chat_about: letsChatAboutDetailsSchema,
-  }),
+    .min(1, 'Please upload at least 1 photo')
+    .max(4, 'You can upload up to 4 photos'),
+  prompts: z
+    .object({
+      about_me: aboutMeDetailsSchema.optional(),
+      date_vibes: dateVibesDetailsSchema.optional(),
+      lets_chat_about: letsChatAboutDetailsSchema.optional(),
+    })
+    .optional(),
 });
 
 export type MediaPromptsFormOutput = z.infer<typeof mediaPromptsFormSchema>;

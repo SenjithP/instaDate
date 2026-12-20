@@ -3,71 +3,72 @@ import { z } from 'zod';
 export const GENDER_OPTIONS = ['Man', 'Women', 'Others'] as const;
 export type GenderOption = (typeof GENDER_OPTIONS)[number];
 
-export const SHOW_GENDER_OPTIONS = ['Yes', 'No'] as const;
-export type ShowGenderOption = (typeof SHOW_GENDER_OPTIONS)[number];
-
 export const INTERESTED_IN_OPTIONS = ['Men', 'Women', 'Everyone'] as const;
 export type InterestedInOption = (typeof INTERESTED_IN_OPTIONS)[number];
 
 export const MIN_AGE_YEARS = 18;
-export const MAX_AGE_YEARS = 100;
+export const MIN_BIRTH_YEAR = 1900;
 
 const NAME_ALLOWED_REGEX = /^[\p{L}\s'-]+$/u;
 
 /**
- * Calculates exact age in full years for a given birth date.
+ * Calculates exact age in full years for a given birth date using UTC.
  */
 export function calculateAge(dob: Date, referenceDate: Date = new Date()): number {
-  let age = referenceDate.getFullYear() - dob.getFullYear();
-  const monthDiff = referenceDate.getMonth() - dob.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getDate() < dob.getDate())) {
+  let age = referenceDate.getUTCFullYear() - dob.getUTCFullYear();
+  const monthDiff = referenceDate.getUTCMonth() - dob.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getUTCDate() < dob.getUTCDate())) {
     age -= 1;
   }
   return age;
 }
 
 /**
- * Earliest selectable date of birth (100 years ago from today).
+ * Earliest selectable date of birth (Jan 1, 1900 UTC — no 100-year max-age cap).
  */
-export function getMinBirthDate(referenceDate: Date = new Date()): Date {
-  return new Date(
-    referenceDate.getFullYear() - MAX_AGE_YEARS,
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
+export function getMinBirthDate(): Date {
+  return new Date(Date.UTC(MIN_BIRTH_YEAR, 0, 1));
 }
 
 /**
- * Latest selectable date in the picker (today, preventing future dates).
+ * Latest selectable date in the picker (today UTC, preventing future dates).
  */
 export function getMaxSelectableDate(referenceDate: Date = new Date()): Date {
-  return new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
+  return new Date(Date.UTC(
+    referenceDate.getUTCFullYear(),
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  ));
 }
 
 /**
- * Default initial date shown when opening the date picker (18 years ago).
+ * Default initial date shown when opening the date picker (18 years ago, UTC).
  */
 export function getDefaultPickerDate(referenceDate: Date = new Date()): Date {
-  return new Date(
-    referenceDate.getFullYear() - MIN_AGE_YEARS,
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
+  return new Date(Date.UTC(
+    referenceDate.getUTCFullYear() - MIN_AGE_YEARS,
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  ));
 }
 
 /**
- * Formats a Date for display in the pill input (e.g., "15 May 2002").
+ * Formats a Date in UTC for display in the pill input (e.g., "15 May 2002").
  */
 export function formatBirthDate(date: Date): string {
   return date.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
+}
+
+export function toUtcIsoDateString(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function requiredSelection<T>(
@@ -107,23 +108,17 @@ export const profileSetupSchema = z.object({
       .refine(
         (date) => {
           const today = getMaxSelectableDate();
-          const normalized = new Date(
-            date.getFullYear(),
-            date.getMonth(),
-            date.getDate()
+          const normalizedUtc = Date.UTC(
+            date.getUTCFullYear(),
+            date.getUTCMonth(),
+            date.getUTCDate()
           );
-          return normalized < today;
+          return normalizedUtc < today.getTime();
         },
         {
           message: 'Date of birth must be in the past',
         }
-      )
-      .refine((date) => calculateAge(date) >= MIN_AGE_YEARS, {
-        message: `You must be at least ${MIN_AGE_YEARS} years old`,
-      })
-      .refine((date) => calculateAge(date) <= MAX_AGE_YEARS, {
-        message: `Age must be ${MAX_AGE_YEARS} years or younger`,
-      }),
+      ),
     'Date of birth is required'
   ),
 
@@ -132,13 +127,6 @@ export const profileSetupSchema = z.object({
       error: 'Please select your gender',
     }),
     'Please select your gender'
-  ),
-
-  showGender: requiredSelection(
-    z.enum(SHOW_GENDER_OPTIONS, {
-      error: 'Please choose whether to show your gender',
-    }),
-    'Please choose whether to show your gender'
   ),
 
   interestedIn: requiredSelection(
@@ -156,7 +144,7 @@ export interface CompletedProfileData {
   name: string;
   dateOfBirth: string;
   gender: GenderOption;
-  showGenderOnProfile: boolean;
+  showGenderOnProfile?: boolean;
   interestedIn: InterestedInOption;
 }
 
@@ -165,9 +153,8 @@ export function toCompletedProfileData(
 ): CompletedProfileData {
   return {
     name: values.name,
-    dateOfBirth: values.dateOfBirth.toISOString().split('T')[0],
+    dateOfBirth: toUtcIsoDateString(values.dateOfBirth),
     gender: values.gender,
-    showGenderOnProfile: values.showGender === 'Yes',
     interestedIn: values.interestedIn,
   };
 }

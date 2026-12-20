@@ -31,7 +31,6 @@ import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
 import { BackArrowIcon } from './AboutMeIcons';
 import { AboutMeStepDetails } from './AboutMeStepDetails';
-import { AboutMeStepGoal } from './AboutMeStepGoal';
 import { AboutMeStepLifestyle } from './AboutMeStepLifestyle';
 
 interface AboutMeFlowModalProps {
@@ -39,9 +38,10 @@ interface AboutMeFlowModalProps {
   initialValue?: AboutMeDetails | null;
   onComplete: (details: AboutMeDetails) => void;
   onClose: () => void;
+  onSaveDraft?: (data: AboutMeDraft) => void;
 }
 
-type StepNumber = 1 | 2 | 3;
+type StepNumber = 1 | 2;
 
 function toInitialDraft(initialValue?: AboutMeDetails | null): AboutMeDraft {
   return {
@@ -67,6 +67,7 @@ export function AboutMeFlowModal({
   initialValue,
   onComplete,
   onClose,
+  onSaveDraft,
 }: AboutMeFlowModalProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -84,20 +85,24 @@ export function AboutMeFlowModal({
     : 22;
 
   const updateDraft = (patch: Partial<AboutMeDraft>) => {
-    setDraft((prev) => ({ ...prev, ...patch }));
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      if (onSaveDraft) {
+        onSaveDraft(next);
+      }
+      return next;
+    });
   };
 
-  const isStep1Valid = Boolean(draft.relationshipGoal);
-  const isStep2Valid = Boolean(
+  const isStep1Valid = Boolean(
     draft.drinking && draft.smoking && draft.workout && draft.pets
   );
-  const isStep3Valid = useMemo(
+  const isStep2Valid = useMemo(
     () => aboutMeDetailsSchema.safeParse(draft).success,
     [draft]
   );
 
-  const isCurrentStepValid =
-    step === 1 ? isStep1Valid : step === 2 ? isStep2Valid : isStep3Valid;
+  const isCurrentStepValid = step === 1 ? isStep1Valid : isStep2Valid;
 
   const handleBack = () => {
     if (step > 1) {
@@ -114,12 +119,6 @@ export function AboutMeFlowModal({
     if (step === 1) {
       setDirection('forward');
       setStep(2);
-      return;
-    }
-
-    if (step === 2) {
-      setDirection('forward');
-      setStep(3);
       return;
     }
 
@@ -178,9 +177,9 @@ export function AboutMeFlowModal({
           <View
             style={styles.progressRow}
             accessibilityRole="progressbar"
-            accessibilityValue={{ min: 1, max: 3, now: step }}
+            accessibilityValue={{ min: 1, max: 2, now: step }}
           >
-            {([1, 2, 3] as const).map((segment) => {
+            {([1, 2] as const).map((segment) => {
               const active = segment <= step;
               return (
                 <View
@@ -228,29 +227,20 @@ export function AboutMeFlowModal({
               style={styles.stepContent}
             >
               {step === 1 && (
-                <AboutMeStepGoal
-                  value={draft.relationshipGoal}
-                  onChange={(relationshipGoal) =>
-                    updateDraft({ relationshipGoal })
-                  }
-                />
-              )}
-
-              {step === 2 && (
                 <AboutMeStepLifestyle
                   draft={draft}
                   onUpdate={updateDraft}
                 />
               )}
 
-              {step === 3 && (
+              {step === 2 && (
                 <AboutMeStepDetails draft={draft} onUpdate={updateDraft} />
               )}
             </Animated.View>
 
             <View style={styles.ctaContainer}>
               <PrimaryGradientButton
-                label={step === 3 ? 'Continue' : 'Next'}
+                label={step === 2 ? 'Continue' : 'Next'}
                 onPress={handlePrimaryPress}
                 isDisabledStyle={!isCurrentStepValid}
                 disabled={!isCurrentStepValid}

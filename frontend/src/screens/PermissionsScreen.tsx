@@ -382,11 +382,11 @@ export function PermissionsScreen({
     }
   };
 
-  const rows: Array<{
+  const rows: {
     key: PermissionKey;
     title: string;
     subtitle: string;
-  }> = [
+  }[] = [
     {
       key: 'location',
       title: 'Location',

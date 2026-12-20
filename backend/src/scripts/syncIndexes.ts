@@ -1,26 +1,186 @@
+import mongoose from 'mongoose';
 import { connectDatabase, disconnectDatabase, isDatabaseEnabled } from '../config/database.js';
 import { logger } from '../config/logger.js';
-import { AuthChallengeModel } from '../modules/auth/authChallenge.model.js';
+import { detectDuplicateActiveMeetups, migrateHistoricalInterests } from './migrateR1Collections.js';
+import { AuthChallengeModel, OtpIssuanceModel } from '../modules/auth/authChallenge.model.js';
 import { RefreshSessionModel } from '../modules/auth/refreshSession.model.js';
+import { DateInviteModel } from '../modules/dates/dateInvite.model.js';
+import { DateModeSessionModel } from '../modules/dates/dateModeSession.model.js';
+import { DatePlanModel } from '../modules/dates/datePlan.model.js';
+import { PendingOperationModel } from '../modules/dates/pendingOperation.model.js';
+import { InterestModel } from '../modules/interests/interest.model.js';
+import { VerificationRecordModel } from '../modules/kyc/verificationRecord.model.js';
+import { MatchModel } from '../modules/matches/match.model.js';
+import { MeetupModel } from '../modules/meetups/meetup.model.js';
+import { BlockModel } from '../modules/safety/block.model.js';
+import { SafetyReportModel } from '../modules/safety/safetyReport.model.js';
+import { SharedDateLinkModel } from '../modules/safety/sharedDateLink.model.js';
+import { TrustedContactModel } from '../modules/safety/trustedContact.model.js';
 import { UserModel } from '../modules/users/user.model.js';
 
-async function syncAllIndexes(): Promise<void> {
+export interface SyncIndexesVerificationResult {
+  duplicateActiveMeetups: number;
+  duplicatePendingKeys: number;
+  meetupPartialUniqueIndexVerified: boolean;
+  pendingOperationKeyUniqueIndexVerified: boolean;
+}
+
+const REQUIRED_ACTIVE_STATUSES = [
+  'PENDING_CONFIRMATION',
+  'CONFIRMED',
+  'DATE_MODE_ACTIVE',
+];
+
+async function detectDuplicatePendingOperationKeys(): Promise<
+  Array<{ operationKey: string; count: number }>
+> {
+  const db = mongoose.connection.db;
+  if (!db) throw new Error('MongoDB connection is not active');
+  const exists = await db.listCollections({ name: 'pendingoperations' }).hasNext();
+  if (!exists) return [];
+  const rows = await db
+    .collection('pendingoperations')
+    .aggregate([
+      { $group: { _id: '$operationKey', count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+    ])
+    .toArray();
+  return rows.map((r) => ({
+    operationKey: String(r._id),
+    count: Number(r.count),
+  }));
+}
+
+export async function syncAllPhase1Indexes(
+  options: { runInterestMigration?: boolean } = {}
+): Promise<SyncIndexesVerificationResult> {
+  // 1. Safe preflight: refuse unsafe unique-index creation if duplicate active meetups exist
+  const duplicateActiveMeetups = await detectDuplicateActiveMeetups();
+  if (duplicateActiveMeetups.length > 0) {
+    logger.error(
+      { count: duplicateActiveMeetups.length, duplicates: duplicateActiveMeetups },
+      'Refusing index synchronization: duplicate active meetups exist'
+    );
+    throw new Error(
+      `DUPLICATE_ACTIVE_MEETUPS_DETECTED: ${duplicateActiveMeetups.length} match(es) contain multiple active meetups`
+    );
+  }
+
+  // 2. Safe preflight: refuse if duplicate pending operation keys exist
+  const duplicatePendingKeys = await detectDuplicatePendingOperationKeys();
+  if (duplicatePendingKeys.length > 0) {
+    logger.error(
+      { count: duplicatePendingKeys.length },
+      'Refusing index synchronization: duplicate pending operation keys exist'
+    );
+    throw new Error(
+      `DUPLICATE_PENDING_KEYS_DETECTED: ${duplicatePendingKeys.length} duplicate operationKey value(s)`
+    );
+  }
+
+  // 3. Preserve historical interests preflight reconciliation
+  if (options.runInterestMigration !== false) {
+    const interestMigration = await migrateHistoricalInterests({ dryRun: false });
+    logger.info({ interestMigration }, 'Historical interests preflight reconciliation completed');
+  }
+
+  // 4. Strictly additive index creation across all required Phase 1 models.
+  //    NEVER call Model.syncIndexes() or drop any existing index (including matchId_1,
+  //    custom collation, hidden, or unrelated operational indexes).
+  await Promise.all([
+    UserModel.createIndexes(),
+    RefreshSessionModel.createIndexes(),
+    AuthChallengeModel.createIndexes(),
+    OtpIssuanceModel.createIndexes(),
+    MatchModel.createIndexes(),
+    DateInviteModel.createIndexes(),
+    DatePlanModel.createIndexes(),
+    DateModeSessionModel.createIndexes(),
+    MeetupModel.createIndexes(),
+    PendingOperationModel.createIndexes(),
+    TrustedContactModel.createIndexes(),
+    SafetyReportModel.createIndexes(),
+    SharedDateLinkModel.createIndexes(),
+    BlockModel.createIndexes(),
+    VerificationRecordModel.createIndexes(),
+    InterestModel.createIndexes(),
+  ]);
+
+  // 5. Direct post-sync MongoDB index verification
+  const meetupIndexes = await MeetupModel.collection.indexes();
+  const activeMeetupIdx = meetupIndexes.find(
+    (idx) =>
+      idx.name === 'uniq_active_meetup_per_match' &&
+      idx.unique === true &&
+      idx.key?.matchId === 1
+  );
+  const partialIn = (activeMeetupIdx?.partialFilterExpression as any)?.status?.$in;
+  const meetupPartialUniqueIndexVerified =
+    Boolean(activeMeetupIdx) &&
+    Array.isArray(partialIn) &&
+    REQUIRED_ACTIVE_STATUSES.every((s) => partialIn.includes(s));
+
+  if (!meetupPartialUniqueIndexVerified) {
+    throw new Error(
+      'INDEX_VERIFICATION_FAILED: uniq_active_meetup_per_match partial unique index is missing or misconfigured'
+    );
+  }
+
+  const pendingIndexes = await PendingOperationModel.collection.indexes();
+  const pendingKeyIdx = pendingIndexes.find(
+    (idx) => idx.unique === true && idx.key?.operationKey === 1
+  );
+  const pendingOperationKeyUniqueIndexVerified = Boolean(pendingKeyIdx);
+
+  if (!pendingOperationKeyUniqueIndexVerified) {
+    throw new Error(
+      'INDEX_VERIFICATION_FAILED: PendingOperation unique operationKey index is missing'
+    );
+  }
+
+  logger.info(
+    {
+      meetupPartialUniqueIndexVerified,
+      pendingOperationKeyUniqueIndexVerified,
+    },
+    'MongoDB indexes synchronized and verified successfully'
+  );
+
+  return {
+    duplicateActiveMeetups: 0,
+    duplicatePendingKeys: 0,
+    meetupPartialUniqueIndexVerified,
+    pendingOperationKeyUniqueIndexVerified,
+  };
+}
+
+async function runCli(): Promise<void> {
   if (!isDatabaseEnabled()) {
     logger.warn('MONGODB_URI not set; skipping index sync');
     return;
   }
-
   await connectDatabase();
-  await Promise.all([
-    UserModel.syncIndexes(),
-    RefreshSessionModel.syncIndexes(),
-    AuthChallengeModel.syncIndexes(),
-  ]);
-  logger.info('MongoDB indexes synchronized successfully');
-  await disconnectDatabase();
+  try {
+    if (process.argv.includes('--preflight-only')) {
+      const dupes = await detectDuplicateActiveMeetups();
+      logger.info({ duplicateCount: dupes.length, duplicates: dupes }, 'Read-only meetup duplicate preflight complete');
+      if (dupes.length > 0) process.exitCode = 1;
+      return;
+    }
+    await syncAllPhase1Indexes({ runInterestMigration: true });
+  } finally {
+    await disconnectDatabase();
+  }
 }
 
-syncAllIndexes().catch((err) => {
-  logger.error({ err }, 'Failed to synchronize MongoDB indexes');
-  process.exit(1);
-});
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  (process.argv[1]!.endsWith('syncIndexes.ts') ||
+    process.argv[1]!.endsWith('syncIndexes.js'));
+
+if (isDirectExecution) {
+  runCli().catch((err) => {
+    logger.error({ err }, 'Failed to synchronize MongoDB indexes');
+    process.exit(1);
+  });
+}

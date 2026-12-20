@@ -1,8 +1,9 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   Image,
   Modal,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -13,57 +14,37 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts } from '../../theme/tokens';
+import { colors, fonts, radii } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
 
 interface MatchModalProps {
   visible: boolean;
   matchId: string | null;
-  expiresAt: string | null;
   myPhotoUrl?: string | null;
   peerName: string;
   peerPhotoUrl?: string | null;
-  onPlanDate: (matchId: string) => void;
+  sharedInterests?: string[];
+  onOpenChat: (matchId: string) => void;
+  onMeetNow: (matchId: string) => void;
   onBackToDiscover: () => void;
-}
-
-function formatCountdown(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function MatchModal({
   visible,
   matchId,
-  expiresAt,
   myPhotoUrl,
   peerName,
   peerPhotoUrl,
-  onPlanDate,
+  sharedInterests = [],
+  onOpenChat,
+  onMeetNow,
   onBackToDiscover,
 }: MatchModalProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
-  const [remainingSeconds, setRemainingSeconds] = useState(1800);
 
-  useEffect(() => {
-    if (!visible || !expiresAt) return;
-    const update = () => {
-      const diff = Math.max(
-        0,
-        Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)
-      );
-      setRemainingSeconds(diff);
-    };
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
-  }, [expiresAt, visible]);
-
-  const isExpired = remainingSeconds <= 0;
   const isWide = width >= 600;
   const horizontalPadding = isWide
     ? Math.max(36, Math.round((width - 420) / 2))
@@ -94,73 +75,80 @@ export function MatchModal({
             },
           ]}
         >
-          {isExpired ? (
-            <View style={styles.centerBlock}>
-              <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-                Match expired
-              </Text>
-              <Text style={styles.subtitle} maxFontSizeMultiplier={1.2}>
-                The timer ran out. Keep browsing for new matches.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.centerBlock}>
-              <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-                It&apos;s a match!
-              </Text>
-              <Text style={styles.countdown} maxFontSizeMultiplier={1.2}>
-                Expires in {formatCountdown(remainingSeconds)}
-              </Text>
+          <View style={styles.centerBlock}>
+            <Text style={styles.title} maxFontSizeMultiplier={1.2}>
+              It&apos;s a Match!
+            </Text>
+            <Text style={styles.subtitle} maxFontSizeMultiplier={1.2}>
+              You &amp; {peerName}
+            </Text>
 
-              <Animated.View
-                entering={
-                  reducedMotion
-                    ? undefined
-                    : ZoomIn.springify().damping(12).stiffness(180)
-                }
-                style={styles.avatarsRow}
-              >
-                <View style={styles.avatarCircle}>
-                  {myPhotoUrl ? (
-                    <Image
-                      source={{ uri: myPhotoUrl }}
-                      style={styles.avatarImg}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={styles.avatarFallback} />
-                  )}
-                </View>
-                <View style={[styles.avatarCircle, styles.avatarOverlap]}>
-                  {peerPhotoUrl ? (
-                    <Image
-                      source={{ uri: peerPhotoUrl }}
-                      style={styles.avatarImg}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={styles.avatarFallback} />
-                  )}
-                </View>
-              </Animated.View>
-
-              <View style={styles.infoCard}>
-                <Text style={styles.infoTitle}>You &amp; {peerName}</Text>
-                <Text style={styles.infoSub}>
-                  Plan an instant date within 30 minutes before this match
-                  expires.
-                </Text>
+            <Animated.View
+              entering={
+                reducedMotion
+                  ? undefined
+                  : ZoomIn.springify().damping(12).stiffness(180)
+              }
+              style={styles.avatarsRow}
+            >
+              <View style={styles.avatarCircle}>
+                {myPhotoUrl ? (
+                  <Image
+                    source={{ uri: myPhotoUrl }}
+                    style={styles.avatarImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.avatarFallback} />
+                )}
               </View>
+              <View style={[styles.avatarCircle, styles.avatarOverlap]}>
+                {peerPhotoUrl ? (
+                  <Image
+                    source={{ uri: peerPhotoUrl }}
+                    style={styles.avatarImg}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={styles.avatarFallback} />
+                )}
+              </View>
+            </Animated.View>
+
+            <View style={styles.infoCard}>
+              {sharedInterests.length > 0 ? (
+                <>
+                  <Text style={styles.infoTitle}>Shared interests</Text>
+                  <View style={styles.interestsRow}>
+                    {sharedInterests.slice(0, 3).map((interest) => (
+                      <View key={interest} style={styles.interestBadge}>
+                        <Text style={styles.interestText}>{interest}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              ) : (
+                <Text style={styles.infoSub}>
+                  Start chatting or plan a meetup whenever you&apos;re ready.
+                </Text>
+              )}
             </View>
-          )}
+          </View>
 
           <View style={styles.ctaStack}>
-            {!isExpired && matchId ? (
+            {matchId ? (
               <>
                 <PrimaryGradientButton
-                  label="Plan the date"
-                  onPress={() => onPlanDate(matchId)}
+                  label="Open Chat"
+                  onPress={() => onOpenChat(matchId)}
                 />
+                <Pressable
+                  onPress={() => onMeetNow(matchId)}
+                  style={styles.meetNowBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.meetNowText}>Meet Now</Text>
+                </Pressable>
                 <Text
                   onPress={onBackToDiscover}
                   style={styles.keepBrowsing}
@@ -250,6 +238,26 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 16,
     color: colors.brandPrimary,
+    marginBottom: 8,
+  },
+  interestsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  interestBadge: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  interestText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: colors.brandPrimary,
   },
   infoSub: {
     marginTop: 4,
@@ -262,6 +270,21 @@ const styles = StyleSheet.create({
   ctaStack: {
     gap: 14,
     alignItems: 'center',
+  },
+  meetNowBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.brandPrimary,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  meetNowText: {
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    color: colors.brandPrimary,
   },
   keepBrowsing: {
     fontFamily: fonts.semiBold,

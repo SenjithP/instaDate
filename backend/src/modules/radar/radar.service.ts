@@ -1,21 +1,42 @@
 import { randomInt } from 'node:crypto';
-import { ForbiddenError } from '../../utils/errors.js';
+import { cache } from '../../config/cache.js';
+import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
 import { discoveryRepository } from '../discovery/discovery.repository.js';
+import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { interestsRepository } from '../interests/interests.repository.js';
 import { matchesRepository } from '../matches/matches.repository.js';
 import { computeAge } from '../profile/profile.service.js';
 import { safetyRepository } from '../safety/safety.repository.js';
+import {
+  isMutualRelationshipPreferenceMatch,
+  matchesOptionalIntentionsFilter,
+  type AvailabilityWindowOption,
+  type R1IntentionOption,
+  type RelationshipStructureOption,
+} from '../users/intentAvailability.js';
+import {
+  assertUserDiscoveryEligible,
+  evaluateUserEligibility,
+} from '../users/eligibility.js';
 import {
   userRepository,
   type GenderOption,
   type InterestedInOption,
   type UserRecord,
 } from '../users/user.repository.js';
+import {
+  LIVE_LOCATION_FRESHNESS_MS,
+  MAX_DISCOVERY_METERS,
+  MAX_GPS_ACCURACY_METERS,
+  haversineMetersExact,
+  isAcceptableAccuracy,
+  isFreshTimestamp,
+  isValidLatLng,
+  resolveAuthoritativeCoords,
+} from './locationValidation.js';
 import { radarRepository } from './radar.repository.js';
 
-const MIN_RADAR_METERS = 0; // Temporarily 0 for local testing; revert to 200 for production
-const MAX_RADAR_METERS = 500;
-const LOCATION_FRESHNESS_MS = 3 * 60_000; // 3 minutes
+const LOCATION_FRESHNESS_MS = LIVE_LOCATION_FRESHNESS_MS;
 
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 
@@ -144,6 +165,9 @@ export interface NearbyRadarUser {
   media: NonNullable<UserRecord['media']>;
   isPhotoVerified: boolean;
   vibe: string;
+  availabilityWindow: AvailabilityWindowOption;
+  intentions: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
   distanceBand: string;
   approximateAngleDeg: number;
   sharedTopicsCount: number;
@@ -155,8 +179,47 @@ export interface NearbyRadarUser {
 export const radarService = {
   async updateLocation(
     userId: string,
-    input: { latitude: number; longitude: number }
+    input: {
+      latitude: number;
+      longitude: number;
+      accuracyMeters: number;
+      capturedAt: string;
+    }
   ) {
+    const stopActiveIfInvalid = async () => {
+      await discoveryRepository.stopActiveSessions(userId);
+      await cache.del(getDiscoveryCacheKey(userId));
+    };
+
+    if (!isValidLatLng(input.latitude, input.longitude)) {
+      await stopActiveIfInvalid();
+      throw new BadRequestError('Valid latitude and longitude are required', 'INVALID_COORDINATES');
+    }
+    const user = await userRepository.findById(userId);
+    if (user?.permissions?.location === false) {
+      await stopActiveIfInvalid();
+      throw new ForbiddenError(
+        'Location permission is disabled.',
+        'LOCATION_REQUIRED'
+      );
+    }
+    // TASK 1: accuracyMeters is mandatory - reject if missing or invalid
+    if (!isAcceptableAccuracy(input.accuracyMeters)) {
+      await stopActiveIfInvalid();
+      throw new BadRequestError(
+        `GPS accuracy must be ${MAX_GPS_ACCURACY_METERS} metres or less and is required.`,
+        'INACCURATE_LOCATION'
+      );
+    }
+    // TASK 1: capturedAt is mandatory - reject if missing or stale
+    const capturedAt = new Date(input.capturedAt);
+    if (!isFreshTimestamp(capturedAt, LIVE_LOCATION_FRESHNESS_MS)) {
+      await stopActiveIfInvalid();
+      throw new BadRequestError(
+        'Your GPS fix is older than 3 minutes. Please refresh your location.',
+        'STALE_LOCATION'
+      );
+    }
     const { fuzzedLat, fuzzedLng } = fuzzCoordinates(
       input.latitude,
       input.longitude
@@ -170,6 +233,8 @@ export const radarService = {
       fuzzedLng,
       exactLat: input.latitude,
       exactLng: input.longitude,
+      accuracyMeters: input.accuracyMeters,
+      capturedAt,
       geohash,
       updatedAt,
     });
@@ -181,7 +246,16 @@ export const radarService = {
     };
   },
 
-  async getNearbyUsers(userId: string): Promise<{
+  async getNearbyUsers(
+    userId: string,
+    options?: {
+      intentions?: string[];
+      maxDistanceKm?: number;
+      minAge?: number;
+      maxAge?: number;
+      freeNowOnly?: boolean;
+    }
+  ): Promise<{
     nearby: NearbyRadarUser[];
     recentAreaCount: number;
   }> {
@@ -198,18 +272,15 @@ export const radarService = {
     const recentAreaCount =
       await discoveryRepository.countRecentAreaSessions(startOfDay);
 
-    const myLoc = await radarRepository.findByUserId(userId);
-    if (!myLoc) {
-      return { nearby: [], recentAreaCount };
-    }
-
     const [
+      myLoc,
       activeSessions,
       blockedIds,
       currentUser,
       sentInterestTargetIds,
       matchedUserIds,
     ] = await Promise.all([
+      radarRepository.findByUserId(userId),
       discoveryRepository.listAllActiveSessions(),
       safetyRepository.getAllBlockedPeerIds(userId),
       userRepository.findById(userId),
@@ -217,8 +288,46 @@ export const radarService = {
       matchesRepository.getMatchedUserIds(userId),
     ]);
 
-    if (!currentUser) {
-      return { nearby: [], recentAreaCount };
+    const validCurrentUser = await assertUserDiscoveryEligible(currentUser);
+    const savedFilters = validCurrentUser.discoveryFilters;
+    const effectiveMaxDistanceKm = Math.min(
+      3,
+      Math.max(
+        0.1,
+        options?.maxDistanceKm ?? savedFilters?.maxDistanceKm ?? 3
+      )
+    );
+    const effectiveMaxMeters = Math.min(
+      MAX_DISCOVERY_METERS,
+      effectiveMaxDistanceKm * 1000
+    );
+    const effectiveMinAge = Math.max(
+      18,
+      options?.minAge ?? savedFilters?.minAge ?? 18
+    );
+    const effectiveMaxAge = Math.max(
+      effectiveMinAge,
+      options?.maxAge ?? savedFilters?.maxAge ?? 99
+    );
+    const effectiveFreeNowOnly =
+      options?.freeNowOnly ?? savedFilters?.freeNowOnly ?? false;
+    const effectiveIntentions =
+      options?.intentions && options.intentions.length > 0
+        ? options.intentions
+        : savedFilters?.intentions;
+
+    const nowMs = Date.now();
+    const myCoords = resolveAuthoritativeCoords(validCurrentUser, myLoc, {
+      requireLive: true,
+      nowMs,
+    });
+    if (!myCoords || !myLoc) {
+      await discoveryRepository.stopActiveSessions(userId);
+      await cache.del(getDiscoveryCacheKey(userId));
+      throw new ForbiddenError(
+        'A valid, fresh live location is required to view nearby users.',
+        'LOCATION_REQUIRED'
+      );
     }
 
     const excludedIds = new Set([
@@ -256,32 +365,72 @@ export const radarService = {
       const cSession = sessionMap.get(cid);
 
       if (!candidate || !loc || !cSession) continue;
-      if (!candidate.isActive || candidate.isPaused || candidate.deletedAt) {
+      const candEligibility = await evaluateUserEligibility(candidate, { checkVerificationRecords: true });
+      if (!candEligibility.eligible) {
         continue;
       }
       if (candidate.settings?.privacy?.incognito) continue;
 
       if (
-        !acceptsGender(currentUser.interestedIn, candidate.gender) ||
-        !acceptsGender(candidate.interestedIn, currentUser.gender)
+        !acceptsGender(validCurrentUser.interestedIn, candidate.gender) ||
+        !acceptsGender(candidate.interestedIn, validCurrentUser.gender)
+      ) {
+        continue;
+      }
+
+      if (!isMutualRelationshipPreferenceMatch(validCurrentUser, candidate)) {
+        continue;
+      }
+
+      if (
+        !matchesOptionalIntentionsFilter(
+          candidate.intentions,
+          effectiveIntentions
+        )
+      ) {
+        continue;
+      }
+
+      const candidateAge = candidate.dateOfBirth
+        ? computeAge(new Date(candidate.dateOfBirth))
+        : null;
+      if (
+        candidateAge !== null &&
+        (candidateAge < effectiveMinAge || candidateAge > effectiveMaxAge)
+      ) {
+        continue;
+      }
+
+      if (
+        effectiveFreeNowOnly &&
+        cSession.availabilityWindow &&
+        cSession.availabilityWindow !== 'NOW'
       ) {
         continue;
       }
 
       if (mySession.verifiedOnly && !candidate.isPhotoVerified) continue;
-      if (cSession.verifiedOnly && !currentUser.isPhotoVerified) continue;
+      if (cSession.verifiedOnly && !validCurrentUser.isPhotoVerified) continue;
       if (mySession.womenFirstOnly && candidate.gender !== 'Women') continue;
-      if (cSession.womenFirstOnly && currentUser.gender !== 'Women') continue;
+      if (cSession.womenFirstOnly && validCurrentUser.gender !== 'Women') continue;
 
-      const distMeters = haversineMeters(
-        myLoc.fuzzedLat,
-        myLoc.fuzzedLng,
-        loc.fuzzedLat,
-        loc.fuzzedLng
+      const candCoords = resolveAuthoritativeCoords(candidate, loc, {
+        requireLive: true,
+        nowMs,
+      });
+      if (!candCoords) {
+        continue;
+      }
+
+      const distMeters = haversineMetersExact(
+        myCoords.lat,
+        myCoords.lng,
+        candCoords.lat,
+        candCoords.lng
       );
 
-      // Strictly between 200m and 500m
-      if (distMeters < MIN_RADAR_METERS || distMeters > MAX_RADAR_METERS) {
+      // Authoritative R1 discovery cap: unrounded distanceMeters <= 3000 and <= selected filter radius
+      if (distMeters > MAX_DISCOVERY_METERS || distMeters > effectiveMaxMeters) {
         continue;
       }
 
@@ -312,9 +461,14 @@ export const radarService = {
         media: sortedMedia,
         isPhotoVerified: Boolean(candidate.isPhotoVerified),
         vibe: cSession.vibe,
+        availabilityWindow: cSession.availabilityWindow,
+        intentions: [...(candidate.intentions ?? [])],
+        ...(candidate.relationshipStructure
+          ? { relationshipStructure: candidate.relationshipStructure }
+          : {}),
         distanceBand: `~${roundedMeters} m`,
         approximateAngleDeg,
-        sharedTopicsCount: countSharedTopics(currentUser, candidate),
+        sharedTopicsCount: countSharedTopics(validCurrentUser, candidate),
         about_me: candidate.prompts?.about_me ?? null,
         date_vibes: candidate.prompts?.date_vibes ?? null,
         lets_chat_about: candidate.prompts?.lets_chat_about ?? null,

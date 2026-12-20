@@ -73,10 +73,10 @@ export function EmergencyContactModal({
       <View style={styles.backdrop}>
         <ResponsiveContainer maxWidth={440}>
         <View style={[styles.card, shadows.floating]}>
-          <Text style={styles.title}>Add Emergency Contact</Text>
+          <Text style={styles.title}>Emergency &amp; Trusted Contact</Text>
           <Text style={styles.subtitle}>
-            Required before turning Discovery ON. We only alert them if you
-            trigger SOS or choose to share your safe-home status.
+            Optional safety contact synced with your Safety Center. We only alert
+            confirmed contacts if you trigger SOS or share a date plan.
           </Text>
 
           <Text style={styles.label}>Contact Name</Text>

@@ -1,4 +1,9 @@
 import type {
+  AvailabilityWindowOption,
+  R1IntentionOption,
+  RelationshipStructureOption,
+} from '../schemas/intentAvailabilitySchema';
+import type {
   MediaItemPayload,
   UserPromptsPayload,
 } from '../schemas/mediaPromptsSchema';
@@ -10,7 +15,7 @@ import type {
 import { apiRequest } from './apiClient';
 import { authStorage } from './authStorage';
 
-export type AuthProviderType = 'email' | 'google' | 'whatsapp';
+export type AuthProviderType = 'email' | 'google' | 'whatsapp' | 'phone';
 export type OnboardingStep =
   | 'NONE'
   | 'PROFILE_BASIC_COMPLETED'
@@ -55,12 +60,57 @@ export type VerificationSubmitResponse =
   | {
       verified: true;
       confidenceScore: number;
-      onboardingStep: 'VERIFIED_COMPLETED';
+      onboardingStep: 'MEDIA_PROMPTS_COMPLETED' | 'VERIFIED_COMPLETED' | 'ONBOARDING_COMPLETED';
     }
   | {
       verified: false;
       reason: string;
     };
+
+export type VerificationStatusValue =
+  | 'NOT_STARTED'
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'APPEALED';
+
+export interface VerificationStatusResponse {
+  selfieStatus: VerificationStatusValue;
+  ageStatus: VerificationStatusValue;
+  overallStatus: VerificationStatusValue;
+  isPhotoVerified: boolean;
+  isAgeVerified: boolean;
+  isUnderageBlocked: boolean;
+  onboardingStep: OnboardingStep;
+  isOnboardingComplete: boolean;
+  failureReason: string | null;
+  canRetry: boolean;
+  canAppeal: boolean;
+  appeal: {
+    recordId: string;
+    status: 'APPEALED' | 'APPROVED' | 'REJECTED' | 'REVIEWED';
+    submittedAt: string;
+    targetReviewHours: number;
+    decision?: string;
+  } | null;
+}
+
+export interface KycSessionResponse {
+  recordId: string;
+  sessionId: string;
+  url: string;
+  status: 'PENDING';
+  provider: 'didit';
+  docType: 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
+  method: 'AGE_ESTIMATION' | 'GOVT_ID';
+}
+
+export interface AppealSubmitResponse {
+  recordId: string;
+  status: 'APPEALED';
+  submittedAt: string;
+  targetReviewHours: number;
+}
 
 export interface MediaUploadSignatureResponse {
   signature: string;
@@ -83,14 +133,24 @@ export interface UserProfile {
   displayName?: string;
   dateOfBirth?: string;
   gender?: GenderOption;
-  showGenderOnProfile?: boolean;
+  showGender?: string;
   interestedIn?: InterestedInOption;
   isProfileComplete?: boolean;
   onboardingStep?: OnboardingStep;
   isOnboardingComplete?: boolean;
   isPhotoVerified?: boolean;
   photoVerifiedAt?: string;
+  isAgeVerified?: boolean;
+  ageVerifiedAt?: string;
+  communityRulesAcceptedAt?: string;
+  communityRulesVersion?: string;
+  isUnderageBlocked?: boolean;
+  isPaused?: boolean;
   permissions?: UserPermissions;
+  intentions?: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
+  reciprocalPreferences?: RelationshipStructureOption[];
+  availabilityWindow?: AvailabilityWindowOption;
   media?: MediaItemPayload[];
   prompts?: UserPromptsPayload;
   profileCompletedAt?: string;
@@ -112,10 +172,26 @@ export interface AuthSessionResponse {
   };
 }
 
+export interface DeviceSession {
+  sessionId: string;
+  deviceInfo: string;
+  ipAddress?: string;
+  userAgent?: string;
+  createdAt: string | null;
+  lastActiveAt: string | null;
+  isCurrent: boolean;
+}
+
+export interface SessionsResponse {
+  sessions: DeviceSession[];
+}
+
 export interface OtpRequestResponse {
   sent: boolean;
   expiresInSeconds: number;
   mockMode?: boolean;
+  challengeId?: string;
+  channel?: string;
 }
 
 async function persistSession(data: AuthSessionResponse): Promise<AuthSessionResponse> {
@@ -188,6 +264,21 @@ export const authApi = {
     return persistSession(data);
   },
 
+  async requestPhoneOtp(phone: string): Promise<OtpRequestResponse> {
+    return apiRequest<OtpRequestResponse>('/api/v1/auth/phone/request-otp', {
+      method: 'POST',
+      body: { phone },
+    });
+  },
+
+  async verifyPhoneOtp(phone: string, code: string): Promise<AuthSessionResponse> {
+    const data = await apiRequest<AuthSessionResponse>('/api/v1/auth/phone/verify-otp', {
+      method: 'POST',
+      body: { phone, code },
+    });
+    return persistSession(data);
+  },
+
   async fetchCurrentUser(): Promise<UserProfile> {
     const data = await apiRequest<{ user: UserProfile }>('/api/v1/auth/me', {
       method: 'GET',
@@ -228,7 +319,7 @@ export const authApi = {
 
   async saveMediaAndPrompts(input: {
     media: MediaItemPayload[];
-    prompts: UserPromptsPayload;
+    prompts?: Partial<UserPromptsPayload>;
   }): Promise<UserProfile> {
     const data = await apiRequest<{ user: UserProfile }>(
       '/api/v1/profile/media-prompts',
@@ -302,5 +393,167 @@ export const authApi = {
     } finally {
       await authStorage.clearTokens();
     }
+  },
+
+  async getSessions(): Promise<DeviceSession[]> {
+    const data = await apiRequest<SessionsResponse>('/api/v1/auth/sessions', {
+      method: 'GET',
+      authenticated: true,
+    });
+    return data.sessions;
+  },
+
+  async revokeSession(sessionId: string): Promise<void> {
+    await apiRequest<void>(`/api/v1/auth/sessions/${sessionId}`, {
+      method: 'DELETE',
+      authenticated: true,
+    });
+  },
+
+  async revokeOtherSessions(): Promise<{ revokedCount: number }> {
+    return apiRequest<{ revokedCount: number }>('/api/v1/auth/sessions', {
+      method: 'DELETE',
+      authenticated: true,
+    });
+  },
+
+  async requestPasswordReset(email: string): Promise<{
+    sent: boolean;
+    message: string;
+    expiresInSeconds: number;
+  }> {
+    return apiRequest<{
+      sent: boolean;
+      message: string;
+      expiresInSeconds: number;
+    }>('/api/v1/auth/password/forgot', {
+      method: 'POST',
+      body: { email },
+    });
+  },
+
+  async validatePasswordResetToken(token: string): Promise<{ valid: true }> {
+    return apiRequest<{ valid: true }>('/api/v1/auth/password/reset/validate', {
+      method: 'POST',
+      body: { token },
+    });
+  },
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    confirmPassword?: string
+  ): Promise<{ reset: true; requiresSignIn: true }> {
+    return apiRequest<{ reset: true; requiresSignIn: true }>('/api/v1/auth/password/reset', {
+      method: 'POST',
+      body: {
+        token,
+        password: newPassword,
+        ...(confirmPassword !== undefined ? { confirmPassword } : {}),
+      },
+    });
+  },
+
+  async submitSupportTicket(input: {
+    category: 'AGE_RESTRICTION' | 'ACCOUNT_ACCESS' | 'SAFETY' | 'OTHER';
+    contactEmail: string;
+    message: string;
+  }): Promise<{ id: string; category: string; status: string; createdAt: string }> {
+    const data = await apiRequest<{
+      ticket: { id: string; category: string; status: string; createdAt: string };
+    }>('/api/v1/support/tickets', {
+      method: 'POST',
+      authenticated: true,
+      body: input,
+    });
+    return data.ticket;
+  },
+
+  async fetchVerificationStatus(): Promise<VerificationStatusResponse> {
+    return apiRequest<VerificationStatusResponse>(
+      '/api/v1/profile/verification/status',
+      {
+        method: 'GET',
+        authenticated: true,
+      }
+    );
+  },
+
+  async createAgeVerificationSession(input: {
+    docType?: 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
+    method?: 'AGE_ESTIMATION' | 'GOVT_ID';
+    consentAccepted: true;
+    callbackUrl?: string;
+  }): Promise<KycSessionResponse> {
+    return apiRequest<KycSessionResponse>('/api/v1/profile/kyc/session', {
+      method: 'POST',
+      authenticated: true,
+      body: input,
+    });
+  },
+
+  async createAppealEvidenceSignature(input: {
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+    sizeBytes: number;
+  }): Promise<MediaUploadSignatureResponse> {
+    return apiRequest<MediaUploadSignatureResponse>(
+      '/api/v1/profile/verification/appeal/evidence-signature',
+      {
+        method: 'POST',
+        authenticated: true,
+        body: input,
+      }
+    );
+  },
+
+  async submitVerificationAppeal(input: {
+    reason: string;
+    evidenceUrls?: string[];
+    verificationType?: 'LIVE_SELFIE' | 'AGE_ASSURANCE';
+  }): Promise<AppealSubmitResponse> {
+    return apiRequest<AppealSubmitResponse>(
+      '/api/v1/profile/verification/appeal',
+      {
+        method: 'POST',
+        authenticated: true,
+        body: input,
+      }
+    );
+  },
+
+  async completeVerifiedOnboarding(): Promise<{
+    isOnboardingComplete: true;
+    onboardingStep: 'ONBOARDING_COMPLETED';
+    isPhotoVerified: true;
+    isAgeVerified: true;
+  }> {
+    return apiRequest('/api/v1/profile/verification/complete', {
+      method: 'POST',
+      authenticated: true,
+    });
+  },
+
+  async updateIntentions(
+    intentions: R1IntentionOption[]
+  ): Promise<{ user: UserProfile }> {
+    return apiRequest<{ user: UserProfile }>('/api/v1/profile/intentions', {
+      method: 'PATCH',
+      authenticated: true,
+      body: { intentions },
+    });
+  },
+
+  async updateRelationshipPreferences(input: {
+    relationshipStructure: RelationshipStructureOption;
+    reciprocalPreferences: RelationshipStructureOption[];
+  }): Promise<{ user: UserProfile }> {
+    return apiRequest<{ user: UserProfile }>(
+      '/api/v1/profile/relationship-preferences',
+      {
+        method: 'PATCH',
+        authenticated: true,
+        body: input,
+      }
+    );
   },
 };

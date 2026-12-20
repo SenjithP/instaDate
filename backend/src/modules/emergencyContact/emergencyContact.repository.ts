@@ -52,6 +52,14 @@ export const emergencyContactRepository = {
     return doc ? mapDoc(doc) : null;
   },
 
+  async deleteForUser(userId: string): Promise<boolean> {
+    if (!isDatabaseEnabled()) {
+      return mockEmergencyContacts.delete(userId);
+    }
+    const res = await EmergencyContactModel.deleteOne({ userId });
+    return (res.deletedCount ?? 0) > 0;
+  },
+
   async upsertForUser(input: {
     userId: string;
     name: string;
@@ -89,7 +97,7 @@ export const emergencyContactRepository = {
         },
         $unset: { confirmedAt: 1 },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     ).lean();
     return mapDoc(doc);
   },
@@ -97,15 +105,19 @@ export const emergencyContactRepository = {
   async confirmByToken(
     token: string
   ): Promise<EmergencyContactRecord | null> {
+    if (!token || token.trim().length === 0) return null;
+    const now = new Date();
     if (!isDatabaseEnabled()) {
       for (const [uid, rec] of mockEmergencyContacts.entries()) {
-        if (rec.consentToken === token) {
+        if (rec.consentToken === token && rec.consentConfirmed === false) {
           const updated: EmergencyContactRecord = {
             ...rec,
             consentConfirmed: true,
-            confirmedAt: new Date(),
-            updatedAt: new Date(),
+            confirmedAt: now,
+            updatedAt: now,
           };
+          // Single-use token: remove immediately upon consumption
+          delete updated.consentToken;
           mockEmergencyContacts.set(uid, updated);
           return updated;
         }
@@ -114,11 +126,12 @@ export const emergencyContactRepository = {
     }
 
     const doc = await EmergencyContactModel.findOneAndUpdate(
-      { consentToken: token },
+      { consentToken: token, consentConfirmed: false },
       {
-        $set: { consentConfirmed: true, confirmedAt: new Date() },
+        $set: { consentConfirmed: true, confirmedAt: now },
+        $unset: { consentToken: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean();
     return doc ? mapDoc(doc) : null;
   },

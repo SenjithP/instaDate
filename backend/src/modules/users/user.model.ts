@@ -1,4 +1,9 @@
 import mongoose, { Schema, type InferSchemaType } from 'mongoose';
+import {
+  ALL_R1_INTENTIONS,
+  AVAILABILITY_WINDOWS,
+  RELATIONSHIP_STRUCTURES,
+} from './intentAvailability.js';
 
 const userSchema = new Schema(
   {
@@ -14,6 +19,9 @@ const userSchema = new Schema(
     passwordHash: {
       type: String,
       select: false,
+    },
+    credentialsRevokedAt: {
+      type: Date,
     },
     googleId: {
       type: String,
@@ -74,6 +82,26 @@ const userSchema = new Schema(
     photoVerifiedAt: {
       type: Date,
     },
+    isAgeVerified: {
+      type: Boolean,
+      default: false,
+    },
+    ageVerifiedAt: {
+      type: Date,
+    },
+    communityRulesAcceptedAt: {
+      type: Date,
+    },
+    communityRulesVersion: {
+      type: String,
+    },
+    isUnderageBlocked: {
+      type: Boolean,
+      default: false,
+    },
+    legacyEmergencyContactMigratedAt: {
+      type: Date,
+    },
     permissions: {
       type: new Schema(
         {
@@ -93,6 +121,9 @@ const userSchema = new Schema(
         { _id: false }
       ),
     },
+    geoLocationUpdatedAt: {
+      type: Date,
+    },
     pushToken: {
       type: String,
       trim: true,
@@ -101,10 +132,15 @@ const userSchema = new Schema(
     discoveryFilters: {
       type: new Schema(
         {
-          maxDistanceKm: { type: Number, default: 10, min: 1, max: 100 },
+          maxDistanceKm: { type: Number, default: 3, min: 1, max: 3 },
           minAge: { type: Number, default: 18, min: 18, max: 99 },
           maxAge: { type: Number, default: 45, min: 18, max: 99 },
           freeNowOnly: { type: Boolean, default: false },
+          intentions: {
+            type: [String],
+            enum: ALL_R1_INTENTIONS,
+            default: undefined,
+          },
         },
         { _id: false }
       ),
@@ -144,6 +180,7 @@ const userSchema = new Schema(
             matches: { type: Boolean, default: true },
             invites: { type: Boolean, default: true },
             messages: { type: Boolean, default: true },
+            mutedMatchIds: { type: [String], default: [] },
           },
           privacy: {
             hideAge: { type: Boolean, default: false },
@@ -180,7 +217,7 @@ const userSchema = new Schema(
               {
                 relationshipGoal: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: [
                     'Long-term partner',
                     'Long-term, open to short',
@@ -228,7 +265,7 @@ const userSchema = new Schema(
               },
               { _id: false }
             ),
-            required: true,
+            required: false,
           },
           date_vibes: {
             type: new Schema(
@@ -281,7 +318,7 @@ const userSchema = new Schema(
               },
               { _id: false }
             ),
-            required: true,
+            required: false,
           },
           lets_chat_about: {
             type: new Schema(
@@ -326,11 +363,30 @@ const userSchema = new Schema(
               },
               { _id: false }
             ),
-            required: true,
+            required: false,
           },
         },
         { _id: false }
       ),
+    },
+    intentions: {
+      type: [String],
+      enum: ALL_R1_INTENTIONS,
+      default: [],
+      index: true,
+    },
+    relationshipStructure: {
+      type: String,
+      enum: RELATIONSHIP_STRUCTURES,
+    },
+    reciprocalPreferences: {
+      type: [String],
+      enum: RELATIONSHIP_STRUCTURES,
+      default: [],
+    },
+    availabilityWindow: {
+      type: String,
+      enum: AVAILABILITY_WINDOWS,
     },
     profileCompletedAt: {
       type: Date,
@@ -341,7 +397,7 @@ const userSchema = new Schema(
     },
     providers: {
       type: [String],
-      enum: ['email', 'google', 'whatsapp'],
+      enum: ['email', 'google', 'whatsapp', 'phone'],
       default: [],
     },
     isActive: {

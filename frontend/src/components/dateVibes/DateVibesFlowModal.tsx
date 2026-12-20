@@ -39,6 +39,7 @@ interface DateVibesFlowModalProps {
   initialValue?: DateVibesDetails | null;
   onComplete: (details: DateVibesDetails) => void;
   onClose: () => void;
+  onSaveDraft?: (data: DateVibesDraft) => void;
 }
 
 type StepNumber = 1 | 2 | 3;
@@ -75,6 +76,7 @@ export function DateVibesFlowModal({
   initialValue,
   onComplete,
   onClose,
+  onSaveDraft,
 }: DateVibesFlowModalProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -92,7 +94,13 @@ export function DateVibesFlowModal({
     : 22;
 
   const updateDraft = (patch: Partial<DateVibesDraft>) => {
-    setDraft((prev) => ({ ...prev, ...patch }));
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      if (onSaveDraft) {
+        onSaveDraft(next);
+      }
+      return next;
+    });
   };
 
   const isStep1Valid = Boolean(

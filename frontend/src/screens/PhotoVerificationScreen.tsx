@@ -19,7 +19,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
-import { TempLogoutButton } from '../components/TempLogoutButton';
 import {
   LiveCameraViewfinder,
   type LiveCameraHandle,
@@ -44,11 +43,13 @@ const GESTURE_SHORT_LABEL: Record<VerificationGesture, string> = {
 };
 
 interface PhotoVerificationScreenProps {
+  onRejected?: () => void;
   onVerifiedContinue: () => Promise<void> | void;
 }
 
 export function PhotoVerificationScreen({
   onVerifiedContinue,
+  onRejected,
 }: PhotoVerificationScreenProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -152,6 +153,7 @@ export function PhotoVerificationScreen({
         return;
       }
 
+      if (onRejected) return onRejected();
       setErrorReason(result.reason || "Couldn't match with your uploaded photos.");
       setPhase('error');
     } catch (err) {
@@ -164,7 +166,7 @@ export function PhotoVerificationScreen({
     } finally {
       submittingRef.current = false;
     }
-  }, [challenge, phase, poseConfidence]);
+  }, [challenge, phase, poseConfidence, onRejected]);
 
   const handleContinuePress = async () => {
     if (continuing) return;
@@ -184,7 +186,6 @@ export function PhotoVerificationScreen({
       style={styles.root}
     >
       <MediaPromptsBackground />
-      <TempLogoutButton />
 
       <ScrollView
         style={styles.flex}

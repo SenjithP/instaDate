@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { authGuard } from '../../middlewares/authGuard.js';
-import { validate } from '../../middlewares/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { GoneError } from '../../utils/errors.js';
 import { premiumController } from './premium.controller.js';
-import { subscribePremiumSchema } from './premium.schemas.js';
 
 export function createLikesRouter(): Router {
   const router = Router();
@@ -18,13 +17,23 @@ export function createPremiumRouter(): Router {
 
   router.get('/status', asyncHandler(premiumController.getStatus));
 
-  router.post(
-    '/subscribe',
-    validate({ body: subscribePremiumSchema }),
-    asyncHandler(premiumController.subscribe)
-  );
+  router.post('/subscribe', (_req, _res, next) => {
+    next(
+      new GoneError(
+        'Paid subscriptions are out of scope for Release 1',
+        'OUT_OF_SCOPE_R1'
+      )
+    );
+  });
 
-  router.post('/boost', asyncHandler(premiumController.activateBoost));
+  router.post('/boost', (_req, _res, next) => {
+    next(
+      new GoneError(
+        'Paid boosts are out of scope for Release 1',
+        'OUT_OF_SCOPE_R1'
+      )
+    );
+  });
 
   return router;
 }

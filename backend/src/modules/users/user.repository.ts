@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import { isValidObjectId } from 'mongoose';
 import { isDatabaseEnabled } from '../../config/database.js';
+import type {
+  AvailabilityWindowOption,
+  R1IntentionOption,
+  RelationshipStructureOption,
+} from './intentAvailability.js';
 import { UserModel } from './user.model.js';
 
-export type AuthProvider = 'email' | 'google' | 'whatsapp';
+export type AuthProvider = 'email' | 'google' | 'whatsapp' | 'phone';
 export type GenderOption = 'Man' | 'Women' | 'Others';
 export type InterestedInOption = 'Men' | 'Women' | 'Everyone';
 export type OnboardingStep =
@@ -28,6 +34,7 @@ export interface DiscoveryFilters {
   minAge: number;
   maxAge: number;
   freeNowOnly: boolean;
+  intentions?: R1IntentionOption[];
 }
 
 export type PremiumPlan = '1m' | '3m' | '6m';
@@ -37,6 +44,7 @@ export interface UserSettings {
     matches: boolean;
     invites: boolean;
     messages: boolean;
+    mutedMatchIds: string[];
   };
   privacy: {
     hideAge: boolean;
@@ -83,7 +91,7 @@ export type DietOption = 'Veg' | 'Non-veg' | 'Vegan' | 'Eggetarian' | 'Other';
 export type PersonalityTypeOption = 'Introvert' | 'Extrovert' | 'Ambivert';
 
 export interface AboutMeDetails {
-  relationshipGoal: RelationshipGoalOption;
+  relationshipGoal?: RelationshipGoalOption;
   drinking: DrinkingOption;
   smoking: SmokingOption;
   workout: WorkoutOption;
@@ -178,9 +186,9 @@ export interface LetsChatAboutDetails {
 }
 
 export interface UserPrompts {
-  about_me: AboutMeDetails;
-  date_vibes: DateVibesDetails;
-  lets_chat_about: LetsChatAboutDetails;
+  about_me?: AboutMeDetails;
+  date_vibes?: DateVibesDetails;
+  lets_chat_about?: LetsChatAboutDetails;
 }
 
 export interface UserRecord {
@@ -202,8 +210,15 @@ export interface UserRecord {
   onboardingCompletedAt?: Date;
   isPhotoVerified: boolean;
   photoVerifiedAt?: Date;
+  isAgeVerified?: boolean;
+  ageVerifiedAt?: Date;
+  communityRulesAcceptedAt?: Date;
+  communityRulesVersion?: string;
+  isUnderageBlocked?: boolean;
+  legacyEmergencyContactMigratedAt?: Date;
   permissions?: UserPermissions;
   geoLocation?: UserGeoLocation;
+  geoLocationUpdatedAt?: Date;
   pushToken?: string;
   discoveryFilters?: DiscoveryFilters;
   freeNowUntil?: Date;
@@ -216,6 +231,10 @@ export interface UserRecord {
   settings?: UserSettings;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
+  intentions?: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
+  reciprocalPreferences?: RelationshipStructureOption[];
+  availabilityWindow?: AvailabilityWindowOption;
   profileCompletedAt?: Date;
   avatarUrl?: string;
   providers: AuthProvider[];
@@ -229,6 +248,7 @@ export interface CreateUserInput {
   email?: string;
   emailVerified?: boolean;
   passwordHash?: string;
+  credentialsRevokedAt?: Date;
   googleId?: string;
   phoneE164?: string;
   phoneVerified?: boolean;
@@ -249,8 +269,15 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   onboardingCompletedAt?: Date;
   isPhotoVerified?: boolean;
   photoVerifiedAt?: Date;
+  isAgeVerified?: boolean;
+  ageVerifiedAt?: Date;
+  communityRulesAcceptedAt?: Date;
+  communityRulesVersion?: string;
+  isUnderageBlocked?: boolean;
+  legacyEmergencyContactMigratedAt?: Date;
   permissions?: UserPermissions;
   geoLocation?: UserGeoLocation;
+  geoLocationUpdatedAt?: Date;
   pushToken?: string;
   discoveryFilters?: DiscoveryFilters;
   freeNowUntil?: Date | null;
@@ -263,6 +290,10 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   settings?: UserSettings;
   media?: UserMediaItem[];
   prompts?: UserPrompts;
+  intentions?: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
+  reciprocalPreferences?: RelationshipStructureOption[];
+  availabilityWindow?: AvailabilityWindowOption;
   profileCompletedAt?: Date;
 };
 
@@ -302,6 +333,7 @@ function mapDoc(doc: {
     minAge?: number | null;
     maxAge?: number | null;
     freeNowOnly?: boolean | null;
+    intentions?: string[] | null;
   } | null;
   freeNowUntil?: Date | null;
   boostedUntil?: Date | null;
@@ -333,8 +365,8 @@ function mapDoc(doc: {
     sizeBytes: number;
   }> | null;
   prompts?: {
-    about_me: {
-      relationshipGoal: string;
+    about_me?: {
+      relationshipGoal?: string | null;
       drinking: string;
       smoking: string;
       workout: string;
@@ -344,8 +376,8 @@ function mapDoc(doc: {
       occupation: string;
       livesIn: string;
       languages: string[];
-    };
-    date_vibes: {
+    } | null;
+    date_vibes?: {
       idealFirstDate: string;
       bestTimeOfDay: string;
       budgetVibe: string;
@@ -356,8 +388,8 @@ function mapDoc(doc: {
       perfectFirstDate: string;
       goToDateSpot: string;
       winMeOver: string;
-    };
-    lets_chat_about: {
+    } | null;
+    lets_chat_about?: {
       topics: string[];
       chatPreference: string;
       replySpeed: string;
@@ -365,13 +397,18 @@ function mapDoc(doc: {
       askMeAbout: string;
       debateMeOn: string;
       talkForHoursAbout: string;
-    };
+    } | null;
   } | null;
+  intentions?: string[] | null;
+  relationshipStructure?: string | null;
+  reciprocalPreferences?: string[] | null;
+  availabilityWindow?: string | null;
   profileCompletedAt?: Date | null;
   avatarUrl?: string | null;
   providers: string[];
   isActive: boolean;
   lastLoginAt?: Date | null;
+  legacyEmergencyContactMigratedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }): UserRecord {
@@ -390,6 +427,9 @@ function mapDoc(doc: {
       ? { showGenderOnProfile: doc.showGenderOnProfile }
       : {}),
     ...(doc.interestedIn ? { interestedIn: doc.interestedIn as InterestedInOption } : {}),
+    ...(doc.legacyEmergencyContactMigratedAt
+      ? { legacyEmergencyContactMigratedAt: doc.legacyEmergencyContactMigratedAt }
+      : {}),
     isProfileComplete: doc.isProfileComplete ?? false,
     onboardingStep: (doc.onboardingStep as OnboardingStep | undefined) ?? 'NONE',
     isOnboardingComplete: doc.isOnboardingComplete ?? false,
@@ -398,6 +438,15 @@ function mapDoc(doc: {
       : {}),
     isPhotoVerified: doc.isPhotoVerified ?? false,
     ...(doc.photoVerifiedAt ? { photoVerifiedAt: doc.photoVerifiedAt } : {}),
+    isAgeVerified: (doc as any).isAgeVerified ?? false,
+    ...((doc as any).ageVerifiedAt ? { ageVerifiedAt: (doc as any).ageVerifiedAt } : {}),
+    ...((doc as any).communityRulesAcceptedAt
+      ? { communityRulesAcceptedAt: (doc as any).communityRulesAcceptedAt }
+      : {}),
+    ...((doc as any).communityRulesVersion
+      ? { communityRulesVersion: (doc as any).communityRulesVersion }
+      : {}),
+    isUnderageBlocked: (doc as any).isUnderageBlocked ?? false,
     ...(doc.permissions
       ? {
           permissions: {
@@ -420,13 +469,22 @@ function mapDoc(doc: {
           },
         }
       : {}),
+    ...((doc as any).geoLocationUpdatedAt
+      ? { geoLocationUpdatedAt: (doc as any).geoLocationUpdatedAt }
+      : {}),
     ...(doc.discoveryFilters
       ? {
           discoveryFilters: {
-            maxDistanceKm: doc.discoveryFilters.maxDistanceKm ?? 10,
+            maxDistanceKm: doc.discoveryFilters.maxDistanceKm ?? 3,
             minAge: doc.discoveryFilters.minAge ?? 18,
             maxAge: doc.discoveryFilters.maxAge ?? 45,
             freeNowOnly: Boolean(doc.discoveryFilters.freeNowOnly),
+            ...(doc.discoveryFilters.intentions &&
+            doc.discoveryFilters.intentions.length > 0
+              ? {
+                  intentions: doc.discoveryFilters.intentions as R1IntentionOption[],
+                }
+              : {}),
           },
         }
       : {}),
@@ -441,9 +499,10 @@ function mapDoc(doc: {
       ? {
           settings: {
             notifications: {
-              matches: doc.settings.notifications?.matches ?? true,
-              invites: doc.settings.notifications?.invites ?? true,
-              messages: doc.settings.notifications?.messages ?? true,
+              matches: (doc.settings.notifications as any)?.matches ?? true,
+              invites: (doc.settings.notifications as any)?.invites ?? true,
+              messages: (doc.settings.notifications as any)?.messages ?? true,
+              mutedMatchIds: (doc.settings.notifications as any)?.mutedMatchIds ?? [],
             },
             privacy: {
               hideAge: doc.settings.privacy?.hideAge ?? false,
@@ -470,55 +529,96 @@ function mapDoc(doc: {
     ...(doc.prompts
       ? {
           prompts: {
-            about_me: {
-              relationshipGoal: doc.prompts.about_me
-                .relationshipGoal as RelationshipGoalOption,
-              drinking: doc.prompts.about_me.drinking as DrinkingOption,
-              smoking: doc.prompts.about_me.smoking as SmokingOption,
-              workout: doc.prompts.about_me.workout as WorkoutOption,
-              pets: doc.prompts.about_me.pets as PetsOption,
-              ...(doc.prompts.about_me.diet
-                ? { diet: doc.prompts.about_me.diet as DietOption }
-                : {}),
-              ...(doc.prompts.about_me.personalityType
-                ? {
-                    personalityType: doc.prompts.about_me
-                      .personalityType as PersonalityTypeOption,
-                  }
-                : {}),
-              occupation: doc.prompts.about_me.occupation,
-              livesIn: doc.prompts.about_me.livesIn,
-              languages: [...doc.prompts.about_me.languages],
-            },
-            date_vibes: {
-              idealFirstDate: doc.prompts.date_vibes
-                .idealFirstDate as IdealFirstDateOption,
-              bestTimeOfDay: doc.prompts.date_vibes
-                .bestTimeOfDay as BestTimeOfDayOption,
-              budgetVibe: doc.prompts.date_vibes.budgetVibe as BudgetVibeOption,
-              travelDistance: doc.prompts.date_vibes
-                .travelDistance as TravelDistanceOption,
-              whoPays: doc.prompts.date_vibes.whoPays as WhoPaysOption,
-              meetingPlace: doc.prompts.date_vibes
-                .meetingPlace as MeetingPlaceOption,
-              readyWithin: doc.prompts.date_vibes
-                .readyWithin as ReadyWithinOption,
-              perfectFirstDate: doc.prompts.date_vibes.perfectFirstDate,
-              goToDateSpot: doc.prompts.date_vibes.goToDateSpot,
-              winMeOver: doc.prompts.date_vibes.winMeOver,
-            },
-            lets_chat_about: {
-              topics: [...doc.prompts.lets_chat_about.topics] as ChatTopicOption[],
-              chatPreference: doc.prompts.lets_chat_about
-                .chatPreference as ChatPreferenceOption,
-              replySpeed: doc.prompts.lets_chat_about
-                .replySpeed as ReplySpeedOption,
-              humor: doc.prompts.lets_chat_about.humor as HumorOption,
-              askMeAbout: doc.prompts.lets_chat_about.askMeAbout,
-              debateMeOn: doc.prompts.lets_chat_about.debateMeOn,
-              talkForHoursAbout: doc.prompts.lets_chat_about.talkForHoursAbout,
-            },
+            ...(doc.prompts.about_me
+              ? {
+                  about_me: {
+                    ...(doc.prompts.about_me.relationshipGoal
+                      ? {
+                          relationshipGoal: doc.prompts.about_me
+                            .relationshipGoal as RelationshipGoalOption,
+                        }
+                      : {}),
+                    drinking: doc.prompts.about_me.drinking as DrinkingOption,
+                    smoking: doc.prompts.about_me.smoking as SmokingOption,
+                    workout: doc.prompts.about_me.workout as WorkoutOption,
+                    pets: doc.prompts.about_me.pets as PetsOption,
+                    ...(doc.prompts.about_me.diet
+                      ? { diet: doc.prompts.about_me.diet as DietOption }
+                      : {}),
+                    ...(doc.prompts.about_me.personalityType
+                      ? {
+                          personalityType: doc.prompts.about_me
+                            .personalityType as PersonalityTypeOption,
+                        }
+                      : {}),
+                    occupation: doc.prompts.about_me.occupation,
+                    livesIn: doc.prompts.about_me.livesIn,
+                    languages: [...doc.prompts.about_me.languages],
+                  },
+                }
+              : {}),
+            ...(doc.prompts.date_vibes
+              ? {
+                  date_vibes: {
+                    idealFirstDate: doc.prompts.date_vibes
+                      .idealFirstDate as IdealFirstDateOption,
+                    bestTimeOfDay: doc.prompts.date_vibes
+                      .bestTimeOfDay as BestTimeOfDayOption,
+                    budgetVibe: doc.prompts.date_vibes
+                      .budgetVibe as BudgetVibeOption,
+                    travelDistance: doc.prompts.date_vibes
+                      .travelDistance as TravelDistanceOption,
+                    whoPays: doc.prompts.date_vibes.whoPays as WhoPaysOption,
+                    meetingPlace: doc.prompts.date_vibes
+                      .meetingPlace as MeetingPlaceOption,
+                    readyWithin: doc.prompts.date_vibes
+                      .readyWithin as ReadyWithinOption,
+                    perfectFirstDate: doc.prompts.date_vibes.perfectFirstDate,
+                    goToDateSpot: doc.prompts.date_vibes.goToDateSpot,
+                    winMeOver: doc.prompts.date_vibes.winMeOver,
+                  },
+                }
+              : {}),
+            ...(doc.prompts.lets_chat_about
+              ? {
+                  lets_chat_about: {
+                    topics: [
+                      ...doc.prompts.lets_chat_about.topics,
+                    ] as ChatTopicOption[],
+                    chatPreference: doc.prompts.lets_chat_about
+                      .chatPreference as ChatPreferenceOption,
+                    replySpeed: doc.prompts.lets_chat_about
+                      .replySpeed as ReplySpeedOption,
+                    humor: doc.prompts.lets_chat_about.humor as HumorOption,
+                    askMeAbout: doc.prompts.lets_chat_about.askMeAbout,
+                    debateMeOn: doc.prompts.lets_chat_about.debateMeOn,
+                    talkForHoursAbout:
+                      doc.prompts.lets_chat_about.talkForHoursAbout,
+                  },
+                }
+              : {}),
           },
+        }
+      : {}),
+    ...(Array.isArray(doc.intentions)
+      ? { intentions: doc.intentions as R1IntentionOption[] }
+      : {}),
+    ...(doc.relationshipStructure
+      ? {
+          relationshipStructure:
+            doc.relationshipStructure as RelationshipStructureOption,
+        }
+      : {}),
+    ...(Array.isArray(doc.reciprocalPreferences)
+      ? {
+          reciprocalPreferences:
+            doc.reciprocalPreferences as RelationshipStructureOption[],
+        }
+      : {}),
+    ...(doc.availabilityWindow
+      ? {
+          availabilityWindow:
+            doc.availabilityWindow as AvailabilityWindowOption,
         }
       : {}),
     ...(doc.profileCompletedAt ? { profileCompletedAt: doc.profileCompletedAt } : {}),
@@ -532,7 +632,7 @@ function mapDoc(doc: {
 }
 
 const PUBLIC_PROJECTION =
-  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isOnboardingComplete onboardingCompletedAt isPhotoVerified photoVerifiedAt permissions geoLocation discoveryFilters freeNowUntil boostedUntil isPremium premiumPlan premiumExpiresAt isPaused deletedAt settings media prompts profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
+  'email emailVerified googleId phoneE164 phoneVerified displayName dateOfBirth gender showGenderOnProfile interestedIn isProfileComplete onboardingStep isOnboardingComplete onboardingCompletedAt isPhotoVerified photoVerifiedAt isAgeVerified ageVerifiedAt communityRulesAcceptedAt communityRulesVersion isUnderageBlocked permissions geoLocation geoLocationUpdatedAt discoveryFilters freeNowUntil boostedUntil isPremium premiumPlan premiumExpiresAt isPaused deletedAt settings media prompts intentions relationshipStructure reciprocalPreferences availabilityWindow profileCompletedAt avatarUrl providers isActive lastLoginAt createdAt updatedAt';
 
 export const userRepository = {
   async findById(id: string): Promise<UserRecord | null> {
@@ -553,6 +653,20 @@ export const userRepository = {
     }
     const doc = await UserModel.findOne({ email: normalized })
       .select(`${PUBLIC_PROJECTION} +passwordHash`)
+      .lean();
+    return doc ? mapDoc(doc) : null;
+  },
+
+  async findByEmail(email: string): Promise<UserRecord | null> {
+    const normalized = email.trim().toLowerCase();
+    if (!isDatabaseEnabled()) {
+      for (const user of mockUsers.values()) {
+        if (user.email === normalized) return user;
+      }
+      return null;
+    }
+    const doc = await UserModel.findOne({ email: normalized })
+      .select(PUBLIC_PROJECTION)
       .lean();
     return doc ? mapDoc(doc) : null;
   },
@@ -592,6 +706,27 @@ export const userRepository = {
       .select(PUBLIC_PROJECTION)
       .lean();
     return doc ? mapDoc(doc) : null;
+  },
+
+  async getPushNotificationTarget(
+    id: string
+  ): Promise<{ notificationsEnabled: boolean; pushToken?: string } | null> {
+    if (!isDatabaseEnabled()) {
+      const user = mockUsers.get(id);
+      if (!user) return null;
+      return {
+        notificationsEnabled: Boolean(user.permissions?.notifications),
+        ...(user.pushToken ? { pushToken: user.pushToken } : {}),
+      };
+    }
+    if (!isValidObjectId(id)) return null;
+    const doc = await UserModel.findById(id).select('permissions pushToken').lean();
+    if (!doc) return null;
+    const pushToken = typeof (doc as any).pushToken === 'string' ? (doc as any).pushToken : undefined;
+    return {
+      notificationsEnabled: Boolean((doc as any).permissions?.notifications),
+      ...(pushToken ? { pushToken } : {}),
+    };
   },
 
   async create(input: CreateUserInput): Promise<UserRecord> {
@@ -715,7 +850,7 @@ export const userRepository = {
           !u.isPaused &&
           !u.deletedAt &&
           u.isProfileComplete &&
-          (u.media?.length ?? 0) === 4
+          (u.media?.length ?? 0) >= 1
       );
     }
 
@@ -725,7 +860,7 @@ export const userRepository = {
       isPaused: { $ne: true },
       deletedAt: { $exists: false },
       isProfileComplete: true,
-      'media.3': { $exists: true },
+      'media.0': { $exists: true },
     })
       .select(PUBLIC_PROJECTION)
       .limit(200)

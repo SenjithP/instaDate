@@ -7,6 +7,8 @@ const userLiveLocationSchema = new Schema(
     fuzzedLng: { type: Number, required: true },
     exactLat: { type: Number, required: true, select: false },
     exactLng: { type: Number, required: true, select: false },
+    accuracyMeters: { type: Number, min: 0 },
+    capturedAt: { type: Date },
     geohash: { type: String, required: true, index: true },
     updatedAt: { type: Date, required: true, index: true },
   },

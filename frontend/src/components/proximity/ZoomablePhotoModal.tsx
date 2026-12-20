@@ -121,10 +121,10 @@ export function ZoomablePhotoModal({
           pinchStartScale.current * (dist / pinchStartDist.current)
         )
       );
-      scale.value = next;
+      scale.set(next);
       const clamped = clampPan(translateX.value, translateY.value, next);
-      translateX.value = clamped.x;
-      translateY.value = clamped.y;
+      translateX.set(clamped.x);
+      translateY.set(clamped.y);
     } else if (touches.length === 1 && panStart.current && scale.value > 1.02) {
       const dx = touches[0].pageX - panStart.current.x;
       const dy = touches[0].pageY - panStart.current.y;
@@ -133,8 +133,8 @@ export function ZoomablePhotoModal({
         panBase.current.y + dy,
         scale.value
       );
-      translateX.value = clamped.x;
-      translateY.value = clamped.y;
+      translateX.set(clamped.x);
+      translateY.set(clamped.y);
     }
   };
 

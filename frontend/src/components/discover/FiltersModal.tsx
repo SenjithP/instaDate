@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -10,6 +11,10 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  ALL_R1_INTENTIONS,
+  type R1IntentionOption,
+} from '../../schemas/intentAvailabilitySchema';
 import type { DiscoveryFilters } from '../../services/datingApi';
 import { colors, fonts } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
@@ -25,7 +30,7 @@ interface FiltersModalProps {
   onClose: () => void;
 }
 
-const DISTANCE_PRESETS = [5, 10, 25, 50, 100] as const;
+const DISTANCE_PRESETS = [1, 2, 3] as const;
 
 export function FiltersModal({
   visible,
@@ -33,10 +38,15 @@ export function FiltersModal({
   onApply,
   onClose,
 }: FiltersModalProps) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [filters, setFilters] = useState<DiscoveryFilters>(initialFilters);
+  const [filters, setFilters] = useState<DiscoveryFilters>({
+    ...initialFilters,
+    maxDistanceKm: Math.min(3, Math.max(1, initialFilters.maxDistanceKm)),
+  });
   const [saving, setSaving] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
@@ -46,9 +56,16 @@ export function FiltersModal({
   const handleApply = async () => {
     if (saving) return;
     setSaving(true);
+    setApplyError(null);
     try {
       await onApply(filters);
       onClose();
+    } catch (err) {
+      setApplyError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to save filters right now. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -84,10 +101,34 @@ export function FiltersModal({
             style={styles.backButton}
             accessibilityRole="button"
             accessibilityLabel="Close filters"
+            testID="filters-back-button"
           >
             <BackArrowIcon size={22} color={colors.brandPrimary} />
           </Pressable>
-          <View style={styles.backPlaceholder} />
+          <View style={styles.topActionsRow}>
+            <Pressable
+              onPress={() => {
+                onClose();
+                router.push('/help-center' as never);
+              }}
+              style={styles.topActionBtn}
+              accessibilityRole="button"
+              testID="filters-help-button"
+            >
+              <Text style={styles.topActionBtnText}>Help</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                onClose();
+                router.replace('/(tabs)' as never);
+              }}
+              style={styles.topActionBtn}
+              accessibilityRole="button"
+              testID="filters-exit-button"
+            >
+              <Text style={styles.topActionBtnText}>Exit</Text>
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView
@@ -205,13 +246,58 @@ export function FiltersModal({
                 accessibilityLabel="Free now only"
               />
             </View>
+
+            <View style={[styles.section, { marginTop: 18 }]}>
+              <Text style={styles.sectionLabel}>
+                4. Intentions (optional)
+              </Text>
+              <View style={styles.chipsRow}>
+                {ALL_R1_INTENTIONS.map((intent) => {
+                  const selectedList = filters.intentions ?? [];
+                  const isSelected = selectedList.includes(intent);
+                  return (
+                    <SelectablePillChip
+                      key={intent}
+                      label={intent}
+                      selected={isSelected}
+                      onPress={() =>
+                        setFilters((prev) => {
+                          const curr = prev.intentions ?? [];
+                          const next: R1IntentionOption[] = curr.includes(intent)
+                            ? curr.filter((i) => i !== intent)
+                            : [...curr, intent];
+                          return {
+                            ...prev,
+                            intentions: next.length > 0 ? next : undefined,
+                          };
+                        })
+                      }
+                      style={styles.presetChip}
+                    />
+                  );
+                })}
+              </View>
+            </View>
           </View>
 
           <View style={styles.ctaContainer}>
+            {applyError ? (
+              <View style={styles.errorBanner} testID="filters-error-banner">
+                <Text style={styles.errorBannerText}>{applyError}</Text>
+                <Pressable
+                  onPress={() => void handleApply()}
+                  style={styles.retryBtn}
+                  testID="filters-retry-button"
+                >
+                  <Text style={styles.retryBtnText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : null}
             <PrimaryGradientButton
               label="Apply"
               onPress={() => void handleApply()}
               isLoading={saving}
+              testID="filters-apply-button"
             />
           </View>
         </ScrollView>
@@ -240,6 +326,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backPlaceholder: { width: 36, height: 36 },
+  topActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  topActionBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderWidth: 1,
+    borderColor: '#E2C9F9',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  topActionBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.brandPrimary,
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+    gap: 8,
+  },
+  errorBannerText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: '#B91C1C',
+    textAlign: 'center',
+  },
+  retryBtn: {
+    backgroundColor: '#B91C1C',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  retryBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: '#FFFFFF',
+  },
   content: {
     flexGrow: 1,
     justifyContent: 'space-between',

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import jpeg from 'jpeg-js';
@@ -25,6 +26,7 @@ export type FaceVerificationOutcome =
 
 export interface VerifySelfieInput {
   selfieBuffer: Buffer;
+  gesture: 'VICTORY' | 'THUMB_UP' | 'OPEN_PALM';
   media: VerificationMediaTarget[];
   threshold: number;
   minMatchedPhotos: number;
@@ -150,6 +152,81 @@ async function getFaceApi(): Promise<FaceApiModule> {
   return faceApiPromise;
 }
 
+type Fingers = Record<string, { curl: string; direction: string }>;
+export function matchesGesture(hand: Fingers, expected: VerifySelfieInput['gesture']): boolean {
+  const straight = (name: string) => hand[name]?.curl === 'none';
+  const folded = (name: string) => ['half', 'full'].includes(hand[name]?.curl ?? '');
+  const fingers = ['index', 'middle', 'ring', 'pinky'];
+  switch (expected) {
+    case 'OPEN_PALM': return fingers.every(straight) && straight('thumb');
+    case 'VICTORY': return straight('index') && straight('middle') && folded('ring') && folded('pinky');
+    case 'THUMB_UP': return straight('thumb') && /Up/.test(hand.thumb!.direction) && fingers.every(folded);
+    default: return false;
+  }
+}
+
+// Human caches detections between frames by default. Disable frame reuse and
+// serialize inference so a previous request can never supply another user's hand.
+let inferenceQueue = Promise.resolve();
+let localModelsRegistered = false;
+async function loadGestureModel() {
+  const root = path.resolve('node_modules/@vladmandic/human');
+  const lib = await import(pathToFileURL(path.join(root, 'dist/human.node-wasm.js')).href);
+  const Human = lib.Human ?? lib.default.Human;
+  const detector = new Human({
+    backend: 'wasm', wasmPath: path.resolve('node_modules/@tensorflow/tfjs-backend-wasm/dist') + path.sep,
+    modelBasePath: pathToFileURL(path.join(root, 'models')).href + '/',
+    cacheSensitivity: 0, filter: { enabled: false }, body: { enabled: false },
+    gesture: { enabled: false }, hand: { enabled: true, skipFrames: 0, skipTime: 0, maxDetected: 2 },
+    face: { enabled: true, detector: { maxDetected: 2, skipFrames: 0, skipTime: 0 },
+      mesh: { enabled: false }, iris: { enabled: false }, emotion: { enabled: false },
+      description: { enabled: false }, antispoof: { enabled: true, skipFrames: 0, skipTime: 0 },
+      liveness: { enabled: true, skipFrames: 0, skipTime: 0 } },
+  });
+  if (!localModelsRegistered) {
+    const prefix = pathToFileURL(path.join(root, 'models')).href + '/';
+    detector.tf.io.registerLoadRouter((url: string) => {
+      if (typeof url !== 'string' || !url.startsWith(prefix) || !/^[a-z0-9-]+\.json$/.test(url.slice(prefix.length))) return null;
+      return { load: async () => {
+        const manifest = JSON.parse(await readFile(new URL(url), 'utf8'));
+        const specs = [];
+        const parts = [];
+        for (const group of manifest.weightsManifest) {
+          specs.push(...group.weights);
+          for (const name of group.paths) {
+            if (!/^[a-z0-9-]+\.bin$/.test(name)) throw new Error('Unexpected model file');
+            parts.push(await readFile(new URL(name, url)));
+          }
+        }
+        return { ...manifest, weightSpecs: specs, weightData: Uint8Array.from(Buffer.concat(parts)).buffer };
+      } };
+    });
+    localModelsRegistered = true;
+  }
+  await detector.load();
+  return detector;
+}
+let gestureModel: ReturnType<typeof loadGestureModel> | undefined;
+export function checkLiveGesture(image: { rgb: Uint8Array; height: number; width: number }, expected: VerifySelfieInput['gesture']) {
+  const task = inferenceQueue.then(async () => {
+    const model = await (gestureModel ??= loadGestureModel());
+    const tensor = model.tf.tensor3d(image.rgb, [image.height, image.width, 3], 'float32');
+    try {
+      const result = await model.detect(tensor);
+      if (result.error) throw new Error('Liveness inference failed');
+      const face = result.face[0];
+      const hand = result.hand[0];
+      return result.face.length === 1 && result.hand.length === 1 &&
+        face.live >= 0.75 && face.real >= 0.75 && hand.score >= 0.5 &&
+        matchesGesture(hand.landmarks, expected);
+    } finally {
+      tensor.dispose();
+    }
+  });
+  inferenceQueue = task.then(() => {}, () => { gestureModel = undefined; });
+  return task;
+}
+
 function decodeImageToRgb(buffer: Buffer): {
   rgb: Uint8Array;
   width: number;
@@ -266,6 +343,10 @@ export class LocalFaceVerificationProvider implements FaceVerificationService {
         verified: false,
         reason: 'Photo too blurry or dark',
       };
+    }
+
+    if (!await checkLiveGesture(decodedSelfie, input.gesture)) {
+      return { verified: false, reason: 'Show the requested hand gesture beside your face in good lighting.' };
     }
 
     const faceapi = await getFaceApi();
@@ -653,11 +734,26 @@ let activeFaceVerificationService: FaceVerificationService =
   defaultFaceVerificationService;
 
 export function getFaceVerificationService(): FaceVerificationService {
+  if (activeFaceVerificationService === defaultFaceVerificationService &&
+      !(activeFaceVerificationService instanceof LocalFaceVerificationProvider)) {
+    const provider = activeFaceVerificationService;
+    return {
+      providerName: provider.providerName,
+      async verifySelfieAgainstMedia(input) {
+        const image = decodeImageToRgb(input.selfieBuffer);
+        if (!image || image.avgBrightness < 32 || !await checkLiveGesture(image, input.gesture)) {
+          return { verified: false, reason: 'Show the requested gesture beside your face in good lighting.' };
+        }
+        return provider.verifySelfieAgainstMedia(input);
+      },
+    };
+  }
   return activeFaceVerificationService;
 }
 
 export function setFaceVerificationService(
   custom: FaceVerificationService | null
 ): void {
+  if (env.NODE_ENV !== 'test') throw new Error('Provider overrides require test mode');
   activeFaceVerificationService = custom ?? defaultFaceVerificationService;
 }

@@ -1,4 +1,5 @@
 import mongoose, { Schema } from 'mongoose';
+import { AVAILABILITY_WINDOWS } from '../users/intentAvailability.js';
 
 const discoverySessionSchema = new Schema(
   {
@@ -7,6 +8,11 @@ const discoverySessionSchema = new Schema(
       type: String,
       enum: ['Coffee now', 'Walk', 'Just chat', 'Quick bite'],
       default: 'Coffee now',
+    },
+    availabilityWindow: {
+      type: String,
+      enum: AVAILABILITY_WINDOWS,
+      default: 'NOW',
     },
     verifiedOnly: { type: Boolean, default: false },
     womenFirstOnly: { type: Boolean, default: false },

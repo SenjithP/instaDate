@@ -1,10 +1,12 @@
 import { cache } from '../../config/cache.js';
 import { logger } from '../../config/logger.js';
 import { getStorageService } from '../../services/storage.service.js';
-import { NotFoundError } from '../../utils/errors.js';
+import { ForbiddenError, NotFoundError } from '../../utils/errors.js';
 import { authRepository } from '../auth/auth.repository.js';
 import { getFreeNowCacheKey } from '../discover/discover.service.js';
-import { getBoostCacheKey } from '../premium/premium.service.js';
+import { discoveryRepository } from '../discovery/discovery.repository.js';
+import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
+import { matchesRepository } from '../matches/matches.repository.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
 import { userRepository, type UserSettings } from '../users/user.repository.js';
 import type { UpdateSettingsInput } from './settings.schemas.js';
@@ -17,7 +19,7 @@ export const settingsService = {
     }
 
     const settings: UserSettings = existing.settings ?? {
-      notifications: { matches: true, invites: true, messages: true },
+      notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
       privacy: { hideAge: false, hideDistance: false, incognito: false },
       verifiedOnly: false,
       womenFirstOnly: false,
@@ -41,9 +43,28 @@ export const settingsService = {
     }
 
     const currentSettings: UserSettings = existing.settings ?? {
-      notifications: { matches: true, invites: true, messages: true },
+      notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
       privacy: { hideAge: false, hideDistance: false, incognito: false },
     };
+
+    let nextMutedMatchIds = currentSettings.notifications.mutedMatchIds ?? [];
+    if (input.notifications?.mutedMatchIds !== undefined) {
+      const deduped = Array.from(new Set(input.notifications.mutedMatchIds));
+      const currentMutedSet = new Set(nextMutedMatchIds);
+      for (const matchId of deduped) {
+        const match = await matchesRepository.findById(matchId);
+        if (!match || !match.users.includes(userId)) {
+          throw new ForbiddenError('Not authorized to mute this match', 'FORBIDDEN');
+        }
+        if (
+          !currentMutedSet.has(matchId) &&
+          (match.status === 'EXPIRED' || match.status === 'UNMATCHED')
+        ) {
+          throw new ForbiddenError('Cannot mute an inactive match', 'FORBIDDEN');
+        }
+      }
+      nextMutedMatchIds = deduped;
+    }
 
     const nextSettings: UserSettings = {
       notifications: {
@@ -53,6 +74,7 @@ export const settingsService = {
           input.notifications?.invites ?? currentSettings.notifications.invites,
         messages:
           input.notifications?.messages ?? currentSettings.notifications.messages,
+        mutedMatchIds: nextMutedMatchIds,
       },
       privacy: {
         hideAge: input.privacy?.hideAge ?? currentSettings.privacy.hideAge,
@@ -73,6 +95,13 @@ export const settingsService = {
 
     if (!updated) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+
+    if (input.isPaused === true) {
+      await Promise.all([
+        discoveryRepository.stopActiveSessions(userId),
+        cache.del(getDiscoveryCacheKey(userId)),
+      ]);
     }
 
     await cache.del(getProfileCacheKey(userId));
@@ -100,7 +129,6 @@ export const settingsService = {
     await Promise.all([
       cache.del(getProfileCacheKey(userId)),
       cache.del(getFreeNowCacheKey(userId)),
-      cache.del(getBoostCacheKey(userId)),
     ]);
 
     if (mediaToClean.length > 0) {

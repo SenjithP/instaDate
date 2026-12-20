@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isDatabaseEnabled } from '../../config/database.js';
+import type { AvailabilityWindowOption } from '../users/intentAvailability.js';
 import {
   AreaNotifyModel,
   DiscoverySessionModel,
@@ -15,6 +16,7 @@ export interface DiscoverySessionRecord {
   id: string;
   userId: string;
   vibe: DiscoveryVibe;
+  availabilityWindow: AvailabilityWindowOption;
   verifiedOnly: boolean;
   womenFirstOnly: boolean;
   skippedUserIds: string[];
@@ -36,6 +38,7 @@ function mapDoc(doc: {
   _id: { toString(): string };
   userId: string;
   vibe: string;
+  availabilityWindow?: string | null;
   verifiedOnly: boolean;
   womenFirstOnly: boolean;
   skippedUserIds: string[];
@@ -50,6 +53,7 @@ function mapDoc(doc: {
     id: doc._id.toString(),
     userId: doc.userId,
     vibe: doc.vibe as DiscoveryVibe,
+    availabilityWindow: (doc.availabilityWindow ?? 'NOW') as AvailabilityWindowOption,
     verifiedOnly: doc.verifiedOnly,
     womenFirstOnly: doc.womenFirstOnly,
     skippedUserIds: [...doc.skippedUserIds],
@@ -86,10 +90,12 @@ export const discoveryRepository = {
   async startSession(input: {
     userId: string;
     vibe: DiscoveryVibe;
+    availabilityWindow?: AvailabilityWindowOption;
     verifiedOnly: boolean;
     womenFirstOnly: boolean;
     expiresAt: Date;
   }): Promise<DiscoverySessionRecord> {
+    const availabilityWindow = input.availabilityWindow ?? 'NOW';
     if (!isDatabaseEnabled()) {
       for (const [id, s] of mockSessions.entries()) {
         if (s.userId === input.userId && s.isActive) {
@@ -105,6 +111,7 @@ export const discoveryRepository = {
         id: randomUUID(),
         userId: input.userId,
         vibe: input.vibe,
+        availabilityWindow,
         verifiedOnly: input.verifiedOnly,
         womenFirstOnly: input.womenFirstOnly,
         skippedUserIds: [],
@@ -126,6 +133,7 @@ export const discoveryRepository = {
     const created = await DiscoverySessionModel.create({
       userId: input.userId,
       vibe: input.vibe,
+      availabilityWindow,
       verifiedOnly: input.verifiedOnly,
       womenFirstOnly: input.womenFirstOnly,
       expiresAt: input.expiresAt,

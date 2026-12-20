@@ -4,9 +4,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { PermissionsScreen } from '../screens/PermissionsScreen';
 import { colors } from '../theme/tokens';
+import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function PermissionsRoute() {
   const {
+    user,
     isAuthenticated,
     isPhotoVerified,
     isOnboardingComplete,
@@ -29,6 +31,10 @@ export default function PermissionsRoute() {
 
   if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
     return <Redirect href="/home" />;
+  }
+
+  if (shouldRequireCommunityRules(user)) {
+    return <Redirect href="/community-rules" />;
   }
 
   if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {

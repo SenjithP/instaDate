@@ -4,9 +4,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { ProfilePreviewScreen } from '../screens/ProfilePreviewScreen';
 import { colors } from '../theme/tokens';
+import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function ProfilePreviewRoute() {
   const {
+    user,
     isAuthenticated,
     isPhotoVerified,
     isOnboardingComplete,
@@ -28,6 +30,10 @@ export default function ProfilePreviewRoute() {
 
   if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
     return <Redirect href="/home" />;
+  }
+
+  if (shouldRequireCommunityRules(user)) {
+    return <Redirect href="/community-rules" />;
   }
 
   if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {

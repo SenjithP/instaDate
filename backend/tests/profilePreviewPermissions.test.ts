@@ -1,3 +1,4 @@
+import { approveTestAccount } from './support/approvedVerification.js';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -113,6 +114,13 @@ async function createUserWithProfile(options: {
   });
   assert.equal(basicRes.status, 200);
 
+  const rulesRes = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rulesRes.status, 200);
+
   // Send media out of order (3, 1, 0, 2) to verify ordered output
   const mediaRes = await requestJson('/api/v1/profile/media-prompts', {
     method: 'PATCH',
@@ -211,6 +219,7 @@ describe('Profile Preview & Permissions Finalization Suite', () => {
   it('completes onboarding with all permissions, coordinates, sanitized pushToken, and updates cache', async () => {
     const { token, userId } = await createUserWithProfile();
 
+    await approveTestAccount(userId);
     const res = await requestJson('/api/v1/profile/permissions-complete', {
       method: 'PATCH',
       token,
@@ -270,7 +279,12 @@ describe('Profile Preview & Permissions Finalization Suite', () => {
     });
     assert.equal(unauth.status, 401);
 
-    const { token } = await createUserWithProfile();
+    const { token, userId } = await createUserWithProfile();
+    const denied = await requestJson('/api/v1/profile/permissions-complete', {
+      method: 'PATCH', token, body: { permissions: { location: false, notifications: false, camera: true } },
+    });
+    assert.equal(denied.status, 403);
+    await approveTestAccount(userId);
 
     const invalidCoords = await requestJson(
       '/api/v1/profile/permissions-complete',

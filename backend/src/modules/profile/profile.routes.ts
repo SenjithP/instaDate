@@ -1,10 +1,18 @@
-import { Router } from 'express';
+import { timingSafeEqual } from 'node:crypto';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { env, isConfiguredSecret } from '../../config/env.js';
 import { authGuard } from '../../middlewares/authGuard.js';
 import { createRateLimiters } from '../../middlewares/rateLimiter.js';
 import { validate } from '../../middlewares/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { ForbiddenError, ServiceUnavailableError } from '../../utils/errors.js';
 import { profileController } from './profile.controller.js';
 import {
+  appealEvidenceUploadSignatureSchema,
+  appealReviewSchema,
+  communityRulesSchema,
+  intentionsUpdateSchema,
+  kycSessionSchema,
   kycSubmitSchema,
   mediaPromptsSchema,
   mediaUploadSignatureSchema,
@@ -12,11 +20,52 @@ import {
   permissionsCompleteSchema,
   photoVerificationSubmitSchema,
   profileEditSchema,
+  relationshipPreferencesSchema,
+  verificationAppealSchema,
 } from './profile.schemas.js';
 
 export function createProfileRouter(): Router {
   const router = Router();
   const { authLimiter, verificationLimiter } = createRateLimiters();
+
+  // Webhook & Moderator routes (authenticated by HMAC / Moderator secret rather than user JWT)
+  router.post(
+    '/kyc/webhook/didit',
+    asyncHandler(profileController.handleDiditWebhook)
+  );
+
+  const requireModeratorSecret = (
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ) => {
+    const configured =
+      process.env.MODERATOR_API_SECRET ?? env.MODERATOR_API_SECRET;
+    if (!isConfiguredSecret(configured)) {
+      return next(
+        new ServiceUnavailableError(
+          'Moderator review endpoint is not configured',
+          'MODERATOR_UNCONFIGURED'
+        )
+      );
+    }
+    const provided = req.header('x-moderator-secret') ?? '';
+    const a = Buffer.from(configured!.trim(), 'utf8');
+    const b = Buffer.from(provided.trim(), 'utf8');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return next(
+        new ForbiddenError('Invalid moderator credentials', 'FORBIDDEN')
+      );
+    }
+    next();
+  };
+
+  router.post(
+    '/verification/appeals/:recordId/review',
+    requireModeratorSecret,
+    validate({ body: appealReviewSchema }),
+    asyncHandler(profileController.reviewVerificationAppeal)
+  );
 
   router.use(authGuard);
 
@@ -72,6 +121,55 @@ export function createProfileRouter(): Router {
     '/kyc/submit',
     validate({ body: kycSubmitSchema }),
     asyncHandler(profileController.submitKyc)
+  );
+
+  router.post(
+    '/kyc/session',
+    authLimiter,
+    validate({ body: kycSessionSchema }),
+    asyncHandler(profileController.createKycSession)
+  );
+
+  router.get(
+    '/verification/status',
+    asyncHandler(profileController.getVerificationStatus)
+  );
+
+  router.post(
+    '/verification/appeal/evidence-signature',
+    authLimiter,
+    validate({ body: appealEvidenceUploadSignatureSchema }),
+    asyncHandler(profileController.createAppealEvidenceSignature)
+  );
+
+  router.post(
+    '/verification/appeal',
+    authLimiter,
+    validate({ body: verificationAppealSchema }),
+    asyncHandler(profileController.submitVerificationAppeal)
+  );
+
+  router.post(
+    '/verification/complete',
+    asyncHandler(profileController.completeVerifiedOnboarding)
+  );
+
+  router.post(
+    '/community-rules',
+    validate({ body: communityRulesSchema }),
+    asyncHandler(profileController.acceptCommunityRules)
+  );
+
+  router.patch(
+    '/intentions',
+    validate({ body: intentionsUpdateSchema }),
+    asyncHandler(profileController.updateIntentions)
+  );
+
+  router.patch(
+    '/relationship-preferences',
+    validate({ body: relationshipPreferencesSchema }),
+    asyncHandler(profileController.updateRelationshipPreferences)
   );
 
   return router;

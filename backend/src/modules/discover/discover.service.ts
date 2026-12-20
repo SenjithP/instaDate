@@ -1,13 +1,35 @@
 import { cache } from '../../config/cache.js';
+import { emitToUser } from '../../realtime/socket.js';
 import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
+import { discoveryRepository } from '../discovery/discovery.repository.js';
+import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
+import { interestsRepository, type InterestRecord } from '../interests/interests.repository.js';
+import { interestsService } from '../interests/interests.service.js';
 import { matchesRepository, type MatchRecord } from '../matches/matches.repository.js';
 import { computeAge, getProfileCacheKey } from '../profile/profile.service.js';
+import {
+  MAX_DISCOVERY_METERS,
+  haversineMetersExact,
+  resolveAuthoritativeCoords,
+} from '../radar/locationValidation.js';
+import { radarRepository } from '../radar/radar.repository.js';
 import { safetyRepository } from '../safety/safety.repository.js';
+import {
+  isMutualRelationshipPreferenceMatch,
+  matchesOptionalIntentionsFilter,
+  type AvailabilityWindowOption,
+  type R1IntentionOption,
+  type RelationshipStructureOption,
+} from '../users/intentAvailability.js';
+import {
+  assertUserDiscoveryEligible,
+  evaluateUserEligibility,
+} from '../users/eligibility.js';
 import {
   userRepository,
   type DiscoveryFilters,
@@ -22,21 +44,10 @@ import type {
   SwipeInput,
 } from './discover.schemas.js';
 
-const FREE_NOW_TTL_SECONDS = 3 * 60 * 60; // 3 hours
-const MATCH_EXPIRY_SECONDS = 30 * 60; // 30 minutes
-const FREE_DAILY_LIKE_LIMIT = 20;
+const FREE_NOW_TTL_SECONDS = 90 * 60; // 90 minutes (aligned with discovery session TTL)
 
 export function getFreeNowCacheKey(userId: string): string {
   return `free_now:${userId}`;
-}
-
-export function getMatchExpiryCacheKey(matchId: string): string {
-  return `match:expiry:${matchId}`;
-}
-
-function getDailyLikeCacheKey(userId: string): string {
-  const day = new Date().toISOString().slice(0, 10);
-  return `likes:daily:${userId}:${day}`;
 }
 
 export function haversineDistanceKm(
@@ -70,7 +81,7 @@ function acceptsGender(
   return false;
 }
 
-function isMutualGenderMatch(userA: UserRecord, userB: UserRecord): boolean {
+export function isMutualGenderMatch(userA: UserRecord, userB: UserRecord): boolean {
   return (
     acceptsGender(userA.interestedIn, userB.gender) &&
     acceptsGender(userB.interestedIn, userA.gender)
@@ -99,27 +110,18 @@ export interface DiscoverCard {
   gender?: GenderOption;
   occupation?: string;
   city?: string;
-  distanceKm: number | null;
+  distanceBand: string | null; // Coarse distance band for privacy (e.g., "~500 m")
   isPhotoVerified: boolean;
   isFreeNow: boolean;
   freeNowMinutesLeft: number | null;
   isBoosted: boolean;
+  intentions: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
+  availabilityWindow?: AvailabilityWindowOption;
   media: NonNullable<UserRecord['media']>;
-  about_me: UserRecord['prompts'] extends infer P
-    ? P extends { about_me: infer A }
-      ? A | null
-      : null
-    : null;
-  date_vibes: UserRecord['prompts'] extends infer P
-    ? P extends { date_vibes: infer D }
-      ? D | null
-      : null
-    : null;
-  lets_chat_about: UserRecord['prompts'] extends infer P
-    ? P extends { lets_chat_about: infer L }
-      ? L | null
-      : null
-    : null;
+  about_me: NonNullable<UserRecord['prompts']>['about_me'] | null;
+  date_vibes: NonNullable<UserRecord['prompts']>['date_vibes'] | null;
+  lets_chat_about: NonNullable<UserRecord['prompts']>['lets_chat_about'] | null;
 }
 
 export function toDiscoverCard(
@@ -131,6 +133,12 @@ export function toDiscoverCard(
   const freeNowMinutesLeft =
     freeNow && candidate.freeNowUntil
       ? Math.max(1, Math.round((candidate.freeNowUntil.getTime() - nowMs) / 60_000))
+      : null;
+
+  // Compute coarse distance band (50m granularity for privacy)
+  const distanceBand = candidate.settings?.privacy?.hideDistance ? null
+    : distanceKm !== null
+      ? `~${Math.round(distanceKm * 1000 / 50) * 50} m`
       : null;
 
   return {
@@ -149,11 +157,18 @@ export function toDiscoverCard(
     ...(candidate.prompts?.about_me?.livesIn
       ? { city: candidate.prompts.about_me.livesIn }
       : {}),
-    distanceKm: candidate.settings?.privacy?.hideDistance ? null : distanceKm,
+    distanceBand,
     isPhotoVerified: Boolean(candidate.isPhotoVerified),
     isFreeNow: freeNow,
     freeNowMinutesLeft,
     isBoosted: isUserBoosted(candidate, nowMs),
+    intentions: [...(candidate.intentions ?? [])],
+    ...(candidate.relationshipStructure
+      ? { relationshipStructure: candidate.relationshipStructure }
+      : {}),
+    ...(candidate.availabilityWindow
+      ? { availabilityWindow: candidate.availabilityWindow }
+      : {}),
     media: [...(candidate.media ?? [])].sort((a, b) => a.slotIndex - b.slotIndex),
     about_me: candidate.prompts?.about_me ?? null,
     date_vibes: candidate.prompts?.date_vibes ?? null,
@@ -170,26 +185,31 @@ export const discoverService = {
     nextCursor: number | null;
     appliedFilters: DiscoveryFilters;
   }> {
-    const currentUser = await userRepository.findById(userId);
-    if (!currentUser) {
-      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
-    }
-    if (!currentUser.isActive) {
-      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
-    }
+    const currentUser = await assertUserDiscoveryEligible(
+      await userRepository.findById(userId)
+    );
 
     const saved = currentUser.discoveryFilters ?? {
-      maxDistanceKm: 10,
+      maxDistanceKm: 3,
       minAge: 18,
       maxAge: 45,
       freeNowOnly: false,
     };
 
     const appliedFilters: DiscoveryFilters = {
-      maxDistanceKm: query.maxDistanceKm ?? saved.maxDistanceKm,
+      maxDistanceKm: Math.min(3, query.maxDistanceKm ?? saved.maxDistanceKm),
       minAge: query.minAge ?? saved.minAge,
       maxAge: query.maxAge ?? saved.maxAge,
       freeNowOnly: query.freeNowOnly ?? saved.freeNowOnly,
+      ...((query.intentions && query.intentions.length > 0) ||
+      (saved.intentions && saved.intentions.length > 0)
+        ? {
+            intentions:
+              query.intentions && query.intentions.length > 0
+                ? query.intentions
+                : saved.intentions,
+          }
+        : {}),
     };
 
     const [swipedIds, matchedIds, blockedIds] = await Promise.all([
@@ -202,16 +222,43 @@ export const discoverService = {
     const candidates = await userRepository.findDiscoverCandidates(excludeIds);
 
     const nowMs = Date.now();
-    const myCoords = currentUser.geoLocation?.coordinates;
+    const [myLiveLoc, ...candLiveLocs] = await Promise.all([
+      radarRepository.findByUserId(userId),
+      ...candidates.map((c) => radarRepository.findByUserId(c.id)),
+    ]);
+    const myValidatedCoords = resolveAuthoritativeCoords(currentUser, myLiveLoc ?? null, { nowMs });
+    if (!myValidatedCoords) {
+      await discoveryRepository.stopActiveSessions(userId);
+      await cache.del(getDiscoveryCacheKey(userId));
+      throw new ForbiddenError(
+        'Valid location is required to browse discovery.',
+        'LOCATION_REQUIRED'
+      );
+    }
 
     const scored: Array<{ card: DiscoverCard; score: number; dist: number }> = [];
 
-    for (const candidate of candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i]!;
+      const candLiveLoc = candLiveLocs[i] ?? null;
+      const candElig = await evaluateUserEligibility(candidate, { checkVerificationRecords: true });
+      if (!candElig.eligible) continue;
       if (candidate.settings?.privacy?.incognito) continue;
       if (currentUser.settings?.verifiedOnly && !candidate.isPhotoVerified) {
         continue;
       }
       if (!isMutualGenderMatch(currentUser, candidate)) continue;
+      if (!isMutualRelationshipPreferenceMatch(currentUser, candidate)) {
+        continue;
+      }
+      if (
+        !matchesOptionalIntentionsFilter(
+          candidate.intentions,
+          appliedFilters.intentions
+        )
+      ) {
+        continue;
+      }
 
       const age = candidate.dateOfBirth
         ? computeAge(new Date(candidate.dateOfBirth))
@@ -225,19 +272,20 @@ export const discoverService = {
         continue;
       }
 
-      let distanceKm: number | null = null;
-      const theirCoords = candidate.geoLocation?.coordinates;
-      if (myCoords && theirCoords) {
-        distanceKm = haversineDistanceKm(
-          myCoords[1],
-          myCoords[0],
-          theirCoords[1],
-          theirCoords[0]
-        );
-        if (distanceKm > appliedFilters.maxDistanceKm) {
-          continue;
-        }
+      const theirValidatedCoords = resolveAuthoritativeCoords(candidate, candLiveLoc, { nowMs });
+      if (!theirValidatedCoords) {
+        continue;
       }
+      const distMeters = haversineMetersExact(
+        myValidatedCoords.lat,
+        myValidatedCoords.lng,
+        theirValidatedCoords.lat,
+        theirValidatedCoords.lng
+      );
+      if (distMeters > Math.min(MAX_DISCOVERY_METERS, appliedFilters.maxDistanceKm * 1000)) {
+        continue;
+      }
+      const distanceKm = distMeters / 1000;
 
       const boosted = isUserBoosted(candidate, nowMs);
       const priorityScore =
@@ -270,14 +318,23 @@ export const discoverService = {
     userId: string,
     filters: DiscoverFiltersInput
   ): Promise<DiscoveryFilters> {
+    const normalized: DiscoveryFilters = {
+      maxDistanceKm: Math.min(3, Math.max(1, filters.maxDistanceKm)),
+      minAge: filters.minAge,
+      maxAge: filters.maxAge,
+      freeNowOnly: filters.freeNowOnly,
+      ...(filters.intentions && filters.intentions.length > 0
+        ? { intentions: [...filters.intentions] }
+        : {}),
+    };
     const updated = await userRepository.updateById(userId, {
-      discoveryFilters: filters,
+      discoveryFilters: normalized,
     });
     if (!updated) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
     }
     await cache.del(getProfileCacheKey(userId));
-    return filters;
+    return normalized;
   },
 
   async toggleFreeNow(
@@ -316,6 +373,8 @@ export const discoverService = {
   ): Promise<{
     matched: boolean;
     match?: MatchRecord;
+    interest?: InterestRecord;
+    sharedInterests?: string[];
   }> {
     if (input.targetUserId === userId) {
       throw new BadRequestError('Cannot swipe on yourself', 'INVALID_SWIPE');
@@ -327,17 +386,54 @@ export const discoverService = {
       safetyRepository.getAllBlockedPeerIds(userId),
     ]);
 
-    if (!currentUser) {
-      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
-    }
-    if (!targetUser || !targetUser.isActive || targetUser.deletedAt) {
+    const validCurrentUser = await assertUserDiscoveryEligible(currentUser);
+    if (!targetUser) {
       throw new NotFoundError('Target user not found', 'TARGET_NOT_FOUND');
+    }
+    const targetElig = await evaluateUserEligibility(targetUser, { checkVerificationRecords: true });
+    if (!targetElig.eligible) {
+      throw new NotFoundError('Target user is not available', 'TARGET_UNAVAILABLE');
     }
     if (blockedIds.includes(input.targetUserId)) {
       throw new ForbiddenError(
         'Cannot swipe on a blocked user',
         'USER_BLOCKED'
       );
+    }
+
+    if (input.action === 'LIKE') {
+      const [myLiveLoc, theirLiveLoc] = await Promise.all([
+        radarRepository.findByUserId(userId),
+        radarRepository.findByUserId(input.targetUserId),
+      ]);
+      const myCoords = resolveAuthoritativeCoords(validCurrentUser, myLiveLoc);
+      const theirCoords = resolveAuthoritativeCoords(targetUser, theirLiveLoc);
+      if (!myCoords) {
+        await discoveryRepository.stopActiveSessions(userId);
+        await cache.del(getDiscoveryCacheKey(userId));
+        throw new ForbiddenError(
+          'Valid location is required to like nearby profiles.',
+          'LOCATION_REQUIRED'
+        );
+      }
+      if (!theirCoords) {
+        throw new ForbiddenError(
+          'Valid location is required to like nearby profiles.',
+          'LOCATION_REQUIRED'
+        );
+      }
+      const distMeters = haversineMetersExact(
+        myCoords.lat,
+        myCoords.lng,
+        theirCoords.lat,
+        theirCoords.lng
+      );
+      if (distMeters > MAX_DISCOVERY_METERS) {
+        throw new ForbiddenError(
+          'New connections must be within 3 km',
+          'OUT_OF_DISCOVERY_RADIUS'
+        );
+      }
     }
 
     const existingSwipe = await discoverRepository.findSwipe(
@@ -351,16 +447,44 @@ export const discoverService = {
       );
     }
 
-    if (input.action === 'LIKE' && !isUserPremiumActive(currentUser, Date.now())) {
-      const likeKey = getDailyLikeCacheKey(userId);
-      const currentCount = (await cache.get<number>(likeKey)) ?? 0;
-      if (currentCount >= FREE_DAILY_LIKE_LIMIT) {
-        throw new ForbiddenError(
-          'Daily like limit reached. Upgrade to Premium for unlimited likes.',
-          'DAILY_LIKE_LIMIT_REACHED'
-        );
+    const now = new Date();
+    const incomingInterest = await interestsRepository.findActivePending(
+      input.targetUserId,
+      userId,
+      now
+    );
+
+    if (input.action !== 'LIKE') {
+      if (incomingInterest) {
+        await interestsService.respondToInterest(incomingInterest.id, userId, {
+          action: 'SKIP',
+        });
       }
-      await cache.set(likeKey, currentCount + 1, 24 * 60 * 60);
+      await discoverRepository.createSwipe({
+        swiperId: userId,
+        targetUserId: input.targetUserId,
+        action: input.action,
+      });
+      return { matched: false };
+    }
+
+    if (incomingInterest) {
+      const accepted = await interestsService.respondToInterest(
+        incomingInterest.id,
+        userId,
+        { action: 'ACCEPT' }
+      );
+      await discoverRepository.createSwipe({
+        swiperId: userId,
+        targetUserId: input.targetUserId,
+        action: input.action,
+      });
+      return {
+        matched: true,
+        ...(accepted.match ? { match: accepted.match } : {}),
+        ...(accepted.interest ? { interest: accepted.interest } : {}),
+        ...(accepted.sharedInterests ? { sharedInterests: accepted.sharedInterests } : {}),
+      };
     }
 
     await discoverRepository.createSwipe({
@@ -369,32 +493,37 @@ export const discoverService = {
       action: input.action,
     });
 
-    if (input.action !== 'LIKE') {
-      return { matched: false };
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+    const resolved = await interestsRepository.createOrResolvePendingInterest({
+      fromUserId: userId,
+      toUserId: input.targetUserId,
+      expiresAt,
+      now,
+    });
+
+    if (resolved.kind === 'REVERSE_PENDING') {
+      const accepted = await interestsService.respondToInterest(
+        resolved.interest.id,
+        userId,
+        { action: 'ACCEPT' }
+      );
+      return {
+        matched: true,
+        ...(accepted.match ? { match: accepted.match } : {}),
+        ...(accepted.interest ? { interest: accepted.interest } : {}),
+        ...(accepted.sharedInterests ? { sharedInterests: accepted.sharedInterests } : {}),
+      };
     }
 
-    const reciprocal = await discoverRepository.findSwipe(
-      input.targetUserId,
-      userId
-    );
-
-    if (!reciprocal || reciprocal.action !== 'LIKE') {
-      return { matched: false };
+    if (resolved.kind === 'CREATED') {
+      emitToUser(input.targetUserId, 'interest_received', {
+        interestId: resolved.interest.id,
+        fromUserId: userId,
+        fromName: validCurrentUser.displayName ?? 'Someone nearby',
+        expiresAt: expiresAt.toISOString(),
+      });
     }
 
-    const expiresAt = new Date(Date.now() + MATCH_EXPIRY_SECONDS * 1000);
-    const match = await matchesRepository.createOrGetMatch(
-      userId,
-      input.targetUserId,
-      expiresAt
-    );
-
-    await cache.set(
-      getMatchExpiryCacheKey(match.id),
-      { matchId: match.id, expiresAt: match.expiresAt.toISOString() },
-      MATCH_EXPIRY_SECONDS
-    );
-
-    return { matched: true, match };
+    return { matched: false, interest: resolved.interest };
   },
 };

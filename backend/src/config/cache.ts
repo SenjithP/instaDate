@@ -53,6 +53,24 @@ export function getRedisClient(): Redis | null {
 }
 
 export const cache = {
+  // Never consume verification challenges from a stale per-process Redis mirror.
+  async consumeChallenge<T extends { challengeId: string }>(key: string, id: string): Promise<T | null> {
+    if (env.REDIS_URL) {
+      if (!redisReady || !redisClient) return null;
+      const raw = await redisClient.eval(
+        "local v=redis.call('GET',KEYS[1]); if v and cjson.decode(v).challengeId==ARGV[1] then redis.call('DEL',KEYS[1]); return v end; return nil",
+        1, key, id
+      );
+      l1Cache.delete(key);
+      return typeof raw === 'string' ? JSON.parse(raw) as T : null;
+    }
+    const value = l1Cache.get(key);
+    const challenge = value ? JSON.parse(value) as T : null;
+    if (challenge?.challengeId !== id) return null;
+    l1Cache.delete(key);
+    return challenge;
+  },
+
   async get<T>(key: string): Promise<T | null> {
     const l1Hit = l1Cache.get(key);
     if (l1Hit !== undefined) {
@@ -76,7 +94,7 @@ export const cache = {
 
   async set<T>(key: string, value: T, ttlSeconds = 60): Promise<void> {
     const serialized = JSON.stringify(value);
-    l1Cache.set(key, serialized, { ttl: Math.min(ttlSeconds, 60) * 1000 });
+    l1Cache.set(key, serialized, { ttl: (env.REDIS_URL ? Math.min(ttlSeconds, 60) : ttlSeconds) * 1000 });
 
     if (redisClient && redisReady) {
       try {

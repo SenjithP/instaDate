@@ -14,8 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  MAX_AGE_YEARS,
   MIN_AGE_YEARS,
+  MIN_BIRTH_YEAR,
   calculateAge,
   formatBirthDate,
   getDefaultPickerDate,
@@ -153,16 +153,16 @@ export function DateOfBirthField({
   const today = useMemo(() => getMaxSelectableDate(), []);
   const initialDate = value ?? getDefaultPickerDate(today);
 
-  const [draftYear, setDraftYear] = useState<number>(initialDate.getFullYear());
-  const [draftMonth, setDraftMonth] = useState<number>(initialDate.getMonth());
-  const [draftDay, setDraftDay] = useState<number>(initialDate.getDate());
+  const [draftYear, setDraftYear] = useState<number>(initialDate.getUTCFullYear());
+  const [draftMonth, setDraftMonth] = useState<number>(initialDate.getUTCMonth());
+  const [draftDay, setDraftDay] = useState<number>(initialDate.getUTCDate());
 
   const hasError = Boolean(errorMessage);
 
   const years = useMemo(() => {
-    const currentYear = today.getFullYear();
+    const currentYear = today.getUTCFullYear();
     const list: number[] = [];
-    for (let y = currentYear; y >= currentYear - MAX_AGE_YEARS; y -= 1) {
+    for (let y = currentYear; y >= MIN_BIRTH_YEAR; y -= 1) {
       list.push(y);
     }
     return list;
@@ -170,7 +170,7 @@ export function DateOfBirthField({
 
   const months = useMemo(() => {
     const maxMonth =
-      draftYear === today.getFullYear() ? today.getMonth() : 11;
+      draftYear === today.getUTCFullYear() ? today.getUTCMonth() : 11;
     const list: number[] = [];
     for (let m = 0; m <= maxMonth; m += 1) {
       list.push(m);
@@ -181,8 +181,8 @@ export function DateOfBirthField({
   const days = useMemo(() => {
     const totalDays = getDaysInMonth(draftYear, draftMonth);
     const maxDay =
-      draftYear === today.getFullYear() && draftMonth === today.getMonth()
-        ? today.getDate()
+      draftYear === today.getUTCFullYear() && draftMonth === today.getUTCMonth()
+        ? today.getUTCDate()
         : totalDays;
     const list: number[] = [];
     for (let d = 1; d <= maxDay; d += 1) {
@@ -194,7 +194,7 @@ export function DateOfBirthField({
   const safeMonth = Math.min(draftMonth, months[months.length - 1] ?? 11);
   const safeDay = Math.min(draftDay, days[days.length - 1] ?? 28);
   const previewDate = useMemo(
-    () => new Date(draftYear, safeMonth, safeDay),
+    () => new Date(Date.UTC(draftYear, safeMonth, safeDay)),
     [draftYear, safeMonth, safeDay]
   );
   const previewAge = useMemo(
@@ -206,9 +206,9 @@ export function DateOfBirthField({
   const openPicker = () => {
     Keyboard.dismiss();
     const base = value ?? getDefaultPickerDate(today);
-    setDraftYear(base.getFullYear());
-    setDraftMonth(base.getMonth());
-    setDraftDay(base.getDate());
+    setDraftYear(base.getUTCFullYear());
+    setDraftMonth(base.getUTCMonth());
+    setDraftDay(base.getUTCDate());
     setIsOpen(true);
   };
 
@@ -218,7 +218,7 @@ export function DateOfBirthField({
   };
 
   const handleConfirm = () => {
-    const selected = new Date(draftYear, safeMonth, safeDay);
+    const selected = new Date(Date.UTC(draftYear, safeMonth, safeDay));
     onChange(selected);
     setIsOpen(false);
     onBlur?.();

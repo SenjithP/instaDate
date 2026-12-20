@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,20 +14,21 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SendArrowIcon, ShieldIcon } from '../../components/AppIcons';
+import { SendArrowIcon } from '../../components/AppIcons';
 import { MediaPromptsBackground } from '../../components/MediaPromptsBackground';
 import { CheckBadgeIcon } from '../../components/MediaPromptsIcons';
 import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
 import { DateFeedbackModal } from '../../components/dates/DateFeedbackModal';
 import { QuickCheckInModal } from '../../components/dates/QuickCheckInModal';
 import { useAuth } from '../../context/AuthContext';
+import { ApiError } from '../../services/apiClient';
 import {
   datingApi,
   type ChatMessage,
   type DateInviteRecord,
 } from '../../services/datingApi';
 import { setActiveChatMatchId } from '../../services/localNotifications';
-import { proximityApi } from '../../services/proximityApi';
+import { draftStorage } from '../../services/draftStorage';
 import { getConnectedSocket } from '../../services/socketClient';
 import { colors, fonts } from '../../theme/tokens';
 
@@ -36,6 +37,10 @@ const DEFAULT_ICEBREAKERS = [
   'Coffee, a quick walk, or a bite — what sounds best?',
   'What is the highlight of your week so far?',
 ];
+
+function createClientMessageId(seq: number): string {
+  return `client_${Date.now()}_${seq}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export default function ChatRoomRoute() {
   const { matchId, peerId, peerName, dateId, distanceBand, verified } =
@@ -52,6 +57,63 @@ export default function ChatRoomRoute() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
+  const [resolvedPeerId, setResolvedPeerId] = useState(peerId ?? '');
+  const [resolvedPeerName, setResolvedPeerName] = useState(peerName ?? '');
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [chatAuthorized, setChatAuthorized] = useState(false);
+  const [loadRetryTick, setLoadRetryTick] = useState(0);
+  const sendingIdsRef = useRef<Set<string>>(new Set());
+  const draftRevisionRef = useRef(0);
+  const inputTextRef = useRef('');
+  const failedMessagesRef = useRef<Map<string, { text: string; clientMessageId: string }>>(new Map());
+  const tempIdCounter = useRef(0);
+  const hydratedRecoveryKeyRef = useRef<string | null>(null);
+  const userEditedInputRef = useRef(false);
+  const socketRef = useRef<Awaited<ReturnType<typeof getConnectedSocket>> | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isTypingEmittedRef = useRef(false);
+
+  const currentUserId = user?.id;
+
+  const persistChatDraft = useCallback(
+    (text: string) => {
+      if (!currentUserId || !matchId) return;
+      if (text.trim().length > 0) {
+        void draftStorage.saveRecoveryContext({
+          userId: currentUserId,
+          route: `/chat/${matchId}`,
+          conversationId: matchId,
+          draftText: text,
+        });
+      } else {
+        // A user deletion supersedes a pending send, but never a later edit.
+        const revision = draftRevisionRef.current;
+        void draftStorage.getRecoveryContext().then((ctx) => {
+          if (
+            revision === draftRevisionRef.current &&
+            ctx?.userId === currentUserId &&
+            ctx.conversationId === matchId
+          ) {
+            return draftStorage.clearRecoveryContext();
+          }
+        });
+      }
+    },
+    [currentUserId, matchId]
+  );
+
+  // Keep inputTextRef in sync for async send completion checks
+  useEffect(() => {
+    inputTextRef.current = inputText;
+  }, [inputText]);
+
+  // Catch edits made before authorization. Later edits are saved by onChangeText.
+  // Sending also empties the composer, but must keep the draft until acknowledged.
+  useEffect(() => {
+    if (draftHydrated && chatAuthorized && userEditedInputRef.current) {
+      persistChatDraft(inputTextRef.current);
+    }
+  }, [draftHydrated, chatAuthorized, persistChatDraft]);
   const [loading, setLoading] = useState(true);
   const [peerTyping, setPeerTyping] = useState(false);
   const [pendingInvite, setPendingInvite] = useState<DateInviteRecord | null>(
@@ -59,6 +121,17 @@ export default function ChatRoomRoute() {
   );
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  // Retry destination chat hydration when connectivity returns after a transient error (FIX-05)
+  useEffect(() => {
+    if (chatAuthorized || loading) return;
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    const onOnline = () => {
+      setLoadRetryTick((t) => t + 1);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [chatAuthorized, loading]);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,21 +143,178 @@ export default function ChatRoomRoute() {
   );
 
   useEffect(() => {
-    if (!matchId) return;
+    if (!matchId || (peerId && peerName) || typeof datingApi.getMatches !== 'function') {
+      return;
+    }
     let active = true;
     void datingApi
-      .getMessages(matchId)
+      .getMatches()
       .then((res) => {
-        if (active) setMessages(res.messages);
+        if (!active) return;
+        const all = [...res.activeMatches, ...res.confirmedDates];
+        const found = all.find((m) => m.id === matchId);
+        if (found?.peer) {
+          if (!peerId && found.peer.id) setResolvedPeerId(found.peer.id);
+          if (!peerName && found.peer.name) setResolvedPeerName(found.peer.name);
+        }
       })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        // Non-blocking fallback
       });
     return () => {
       active = false;
     };
-  }, [matchId]);
+  }, [matchId, peerId, peerName]);
+
+  useEffect(() => {
+    if (!matchId || typeof datingApi.getUpcomingDates !== 'function') return;
+    let active = true;
+    void datingApi
+      .getUpcomingDates()
+      .then((res) => {
+        if (!active) return;
+        const pending = (res.dates ?? []).find(
+          (d) =>
+            d.matchId === matchId &&
+            (d.inviteStatus === 'PENDING' || d.inviteStatus === 'RESCHEDULED')
+        );
+        if (!pending) return;
+        setPendingInvite({
+          id: pending.dateId,
+          matchId: pending.matchId,
+          proposerId: pending.proposerId,
+          recipientId:
+            pending.proposerId === user?.id ? (peerId ?? '') : (user?.id ?? ''),
+          spotName: pending.venue.name,
+          spotCategory: pending.activity || 'Date',
+          distanceKm: pending.distanceKm,
+          scheduledTime: pending.scheduledTime,
+          scheduledFor: pending.scheduledFor,
+          expiresAt: pending.expiresAt,
+          mode: pending.mode,
+          activity: pending.activity,
+          budgetTier: pending.budgetTier,
+          address: pending.venue.address,
+          hours: pending.venue.hours,
+          accessibility: pending.venue.accessibility,
+          lat: pending.venue.lat,
+          lng: pending.venue.lng,
+          provider: pending.venue.provider,
+          status: pending.inviteStatus,
+          version: pending.version,
+          revisionCount: pending.revisionCount,
+          datePlanId: pending.planId,
+        });
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [matchId, peerId, user?.id]);
+
+  useEffect(() => {
+    if (!matchId) return;
+    let active = true;
+    void datingApi
+      .getMessages(matchId)
+      .then(async (res) => {
+        if (!active) return;
+        setMessages(res.messages);
+        setChatAuthorized(true);
+        // Only hydrate unsent draft AFTER authoritative conversation authorization succeeds
+        if (user?.id) {
+          const ctx = await draftStorage.getRecoveryContext();
+          const matchingCtx =
+            ctx && ctx.userId === user.id && ctx.conversationId === matchId ? ctx : null;
+          if (active && matchingCtx?.draftText && !userEditedInputRef.current) {
+            const recoveryKey = `${user.id}:${matchId}:${matchingCtx.savedAt}`;
+            if (hydratedRecoveryKeyRef.current !== recoveryKey) {
+              hydratedRecoveryKeyRef.current = recoveryKey;
+              setInputText(matchingCtx.draftText);
+            }
+          }
+          if (active && matchingCtx?.pendingRecovery) {
+            const latestCtx = await draftStorage.getRecoveryContext();
+            if (
+              latestCtx &&
+              latestCtx.userId === matchingCtx.userId &&
+              latestCtx.conversationId === matchingCtx.conversationId &&
+              latestCtx.draftText === matchingCtx.draftText
+            ) {
+              await draftStorage.acknowledgeRecoveryCompletion({
+                userId: latestCtx.userId,
+                route: latestCtx.route,
+                savedAt: latestCtx.savedAt,
+                conversationId: latestCtx.conversationId,
+                draftText: latestCtx.draftText,
+              });
+            }
+          }
+        }
+      })
+      .catch(async (err) => {
+        if (!active) return;
+        setChatAuthorized(false);
+        // Only clear draft on confirmed permanent authz failure (400/403/404/410/blocked/unmatched).
+        // Transient network/timeout/5xx errors MUST preserve the draft and pendingRecovery for retry!
+        const isPermanent =
+          err instanceof ApiError &&
+          (err.status === 400 ||
+            err.status === 403 ||
+            err.status === 404 ||
+            err.status === 410 ||
+            err.code === 'BLOCKED' ||
+            err.code === 'USER_BLOCKED' ||
+            err.code === 'MATCH_NOT_FOUND' ||
+            err.code === 'NOT_FOUND' ||
+            err.code === 'FORBIDDEN' ||
+            err.code === 'UNMATCHED' ||
+            err.code === 'VALIDATION_ERROR');
+        if (isPermanent) {
+          const ctx = await draftStorage.getRecoveryContext();
+          if (ctx && ctx.conversationId === matchId) {
+            await draftStorage.clearRecoveryContext();
+          }
+        }
+      })
+      .finally(() => {
+        if (active) {
+          if (user?.id) {
+            setDraftHydrated(true);
+          }
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [matchId, user?.id, loadRetryTick]);
+
+  useEffect(() => {
+    if (!matchId || (peerId && peerName) || typeof datingApi.getMatches !== 'function') {
+      return;
+    }
+    let active = true;
+    void datingApi
+      .getMatches()
+      .then((res) => {
+        if (!active) return;
+        const all = [...res.activeMatches, ...res.confirmedDates];
+        const found = all.find((m) => m.id === matchId);
+        if (found?.peer) {
+          if (!peerId && found.peer.id) setResolvedPeerId(found.peer.id);
+          if (!peerName && found.peer.name) setResolvedPeerName(found.peer.name);
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [matchId, peerId, peerName]);
 
   useEffect(() => {
     if (!matchId) return;
@@ -94,6 +324,7 @@ export default function ChatRoomRoute() {
     async function setupSocket() {
       const sock = await getConnectedSocket();
       if (!sock || !mounted) return;
+      socketRef.current = sock;
 
       sock.emit('join_match', { matchId });
       sock.emit('read_receipt', { matchId });
@@ -102,6 +333,24 @@ export default function ChatRoomRoute() {
         if (msg.matchId !== matchId) return;
         setMessages((prev) =>
           prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
+        );
+        if (msg.senderId !== user?.id) {
+          sock.emit('read_receipt', { matchId, messageId: msg.id });
+        }
+      };
+
+      const onReadReceipt = (payload: {
+        matchId: string;
+        userId: string;
+        messageId?: string;
+      }) => {
+        if (payload.matchId !== matchId || !payload.userId) return;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.readBy?.includes(payload.userId)
+              ? m
+              : { ...m, readBy: [...(m.readBy ?? []), payload.userId] }
+          )
         );
       };
 
@@ -121,26 +370,43 @@ export default function ChatRoomRoute() {
       }) => {
         if (payload.matchId === matchId && payload.dateInvite) {
           setPendingInvite(payload.dateInvite);
-        }
-      };
-
-      const onExpired = (payload: { matchId: string }) => {
-        if (payload.matchId === matchId) {
-          Alert.alert('Match expired', 'This 30-minute match timer expired.');
-          router.replace('/(tabs)');
+          if (payload.dateInvite.status === 'ACCEPTED') {
+            router.replace(
+              `/date-confirmed?dateId=${encodeURIComponent(payload.dateInvite.id)}&matchId=${encodeURIComponent(matchId)}` as never
+            );
+          } else if (
+            payload.dateInvite.status === 'DECLINED' ||
+            payload.dateInvite.status === 'EXPIRED' ||
+            payload.dateInvite.status === 'CANCELLED'
+          ) {
+            router.replace(
+              `/date-outcome?status=${payload.dateInvite.status}&matchId=${encodeURIComponent(matchId)}&peerName=${encodeURIComponent(peerName ?? 'your match')}` as never
+            );
+          }
         }
       };
 
       sock.on('new_message', onNewMessage);
+      sock.on('read_receipt', onReadReceipt);
       sock.on('typing', onTyping);
       sock.on('date_invite_updated', onDateUpdate);
-      sock.on('match_expired', onExpired);
 
       cleanup = () => {
+        if (typingTimeoutRef.current) {
+          clearTimeout(typingTimeoutRef.current);
+          typingTimeoutRef.current = null;
+        }
+        if (isTypingEmittedRef.current) {
+          sock.emit('typing', { matchId, isTyping: false });
+          isTypingEmittedRef.current = false;
+        }
         sock.off('new_message', onNewMessage);
+        sock.off('read_receipt', onReadReceipt);
         sock.off('typing', onTyping);
         sock.off('date_invite_updated', onDateUpdate);
-        sock.off('match_expired', onExpired);
+        if (socketRef.current === sock) {
+          socketRef.current = null;
+        }
       };
     }
 
@@ -151,31 +417,169 @@ export default function ChatRoomRoute() {
     };
   }, [matchId, user?.id]);
 
+  const emitTypingStatus = (isTyping: boolean) => {
+    if (!matchId || !socketRef.current) return;
+    if (isTypingEmittedRef.current === isTyping) return;
+    isTypingEmittedRef.current = isTyping;
+    socketRef.current.emit('typing', { matchId, isTyping });
+  };
+
   const handleSend = async () => {
     const trimmed = inputText.trim();
     if (!trimmed || !matchId) return;
+
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    emitTypingStatus(false);
+
+    tempIdCounter.current += 1;
+    const tempId = `temp_${tempIdCounter.current}`;
+    const clientMessageId = createClientMessageId(tempIdCounter.current);
+
+    const sentRevision = ++draftRevisionRef.current;
+    sendingIdsRef.current.add(tempId);
+
+    setMessages((prev) => [...prev, {
+      id: tempId,
+      matchId: matchId,
+      senderId: user?.id ?? '',
+      text: trimmed,
+      readBy: [user?.id ?? ''],
+      createdAt: new Date().toISOString(),
+      isFailed: false,
+    }]);
+
+    inputTextRef.current = '';
     setInputText('');
 
     try {
-      const res = await datingApi.sendMessage(matchId, trimmed);
-      setMessages((prev) =>
-        prev.some((m) => m.id === res.message.id)
-          ? prev
-          : [...prev, res.message]
+      const res = await datingApi.sendMessage(matchId, trimmed, clientMessageId);
+      if (user?.id && draftRevisionRef.current === sentRevision) {
+        const ctx = await draftStorage.getRecoveryContext();
+        if (
+          ctx &&
+          ctx.userId === user.id &&
+          ctx.conversationId === matchId &&
+          !ctx.pendingRecovery &&
+          (!ctx.draftText || ctx.draftText.trim() === trimmed) &&
+          draftRevisionRef.current === sentRevision
+        ) {
+          await draftStorage.clearRecoveryContext();
+        }
+      }
+      setMessages((prev) => {
+        const withoutServerDup = prev.filter((m) => m.id !== res.message.id);
+        const hasTemp = withoutServerDup.some((m) => m.id === tempId);
+        return hasTemp
+          ? withoutServerDup.map((m) => (m.id === tempId ? res.message : m))
+          : [...withoutServerDup, res.message];
+      });
+    } catch (err) {
+      const isSessionExpired =
+        err instanceof ApiError &&
+        (err.status === 401 || err.code === 'SESSION_EXPIRED');
+      if (isSessionExpired) {
+        if (user?.id && draftRevisionRef.current === sentRevision) {
+          await draftStorage.saveRecoveryContext({
+            userId: user.id,
+            route: `/chat/${matchId}`,
+            conversationId: matchId,
+            draftText: trimmed,
+            pendingRecovery: true,
+          });
+        }
+        return;
+      }
+      setMessages((prev) => prev.map((m) =>
+        m.id === tempId ? { ...m, isFailed: true } : m
+      ));
+      failedMessagesRef.current.set(tempId, { text: trimmed, clientMessageId });
+      Alert.alert(
+        'Failed to send',
+        'Could not deliver your message. Check your connection and try again.',
+        [{ text: 'Retry', onPress: () => retryFailedMessage(tempId) }, { text: 'Cancel' }]
       );
+    } finally {
+      sendingIdsRef.current.delete(tempId);
+    }
+  };
+
+  const retryFailedMessage = async (tempId: string) => {
+    const failed = failedMessagesRef.current.get(tempId);
+    if (!failed || !matchId || sendingIdsRef.current.has(tempId)) return;
+
+    sendingIdsRef.current.add(tempId);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === tempId ? { ...m, isFailed: false } : m))
+    );
+    try {
+      const res = await datingApi.sendMessage(
+        matchId,
+        failed.text,
+        failed.clientMessageId
+      );
+      setMessages((prev) => {
+        const withoutServerDup = prev.filter((m) => m.id !== res.message.id);
+        const hasTemp = withoutServerDup.some((m) => m.id === tempId);
+        return hasTemp
+          ? withoutServerDup.map((m) => (m.id === tempId ? res.message : m))
+          : [...withoutServerDup, res.message];
+      });
+      failedMessagesRef.current.delete(tempId);
     } catch {
-      setInputText(trimmed);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, isFailed: true } : m))
+      );
+      Alert.alert('Retry failed', 'Please try again later.');
+    } finally {
+      sendingIdsRef.current.delete(tempId);
     }
   };
 
   const handleAcceptInvite = async () => {
     if (!pendingInvite) return;
+    if (typeof pendingInvite.version !== 'number' || pendingInvite.version < 1) {
+      Alert.alert(
+        'Proposal outdated',
+        'Please review the latest date proposal before accepting.'
+      );
+      return;
+    }
     try {
-      await datingApi.respondToDateInvite(pendingInvite.id, { action: 'ACCEPT' });
-      setPendingInvite((p) => (p ? { ...p, status: 'ACCEPTED' } : p));
+      const res = await datingApi.respondToDateInvite(pendingInvite.id, {
+        action: 'ACCEPT',
+        version: pendingInvite.version,
+      });
+      setPendingInvite(res.dateInvite);
+      if (res.dateInvite.status === 'ACCEPTED') {
+        router.replace(
+          `/date-confirmed?dateId=${encodeURIComponent(res.dateInvite.id)}&matchId=${encodeURIComponent(matchId ?? '')}` as never
+        );
+      }
     } catch (err) {
       Alert.alert(
         'Cannot accept invite',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
+  };
+
+  const handleDeclineInvite = async () => {
+    if (!pendingInvite) return;
+    try {
+      const res = await datingApi.respondToDateInvite(pendingInvite.id, {
+        action: 'DECLINE',
+        version: pendingInvite.version ?? 1,
+      });
+      setPendingInvite(res.dateInvite);
+      router.replace(
+        `/date-outcome?status=DECLINED&matchId=${encodeURIComponent(matchId ?? '')}&peerName=${encodeURIComponent(peerName ?? 'your match')}` as never
+      );
+    } catch (err) {
+      Alert.alert(
+        'Cannot decline invite',
         err instanceof Error ? err.message : 'Please try again.'
       );
     }
@@ -196,13 +600,13 @@ export default function ChatRoomRoute() {
 
         <View style={styles.headerCenter}>
           <View style={styles.headerNameRow}>
-            <Text style={styles.headerName}>{peerName ?? 'Match'}</Text>
+            <Text style={styles.headerName}>{peerName ?? (resolvedPeerName || 'Match')}</Text>
             {verified === 'true' ? (
               <CheckBadgeIcon size={16} color="#16A34A" />
             ) : null}
           </View>
           <Text style={styles.headerMeta}>
-            {peerTyping ? 'typing...' : `${distanceBand ?? '~300 m'} away`}
+            {peerTyping ? 'typing...' : distanceBand ? `${distanceBand} away` : ''}
           </Text>
         </View>
 
@@ -217,50 +621,14 @@ export default function ChatRoomRoute() {
           )}
           <Pressable
             onPress={() =>
-              Alert.alert(
-                peerName ?? 'Chat Options',
-                'Manage this match or report a concern',
-                [
-                  {
-                    text: 'Report / Block',
-                    onPress: () =>
-                      router.push(
-                        peerId
-                          ? `/report-block?targetUserId=${encodeURIComponent(peerId)}`
-                          : '/safety-center'
-                      ),
-                  },
-                  {
-                    text: 'Unmatch',
-                    style: 'destructive',
-                    onPress: () => {
-                      if (!matchId) return;
-                      void proximityApi.unmatch(matchId).then(() => {
-                        router.replace('/(tabs)/chats');
-                      });
-                    },
-                  },
-                  { text: 'Cancel', style: 'cancel' },
-                ]
+              router.push(
+                `/chat-options?peerId=${encodeURIComponent(peerId ?? resolvedPeerId)}&peerName=${encodeURIComponent(peerName ?? (resolvedPeerName || 'Match'))}&matchId=${encodeURIComponent(matchId ?? '')}`
               )
             }
             style={styles.iconBtn}
-            accessibilityLabel="Chat menu"
+            accessibilityLabel="Chat options"
           >
             <Text style={styles.menuDots}>⋮</Text>
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              router.push(
-                peerId
-                  ? `/report-block?targetUserId=${encodeURIComponent(peerId)}`
-                  : '/safety-center'
-              )
-            }
-            style={styles.iconBtn}
-            accessibilityLabel="Safety and Report"
-          >
-            <ShieldIcon size={20} color={colors.brandPrimary} />
           </Pressable>
         </View>
       </View>
@@ -272,29 +640,61 @@ export default function ChatRoomRoute() {
         </Text>
       </View>
 
-      {pendingInvite && pendingInvite.status === 'PENDING' && (
-        <View style={styles.inviteBanner}>
-          <Text style={styles.inviteTitle}>
-            Date invite · {pendingInvite.spotName} ({pendingInvite.scheduledTime})
-          </Text>
-          <View style={styles.inviteActions}>
-            <Pressable
-              onPress={() => void handleAcceptInvite()}
-              style={styles.acceptBtn}
-            >
-              <Text style={styles.acceptBtnText}>Sounds good</Text>
-            </Pressable>
-            <Pressable
-              onPress={() =>
-                router.push(`/plan-date?matchId=${encodeURIComponent(matchId ?? '')}`)
-              }
-              style={styles.reschedBtn}
-            >
-              <Text style={styles.reschedBtnText}>Reschedule</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+      {pendingInvite &&
+        (pendingInvite.status === 'PENDING' ||
+          pendingInvite.status === 'RESCHEDULED') && (() => {
+            const canRespond = pendingInvite.proposerId
+              ? pendingInvite.proposerId !== user?.id
+              : pendingInvite.recipientId === user?.id;
+            const metaLine = [
+              pendingInvite.activity,
+              pendingInvite.budgetTier,
+              pendingInvite.address,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <View style={styles.inviteBanner} testID="chat-invite-banner">
+                <Text style={styles.inviteTitle}>
+                  Date proposal · {pendingInvite.spotName} ({pendingInvite.scheduledFor ? new Date(pendingInvite.scheduledFor).toLocaleString() : pendingInvite.scheduledTime}) · v{pendingInvite.version}
+                </Text>
+                {metaLine ? (
+                  <Text style={styles.inviteTitle}>{metaLine}</Text>
+                ) : null}
+                {canRespond ? (
+                  <View style={styles.inviteActions}>
+                    <Pressable
+                      testID="chat-invite-accept"
+                      onPress={() => void handleAcceptInvite()}
+                      style={styles.acceptBtn}
+                    >
+                      <Text style={styles.acceptBtnText}>Accept</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="chat-invite-counter"
+                      onPress={() =>
+                        router.push(
+                          `/counter-proposal?dateId=${encodeURIComponent(pendingInvite.id)}&matchId=${encodeURIComponent(matchId ?? '')}` as never
+                        )
+                      }
+                      style={styles.reschedBtn}
+                    >
+                      <Text style={styles.reschedBtnText}>Counter</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="chat-invite-decline"
+                      onPress={() => void handleDeclineInvite()}
+                      style={styles.reschedBtn}
+                    >
+                      <Text style={styles.reschedBtnText}>Decline</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Text style={styles.inviteTitle}>Waiting for their response</Text>
+                )}
+              </View>
+            );
+          })()}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -326,6 +726,9 @@ export default function ChatRoomRoute() {
                                 ? prev
                                 : [...prev, res.message]
                             );
+                          })
+                          .catch(() => {
+                            Alert.alert('Failed to send', 'Could not send icebreaker. Please try again.');
                           });
                       }}
                       style={styles.icebreakerChip}
@@ -338,22 +741,41 @@ export default function ChatRoomRoute() {
 
               {messages.map((msg) => {
                 const isMine = msg.senderId === user?.id;
+                const isReadByPeer = Boolean(
+                  msg.readBy?.some((id) => id && id !== msg.senderId)
+                );
+                const isFailed = msg.isFailed && isMine;
                 return (
                   <View
                     key={msg.id}
                     style={[
                       styles.bubble,
                       isMine ? styles.bubbleMine : styles.bubbleTheirs,
+                      isFailed && styles.bubbleFailed,
                     ]}
                   >
                     <Text
                       style={[
                         styles.bubbleText,
                         isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs,
+                        isFailed && styles.bubbleTextFailed,
                       ]}
                     >
                       {msg.text}
                     </Text>
+                    {isMine && (
+                      <Text style={[styles.readReceipts, isReadByPeer && styles.readReceiptsRead]}>
+                        {isReadByPeer ? '✓✓' : '✓'}
+                      </Text>
+                    )}
+                    {isFailed && (
+                      <Pressable
+                        onPress={() => retryFailedMessage(msg.id)}
+                        style={styles.retryBtn}
+                      >
+                        <Text style={styles.retryText}>Retry</Text>
+                      </Pressable>
+                    )}
                     {msg.safetyWarning ? (
                       <View style={styles.msgWarningBox}>
                         <Text style={styles.msgWarningText}>
@@ -406,7 +828,30 @@ export default function ChatRoomRoute() {
         >
           <TextInput
             value={inputText}
-            onChangeText={setInputText}
+            onChangeText={(txt) => {
+              draftRevisionRef.current += 1;
+              userEditedInputRef.current = true;
+              inputTextRef.current = txt;
+              setInputText(txt);
+              if (draftHydrated && chatAuthorized) {
+                persistChatDraft(txt);
+              }
+              if (txt.trim().length > 0) {
+                emitTypingStatus(true);
+                if (typingTimeoutRef.current) {
+                  clearTimeout(typingTimeoutRef.current);
+                }
+                typingTimeoutRef.current = setTimeout(() => {
+                  emitTypingStatus(false);
+                }, 2500);
+              } else {
+                if (typingTimeoutRef.current) {
+                  clearTimeout(typingTimeoutRef.current);
+                  typingTimeoutRef.current = null;
+                }
+                emitTypingStatus(false);
+              }
+            }}
             placeholder="Type a message..."
             placeholderTextColor="#9A71C4"
             style={styles.input}
@@ -551,6 +996,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2C9F9',
   },
+  bubbleFailed: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A0',
+  },
   bubbleText: {
     fontFamily: fonts.medium,
     fontSize: 14,
@@ -558,8 +1007,33 @@ const styles = StyleSheet.create({
   bubbleTextMine: {
     color: '#FFFFFF',
   },
+  bubbleTextFailed: {
+    color: '#991B1B',
+  },
   bubbleTextTheirs: {
     color: colors.textPrimary,
+  },
+  readReceipts: {
+    marginTop: 4,
+    alignSelf: 'flex-end',
+    fontSize: 11,
+    color: '#FFFFFF80',
+  },
+  readReceiptsRead: {
+    color: '#FFFFFF',
+  },
+  retryBtn: {
+    marginTop: 4,
+    alignSelf: 'flex-end',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    backgroundColor: '#DCFCE7',
+    borderRadius: 4,
+  },
+  retryText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 11,
+    color: '#15803D',
   },
   inputBar: {
     flexDirection: 'row',

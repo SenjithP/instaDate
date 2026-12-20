@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
+import {
+  ALL_R1_INTENTIONS,
+  MAX_INTENTIONS_SELECTION,
+  RELATIONSHIP_STRUCTURES,
+} from '../users/intentAvailability.js';
 
 export const GENDER_OPTIONS = ['Man', 'Women', 'Others'] as const;
 export const INTERESTED_IN_OPTIONS = ['Men', 'Women', 'Everyone'] as const;
@@ -123,7 +128,6 @@ export const ALLOWED_MEDIA_MIME_TYPES = [
 ] as const;
 
 export const MIN_AGE_YEARS = 18;
-export const MAX_AGE_YEARS = 100;
 export const PROMPT_MIN_LENGTH = 10;
 export const PROMPT_MAX_LENGTH = 250;
 
@@ -205,22 +209,6 @@ export const onboardingProfileSchema = z.object({
         });
         return;
       }
-
-      const age = calculateAge(parsed, todayUtc);
-      if (age < MIN_AGE_YEARS) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `You must be at least ${MIN_AGE_YEARS} years old`,
-        });
-        return;
-      }
-
-      if (age > MAX_AGE_YEARS) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Age must be ${MAX_AGE_YEARS} years or younger`,
-        });
-      }
     })
     .transform((val) => parseStrictIsoDate(val)!),
 
@@ -230,9 +218,8 @@ export const onboardingProfileSchema = z.object({
   }),
 
   showGenderOnProfile: z.boolean({
-    required_error: 'Please choose whether to show your gender on your profile',
     invalid_type_error: 'showGenderOnProfile must be a boolean',
-  }),
+  }).optional().default(true),
 
   interestedIn: z.enum(INTERESTED_IN_OPTIONS, {
     required_error: 'Please select who you are interested in',
@@ -285,10 +272,11 @@ function promptFieldSchema(label: string) {
 }
 
 export const aboutMeDetailsSchema = z.object({
-  relationshipGoal: z.enum(RELATIONSHIP_GOAL_OPTIONS, {
-    required_error: 'Please select your relationship goal',
-    invalid_type_error: 'Invalid relationship goal option',
-  }),
+  relationshipGoal: z
+    .enum(RELATIONSHIP_GOAL_OPTIONS, {
+      invalid_type_error: 'Invalid relationship goal option',
+    })
+    .optional(),
   drinking: z.enum(DRINKING_OPTIONS, {
     required_error: 'Please select your drinking preference',
     invalid_type_error: 'Invalid drinking option',
@@ -485,7 +473,8 @@ export const letsChatAboutDetailsSchema = z.object({
 export const mediaPromptsSchema = z.object({
   media: z
     .array(mediaItemSchema, { required_error: 'media is required' })
-    .length(4, 'Exactly 4 media items are required')
+    .min(1, 'At least 1 media item is required')
+    .max(4, 'At most 4 media items are allowed')
     .superRefine((items, ctx) => {
       const seenSlots = new Set<number>();
       const seenPublicIds = new Set<string>();
@@ -494,7 +483,7 @@ export const mediaPromptsSchema = z.object({
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['media'],
-            message: 'Media items must have unique slotIndex values (0, 1, 2, 3)',
+            message: 'Media items must have unique slotIndex values',
           });
           return;
         }
@@ -509,25 +498,14 @@ export const mediaPromptsSchema = z.object({
         seenSlots.add(item.slotIndex);
         seenPublicIds.add(item.publicId);
       }
-      for (let i = 0; i < 4; i += 1) {
-        if (!seenSlots.has(i)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['media'],
-            message: 'Media items must cover all slots 0, 1, 2, and 3',
-          });
-          return;
-        }
-      }
     }),
-  prompts: z.object(
-    {
-      about_me: aboutMeDetailsSchema,
-      date_vibes: dateVibesDetailsSchema,
-      lets_chat_about: letsChatAboutDetailsSchema,
-    },
-    { required_error: 'prompts are required' }
-  ),
+  prompts: z
+    .object({
+      about_me: aboutMeDetailsSchema.optional(),
+      date_vibes: dateVibesDetailsSchema.optional(),
+      lets_chat_about: letsChatAboutDetailsSchema.optional(),
+    })
+    .optional(),
 });
 
 export type MediaPromptsInput = z.infer<typeof mediaPromptsSchema>;
@@ -597,3 +575,85 @@ export const kycSubmitSchema = z.object({
 });
 
 export type KycSubmitInput = z.infer<typeof kycSubmitSchema>;
+
+export const communityRulesSchema = z.object({
+  accepted: z.boolean(),
+});
+
+export type CommunityRulesInput = z.infer<typeof communityRulesSchema>;
+
+export const kycSessionSchema = z.object({
+  docType: z.enum(['DRIVING_LICENCE', 'PASSPORT', 'GOVT_ID']).optional(),
+  method: z.enum(['AGE_ESTIMATION', 'GOVT_ID']).optional(),
+  consentAccepted: z.literal(true, {
+    errorMap: () => ({
+      message: 'Please accept the age verification privacy notice to continue.',
+    }),
+  }),
+});
+
+export type KycSessionInput = z.infer<typeof kycSessionSchema>;
+
+export const appealEvidenceUploadSignatureSchema = z.object({
+  mimeType: z.enum(IMAGE_MIME_TYPES),
+  sizeBytes: z
+    .number()
+    .int()
+    .min(1, 'File size must be greater than 0')
+    .max(env.MEDIA_MAX_IMAGE_SIZE_MB * 1024 * 1024, 'Image exceeds maximum size'),
+});
+
+export const verificationAppealSchema = z.object({
+  reason: z
+    .string({ required_error: 'Appeal reason is required' })
+    .transform((v) => sanitizePromptText(v))
+    .pipe(
+      z
+        .string()
+        .min(10, 'Please explain your appeal in at least 10 characters.')
+        .max(1000, 'Appeal reason must be 1000 characters or fewer.')
+    ),
+  evidenceUrls: z
+    .array(z.string().url('Evidence URL must be a valid URL'))
+    .max(3, 'You can attach up to 3 supporting images.')
+    .optional(),
+  verificationType: z.enum(['LIVE_SELFIE', 'AGE_ASSURANCE']).optional(),
+});
+
+export const appealReviewSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']),
+  reviewerNotes: z.string().max(1000).optional(),
+  publicReason: z.string().max(500).optional(),
+});
+
+export const intentionsUpdateSchema = z.object({
+  intentions: z
+    .array(z.enum(ALL_R1_INTENTIONS), {
+      required_error: 'Please select at least 1 intention',
+    })
+    .min(1, 'Please select at least 1 intention')
+    .max(
+      MAX_INTENTIONS_SELECTION,
+      `You can select up to ${MAX_INTENTIONS_SELECTION} intentions`
+    )
+    .transform((items) => [...new Set(items)]),
+});
+
+export type IntentionsUpdateInput = z.infer<typeof intentionsUpdateSchema>;
+
+export const relationshipPreferencesSchema = z.object({
+  relationshipStructure: z.enum(RELATIONSHIP_STRUCTURES, {
+    required_error: 'Please select your relationship preference',
+    invalid_type_error: 'Invalid relationship preference',
+  }),
+  reciprocalPreferences: z
+    .array(z.enum(RELATIONSHIP_STRUCTURES), {
+      required_error: 'Please select at least 1 reciprocal preference',
+    })
+    .min(1, 'Please select at least 1 reciprocal preference')
+    .transform((items) => [...new Set(items)]),
+});
+
+export type RelationshipPreferencesInput = z.infer<
+  typeof relationshipPreferencesSchema
+>;

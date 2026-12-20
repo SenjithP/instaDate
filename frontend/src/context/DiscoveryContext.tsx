@@ -6,7 +6,9 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import {
+  onBackgroundLocationInvalidated,
   startBackgroundDiscoveryLocation,
   stopBackgroundDiscoveryLocation,
 } from '../services/backgroundDiscovery';
@@ -14,14 +16,32 @@ import {
   initPhoneNotifications,
   showPhoneNotification,
 } from '../services/localNotifications';
+import { datingApi } from '../services/datingApi';
+import {
+  readConfirmedContactsCache,
+  syncConfirmedContactsCache,
+} from '../services/trustedContactsCache';
 import {
   proximityApi,
   type DiscoverySession,
   type DiscoveryVibe,
   type EmergencyContactRecord,
 } from '../services/proximityApi';
+import type {
+  AvailabilityWindowOption,
+  R1IntentionOption,
+  RelationshipStructureOption,
+} from '../schemas/intentAvailabilitySchema';
 import { getConnectedSocket } from '../services/socketClient';
 import { useAuth } from './AuthContext';
+
+export interface GoLiveDraft {
+  intentions: R1IntentionOption[];
+  relationshipStructure?: RelationshipStructureOption;
+  reciprocalPreferences: RelationshipStructureOption[];
+  availabilityWindow: AvailabilityWindowOption;
+  vibe?: DiscoveryVibe;
+}
 
 interface DiscoveryContextValue {
   session: DiscoverySession | null;
@@ -29,11 +49,19 @@ interface DiscoveryContextValue {
   remainingSeconds: number;
   selectedVibe: DiscoveryVibe;
   setSelectedVibe: (vibe: DiscoveryVibe) => void;
+  selectedAvailability: AvailabilityWindowOption;
+  setSelectedAvailability: (window: AvailabilityWindowOption) => void;
+  goLiveDraft: GoLiveDraft;
+  updateGoLiveDraft: (patch: Partial<GoLiveDraft>) => void;
   emergencyContact: EmergencyContactRecord | null;
   isLoadingState: boolean;
+  statusError: boolean;
+  refreshDiscoveryStatus: () => Promise<void>;
   refreshEmergencyContact: () => Promise<EmergencyContactRecord | null>;
-  startDiscovery: (vibe?: DiscoveryVibe) => Promise<void>;
-  extendDiscovery: () => Promise<void>;
+  startDiscovery: (
+    vibe?: DiscoveryVibe,
+    availabilityWindow?: AvailabilityWindowOption
+  ) => Promise<void>;
   stopDiscovery: () => Promise<void>;
 }
 
@@ -48,25 +76,147 @@ export function DiscoveryProvider({
 }) {
   const { user, isAuthenticated, isOnboardingComplete, onboardingStep } =
     useAuth();
-  const [session, setSession] = useState<DiscoverySession | null>(null);
-  const [selectedVibe, setSelectedVibe] =
-    useState<DiscoveryVibe>('Coffee now');
+  const [sessionState, setSessionState] = useState<{
+    ownerId: string | null;
+    session: DiscoverySession | null;
+  }>({ ownerId: null, session: null });
+  const [draftState, setDraftState] = useState<{
+    ownerId: string | null;
+    overrides: Partial<GoLiveDraft>;
+  }>({ ownerId: null, overrides: {} });
   const [emergencyContact, setEmergencyContact] =
     useState<EmergencyContactRecord | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [isLoadingState, setIsLoadingState] = useState(false);
+  const [statusError, setStatusError] = useState(false);
 
-  const isDiscoveryOn = Boolean(session && remainingSeconds > 0);
+  const currentOwnerId = isAuthenticated ? (user?.id ?? null) : null;
+  const session = useMemo(
+    () =>
+      currentOwnerId && sessionState.ownerId === currentOwnerId
+        ? sessionState.session
+        : null,
+    [currentOwnerId, sessionState]
+  );
+  const setSession = useCallback(
+    (nextSession: DiscoverySession | null) => {
+      setSessionState({ ownerId: currentOwnerId, session: nextSession });
+    },
+    [currentOwnerId]
+  );
+
+  const activeOverrides = useMemo(
+    () =>
+      currentOwnerId && draftState.ownerId === currentOwnerId
+        ? draftState.overrides
+        : {},
+    [currentOwnerId, draftState]
+  );
+
+  const selectedVibe: DiscoveryVibe =
+    activeOverrides.vibe ?? session?.vibe ?? 'Coffee now';
+  const selectedAvailability: AvailabilityWindowOption =
+    activeOverrides.availabilityWindow ??
+    session?.availabilityWindow ??
+    user?.availabilityWindow ??
+    'NOW';
+
+  const goLiveDraft = useMemo<GoLiveDraft>(
+    () => ({
+      intentions: activeOverrides.intentions ?? user?.intentions ?? [],
+      relationshipStructure:
+        activeOverrides.relationshipStructure ?? user?.relationshipStructure,
+      reciprocalPreferences:
+        activeOverrides.reciprocalPreferences ??
+        user?.reciprocalPreferences ??
+        [],
+      availabilityWindow: selectedAvailability,
+      vibe: selectedVibe,
+    }),
+    [activeOverrides, user, selectedAvailability, selectedVibe]
+  );
+
+  const updateGoLiveDraft = useCallback(
+    (patch: Partial<GoLiveDraft>) => {
+      setDraftState((prev) => ({
+        ownerId: currentOwnerId,
+        overrides: {
+          ...(prev.ownerId === currentOwnerId ? prev.overrides : {}),
+          ...patch,
+        },
+      }));
+    },
+    [currentOwnerId]
+  );
+
+  const setSelectedVibe = useCallback(
+    (vibe: DiscoveryVibe) => {
+      updateGoLiveDraft({ vibe });
+    },
+    [updateGoLiveDraft]
+  );
+
+  const setSelectedAvailability = useCallback(
+    (availabilityWindow: AvailabilityWindowOption) => {
+      updateGoLiveDraft({ availabilityWindow });
+    },
+    [updateGoLiveDraft]
+  );
+
+  const isDiscoveryOn = Boolean(session && remainingSeconds > 0 && !statusError);
+
+  const refreshDiscoveryStatus = useCallback(async () => {
+    try {
+      const res = await proximityApi.getDiscoveryStatus();
+      setStatusError(false);
+      if (res.session) {
+        setSession(res.session);
+        void startBackgroundDiscoveryLocation().catch(() => {});
+      } else {
+        setSession(null);
+        void stopBackgroundDiscoveryLocation();
+      }
+    } catch {
+      setStatusError(true);
+      setSession(null);
+    }
+  }, [setSession]);
 
   const refreshEmergencyContact = useCallback(async () => {
     try {
-      const res = await proximityApi.getEmergencyContact();
-      setEmergencyContact(res.contact);
-      return res.contact;
+      const res = await datingApi.getTrustedContacts();
+      const { contacts: confirmedList } = await syncConfirmedContactsCache(
+        currentOwnerId,
+        res.contacts
+      );
+      const first = confirmedList[0] ?? null;
+      const mapped = first
+        ? {
+            id: first.id,
+            name: first.name,
+            phone: first.phone,
+            ...(first.relation ? { relation: first.relation } : {}),
+            consentConfirmed: true,
+          }
+        : null;
+      setEmergencyContact(mapped);
+      return mapped;
     } catch {
-      return null;
+      const cached = await readConfirmedContactsCache(currentOwnerId);
+      const first = cached[0] ?? null;
+      const mapped = first
+        ? {
+            id: first.id,
+            name: first.name,
+            phone: first.phone,
+            ...(first.relation ? { relation: first.relation } : {}),
+            consentConfirmed: true,
+          }
+        : null;
+      setEmergencyContact(mapped);
+      return mapped;
     }
-  }, []);
+  }, [currentOwnerId]);
 
   useEffect(() => {
     if (
@@ -75,18 +225,11 @@ export function DiscoveryProvider({
     ) {
       return;
     }
-    void refreshEmergencyContact();
+    setTimeout(() => {
+      void refreshEmergencyContact();
+      void refreshDiscoveryStatus();
+    }, 0);
     void initPhoneNotifications();
-    void proximityApi
-      .getDiscoveryStatus()
-      .then((res) => {
-        if (res.session) {
-          setSession(res.session);
-          setSelectedVibe(res.session.vibe);
-          void startBackgroundDiscoveryLocation().catch(() => {});
-        }
-      })
-      .catch(() => {});
 
     const seenMessageIds = new Set<string>();
     let active = true;
@@ -95,7 +238,7 @@ export function DiscoveryProvider({
     void getConnectedSocket().then((sock) => {
       if (!sock || !active) return;
 
-      const onNewMessage = (msg: {
+      const onNewMessage = async (msg: {
         id?: string;
         matchId: string;
         senderId: string;
@@ -110,6 +253,14 @@ export function DiscoveryProvider({
             const first = seenMessageIds.values().next().value;
             if (first) seenMessageIds.delete(first);
           }
+        }
+        // Check if this match is muted - don't show notification for muted matches
+        try {
+          const settingsRes = await datingApi.getSettings();
+          const mutedMatchIds = settingsRes.settings.notifications?.mutedMatchIds ?? [];
+          if (mutedMatchIds.includes(msg.matchId)) return;
+        } catch {
+          // If settings fetch fails, proceed anyway (non-blocking)
         }
         void showPhoneNotification({
           title: msg.senderName ?? 'New message',
@@ -133,13 +284,29 @@ export function DiscoveryProvider({
         });
       };
 
+      const onDiscoveryExpired = () => {
+        setSession(null);
+        void stopBackgroundDiscoveryLocation();
+      };
+
+      const onDiscoveryExpiringSoon = () => {
+        void showPhoneNotification({
+          title: 'Discovery ending soon',
+          body: 'Your 90-minute Live Radar session expires in 10 minutes.',
+        });
+      };
+
       sock.on('new_message', onNewMessage);
       sock.on('interest_received', onInterestReceived);
       sock.on('match_created', onMatchCreated);
+      sock.on('discovery_expired', onDiscoveryExpired);
+      sock.on('discovery_expiring_soon', onDiscoveryExpiringSoon);
       cleanup = () => {
         sock.off('new_message', onNewMessage);
         sock.off('interest_received', onInterestReceived);
         sock.off('match_created', onMatchCreated);
+        sock.off('discovery_expired', onDiscoveryExpired);
+        sock.off('discovery_expiring_soon', onDiscoveryExpiringSoon);
       };
     });
 
@@ -151,14 +318,16 @@ export function DiscoveryProvider({
     isAuthenticated,
     isOnboardingComplete,
     onboardingStep,
+    refreshDiscoveryStatus,
     refreshEmergencyContact,
+    setSession,
     user?.id,
   ]);
 
   useEffect(() => {
     if (!session) {
-      setRemainingSeconds(0);
-      return;
+      const t = setTimeout(() => setRemainingSeconds(0), 0);
+      return () => clearTimeout(t);
     }
 
     const updateTick = () => {
@@ -176,11 +345,18 @@ export function DiscoveryProvider({
     updateTick();
     const timer = setInterval(updateTick, 1000);
     return () => clearInterval(timer);
-  }, [session]);
+  }, [session, setSession]);
 
   const startDiscovery = useCallback(
-    async (vibeOverride?: DiscoveryVibe) => {
+    async (
+      vibeOverride?: DiscoveryVibe,
+      availabilityOverride?: AvailabilityWindowOption
+    ) => {
       const vibe = vibeOverride ?? selectedVibe;
+      const availabilityWindow =
+        availabilityOverride ??
+        goLiveDraft.availabilityWindow ??
+        selectedAvailability;
       setIsLoadingState(true);
       try {
         let verifiedOnly = false;
@@ -192,30 +368,47 @@ export function DiscoveryProvider({
         } catch {
           // Fall back to defaults if settings fetch fails
         }
-        const res = await proximityApi.startDiscovery({
-          vibe,
-          verifiedOnly,
-          womenFirstOnly,
-        });
+        // Start & validate client GPS tracking BEFORE creating a server session
+        // so GPS tracking failures never leave an orphaned active session on the server.
+        try {
+          await startBackgroundDiscoveryLocation();
+        } catch (trackErr) {
+          await stopBackgroundDiscoveryLocation().catch(() => {});
+          setSession(null);
+          throw trackErr;
+        }
+        let res;
+        try {
+          res = await proximityApi.startDiscovery({
+            vibe,
+            availabilityWindow,
+            verifiedOnly,
+            womenFirstOnly,
+          });
+        } catch (startErr) {
+          await stopBackgroundDiscoveryLocation().catch(() => {});
+          setSession(null);
+          throw startErr;
+        }
+        setStatusError(false);
         setSession(res.session);
-        setSelectedVibe(res.session.vibe);
-        await startBackgroundDiscoveryLocation();
+        updateGoLiveDraft({
+          vibe: res.session.vibe,
+          availabilityWindow:
+            res.session.availabilityWindow ?? availabilityWindow,
+        });
       } finally {
         setIsLoadingState(false);
       }
     },
-    [selectedVibe]
+    [
+      selectedVibe,
+      selectedAvailability,
+      goLiveDraft.availabilityWindow,
+      setSession,
+      updateGoLiveDraft,
+    ]
   );
-
-  const extendDiscovery = useCallback(async () => {
-    setIsLoadingState(true);
-    try {
-      const res = await proximityApi.extendDiscovery();
-      setSession(res.session);
-    } finally {
-      setIsLoadingState(false);
-    }
-  }, []);
 
   const stopDiscovery = useCallback(async () => {
     setIsLoadingState(true);
@@ -227,7 +420,26 @@ export function DiscoveryProvider({
     } finally {
       setIsLoadingState(false);
     }
-  }, []);
+  }, [setSession]);
+
+  useEffect(() => {
+    if (!session) return;
+    const unsubLocation = onBackgroundLocationInvalidated(() => {
+      void stopDiscovery().catch(() => {
+        setSession(null);
+        setRemainingSeconds(0);
+      });
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void refreshDiscoveryStatus();
+      }
+    });
+    return () => {
+      unsubLocation();
+      appSub.remove();
+    };
+  }, [session, stopDiscovery, refreshDiscoveryStatus, setSession]);
 
   const value = useMemo<DiscoveryContextValue>(
     () => ({
@@ -236,11 +448,16 @@ export function DiscoveryProvider({
       remainingSeconds,
       selectedVibe,
       setSelectedVibe,
+      selectedAvailability,
+      setSelectedAvailability,
+      goLiveDraft,
+      updateGoLiveDraft,
       emergencyContact,
       isLoadingState,
+      statusError,
+      refreshDiscoveryStatus,
       refreshEmergencyContact,
       startDiscovery,
-      extendDiscovery,
       stopDiscovery,
     }),
     [
@@ -248,11 +465,17 @@ export function DiscoveryProvider({
       isDiscoveryOn,
       remainingSeconds,
       selectedVibe,
+      setSelectedVibe,
+      selectedAvailability,
+      setSelectedAvailability,
+      goLiveDraft,
+      updateGoLiveDraft,
       emergencyContact,
       isLoadingState,
+      statusError,
+      refreshDiscoveryStatus,
       refreshEmergencyContact,
       startDiscovery,
-      extendDiscovery,
       stopDiscovery,
     ]
   );

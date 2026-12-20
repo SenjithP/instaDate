@@ -57,15 +57,15 @@ export function AnimatedPressable({
       style={outerLayoutStyle}
       onPressIn={(e) => {
         if (!reducedMotion && !disabled) {
-          scale.value = withSpring(scaleTo, SPRING_CONFIG);
-          opacity.value = withSpring(0.92, SPRING_CONFIG);
+          scale.set(withSpring(scaleTo, SPRING_CONFIG));
+          opacity.set(withSpring(0.92, SPRING_CONFIG));
         }
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
         if (!reducedMotion) {
-          scale.value = withSpring(1, SPRING_CONFIG);
-          opacity.value = withSpring(1, SPRING_CONFIG);
+          scale.set(withSpring(1, SPRING_CONFIG));
+          opacity.set(withSpring(1, SPRING_CONFIG));
         }
         onPressOut?.(e);
       }}

@@ -25,7 +25,8 @@ export const chatController = {
     const message = await chatService.sendMessage(
       req.auth!.userId,
       matchId,
-      req.body.text
+      req.body.text,
+      req.body.clientMessageId
     );
     res.status(201).json({ success: true, data: { message } });
   },

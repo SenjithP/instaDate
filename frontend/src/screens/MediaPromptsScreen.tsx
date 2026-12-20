@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useRef, useState } from 'react';
@@ -31,7 +32,6 @@ import {
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { UserOutlineIcon } from '../components/ProfileFieldIcons';
 import { PromptCard } from '../components/PromptCard';
-import { TempLogoutButton } from '../components/TempLogoutButton';
 import { AboutMeFlowModal } from '../components/aboutMe/AboutMeFlowModal';
 import { DateVibesFlowModal } from '../components/dateVibes/DateVibesFlowModal';
 import { LetsChatFlowModal } from '../components/letsChat/LetsChatFlowModal';
@@ -69,7 +69,7 @@ export interface MediaPromptsScreenProps {
   initialPrompts?: Partial<UserPromptsPayload>;
   onComplete: (payload: {
     media: MediaItemPayload[];
-    prompts: UserPromptsPayload;
+    prompts?: Partial<UserPromptsPayload>;
   }) => Promise<void> | void;
 }
 
@@ -114,6 +114,7 @@ export function MediaPromptsScreen({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const { saveDraft } = useAuth();
 
   const [slots, setSlots] = useState<MediaSlotState[]>(() =>
     createInitialSlots(initialMedia)
@@ -132,6 +133,9 @@ export function MediaPromptsScreen({
   const [isDateVibesOpen, setIsDateVibesOpen] = useState(false);
   const [isLetsChatOpen, setIsLetsChatOpen] = useState(false);
   const [actionSlotIndex, setActionSlotIndex] = useState<0 | 1 | 2 | 3 | null>(
+    null
+  );
+  const [sourcePickerSlot, setSourcePickerSlot] = useState<0 | 1 | 2 | 3 | null>(
     null
   );
   const [toast, setToast] = useState<ToastPayload | null>(null);
@@ -160,9 +164,9 @@ export function MediaPromptsScreen({
       mediaPromptsFormSchema.safeParse({
         media: uploadedMedia,
         prompts: {
-          about_me: aboutMe,
-          date_vibes: dateVibes,
-          lets_chat_about: letsChatAbout,
+          ...(aboutMe ? { about_me: aboutMe } : {}),
+          ...(dateVibes ? { date_vibes: dateVibes } : {}),
+          ...(letsChatAbout ? { lets_chat_about: letsChatAbout } : {}),
         },
       }).success,
     [aboutMe, dateVibes, letsChatAbout, uploadedMedia]
@@ -248,7 +252,10 @@ export function MediaPromptsScreen({
     }
   };
 
-  const handlePickMedia = async (slotIndex: 0 | 1 | 2 | 3) => {
+  const handlePickMedia = async (
+    slotIndex: 0 | 1 | 2 | 3,
+    source: 'camera' | 'gallery' = 'gallery'
+  ) => {
     setMediaError(null);
 
     if (Platform.OS !== 'web' && !requireOptionalNativeModule('ExponentImagePicker')) {
@@ -265,16 +272,6 @@ export function MediaPromptsScreen({
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
 
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setToast({
-        title: 'Photo Access Required',
-        message: 'Please allow photo library access in settings to upload photos.',
-        variant: 'error',
-      });
-      return;
-    }
-
     // Target the tapped slot first, then any remaining empty/error slots (never exceeding 4 total)
     const targetSlots: (0 | 1 | 2 | 3)[] = [
       slotIndex,
@@ -286,16 +283,44 @@ export function MediaPromptsScreen({
         )
         .map((s) => s.slotIndex),
     ];
-    const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: selectionLimit > 1,
-      selectionLimit,
-      orderedSelection: true,
-      allowsEditing: false,
-      quality: 0.85,
-    });
+    let result: import('expo-image-picker').ImagePickerResult;
+    if (source === 'camera') {
+      const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!camPerm.granted) {
+        setToast({
+          title: 'Camera Access Required',
+          message: 'Please allow camera access in settings to take a photo.',
+          variant: 'error',
+        });
+        return;
+      }
+      result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+    } else {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setToast({
+          title: 'Photo Access Required',
+          message: 'Please allow photo library access in settings to upload photos.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: selectionLimit > 1,
+        selectionLimit,
+        orderedSelection: true,
+        allowsEditing: false,
+        quality: 0.85,
+      });
+    }
 
     if (result.canceled || !result.assets?.length) {
       return;
@@ -442,7 +467,7 @@ export function MediaPromptsScreen({
       setActionSlotIndex(slotIndex);
       return;
     }
-    void handlePickMedia(slotIndex);
+    setSourcePickerSlot(slotIndex);
   };
 
   const handleContinue = async () => {
@@ -451,15 +476,22 @@ export function MediaPromptsScreen({
     setSubmitError(null);
 
     try {
+      const optionalPrompts: Partial<UserPromptsPayload> = {
+        ...(aboutMe ? { about_me: aboutMe } : {}),
+        ...(dateVibes ? { date_vibes: dateVibes } : {}),
+        ...(letsChatAbout ? { lets_chat_about: letsChatAbout } : {}),
+      };
       const parsed = mediaPromptsFormSchema.parse({
         media: uploadedMedia,
-        prompts: {
-          about_me: aboutMe,
-          date_vibes: dateVibes,
-          lets_chat_about: letsChatAbout,
-        },
+        ...(Object.keys(optionalPrompts).length > 0
+          ? { prompts: optionalPrompts }
+          : {}),
       });
       await onComplete(parsed);
+      // Clear drafts on successful completion
+      await saveDraft('aboutMe', {});
+      await saveDraft('dateVibes', {});
+      await saveDraft('letsChat', {});
     } catch (error) {
       const message =
         error instanceof Error
@@ -479,7 +511,6 @@ export function MediaPromptsScreen({
       style={styles.root}
     >
       <MediaPromptsBackground />
-      <TempLogoutButton />
       <LavenderToast toast={toast} onDismiss={() => setToast(null)} />
 
       <ScrollView
@@ -509,7 +540,7 @@ export function MediaPromptsScreen({
               style={[styles.title, isCompactHeight && styles.titleCompact]}
               maxFontSizeMultiplier={1.2}
             >
-              {'Add 4 photos\nthat represent you'}
+              {'Add 1–4 photos\nthat represent you'}
             </Text>
           </Animated.View>
 
@@ -639,6 +670,7 @@ export function MediaPromptsScreen({
           setIsAboutMeOpen(false);
         }}
         onClose={() => setIsAboutMeOpen(false)}
+        onSaveDraft={(draft) => saveDraft('aboutMe', draft)}
       />
 
       <DateVibesFlowModal
@@ -650,6 +682,7 @@ export function MediaPromptsScreen({
           setIsDateVibesOpen(false);
         }}
         onClose={() => setIsDateVibesOpen(false)}
+        onSaveDraft={(draft) => saveDraft('dateVibes', draft)}
       />
 
       <LetsChatFlowModal
@@ -661,6 +694,7 @@ export function MediaPromptsScreen({
           setIsLetsChatOpen(false);
         }}
         onClose={() => setIsLetsChatOpen(false)}
+        onSaveDraft={(draft) => saveDraft('letsChat', draft)}
       />
 
       {/* Uploaded Photo Action Sheet */}
@@ -704,7 +738,7 @@ export function MediaPromptsScreen({
               onPress={() => {
                 const idx = actionSlotIndex;
                 setActionSlotIndex(null);
-                if (idx !== null) void handlePickMedia(idx);
+                if (idx !== null) setSourcePickerSlot(idx);
               }}
               style={styles.actionOption}
               accessibilityRole="button"
@@ -722,6 +756,54 @@ export function MediaPromptsScreen({
               accessibilityRole="button"
             >
               <Text style={styles.actionDangerText}>Remove Photo</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Camera / Gallery Source Picker */}
+      <Modal
+        visible={sourcePickerSlot !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSourcePickerSlot(null)}
+      >
+        <Pressable
+          style={styles.actionBackdrop}
+          onPress={() => setSourcePickerSlot(null)}
+        >
+          <Pressable
+            style={[
+              styles.actionSheet,
+              { paddingBottom: Math.max(insets.bottom, 18) + 14 },
+            ]}
+            onPress={() => undefined}
+          >
+            <View style={styles.actionHandle} />
+            <Text style={styles.actionTitle}>Add Photo</Text>
+
+            <Pressable
+              onPress={() => {
+                const idx = sourcePickerSlot;
+                setSourcePickerSlot(null);
+                if (idx !== null) void handlePickMedia(idx, 'camera');
+              }}
+              style={styles.actionOption}
+              accessibilityRole="button"
+            >
+              <Text style={styles.actionOptionText}>Take Photo</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                const idx = sourcePickerSlot;
+                setSourcePickerSlot(null);
+                if (idx !== null) void handlePickMedia(idx, 'gallery');
+              }}
+              style={styles.actionOption}
+              accessibilityRole="button"
+            >
+              <Text style={styles.actionOptionText}>Choose from Gallery</Text>
             </Pressable>
           </Pressable>
         </Pressable>

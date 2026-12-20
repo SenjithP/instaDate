@@ -6,6 +6,7 @@ export const updateSettingsSchema = z.object({
       matches: z.boolean().optional(),
       invites: z.boolean().optional(),
       messages: z.boolean().optional(),
+      mutedMatchIds: z.array(z.string()).optional(),
     })
     .optional(),
   privacy: z

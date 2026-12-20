@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { iso1A2Code } from '@rapideditor/country-coder';
 import { env } from '../../config/env.js';
-import { logger } from '../../config/logger.js';
+import { logger, summarizeErrorForLog } from '../../config/logger.js';
 import {
   BadRequestError,
   ForbiddenError,
@@ -9,13 +10,27 @@ import {
 import { emergencyContactRepository } from '../emergencyContact/emergencyContact.repository.js';
 import { meetupsRepository } from '../meetups/meetups.repository.js';
 import { computeAge } from '../profile/profile.service.js';
+import { safetyRepository } from '../safety/safety.repository.js';
+import {
+  ensureLegacyEmergencyContactMigrated,
+  hasCompletedLegacyContactMigration,
+} from '../safety/safety.service.js';
 import { userRepository } from '../users/user.repository.js';
-import { sosRepository } from './sos.repository.js';
+import {
+  sosRepository,
+  type SosDeliveryStatus,
+  type SosDispatchedRecipient,
+} from './sos.repository.js';
 import type {
   CancelSosInput,
   TriggerSosInput,
   UpdateSosLocationInput,
 } from './sos.schemas.js';
+
+export interface AlertDeliveryResult {
+  providerMessageId?: string;
+  ackAt?: string;
+}
 
 export interface AlertDispatcher {
   sendSosAlert(params: {
@@ -23,12 +38,32 @@ export interface AlertDispatcher {
     contactName: string;
     userName: string;
     liveTrackingUrl: string;
-  }): Promise<void>;
+  }): Promise<AlertDeliveryResult | void>;
   sendSosCancelled(params: {
     toPhone: string;
     contactName: string;
     userName: string;
-  }): Promise<void>;
+  }): Promise<AlertDeliveryResult | void>;
+  sendSafeHomeNotification?(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    meetupId: string;
+  }): Promise<AlertDeliveryResult | void>;
+  sendTrustedContactOptIn?(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    confirmUrl: string;
+  }): Promise<AlertDeliveryResult | void>;
+  sendDatePlanShare?(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    spotName: string;
+    scheduledTime: string;
+    shareUrl: string;
+  }): Promise<AlertDeliveryResult | void>;
 }
 
 class DevLogAlertDispatcher implements AlertDispatcher {
@@ -63,9 +98,229 @@ class DevLogAlertDispatcher implements AlertDispatcher {
       '[DEV SOS CANCELLED] Emergency contact notified that SOS was cancelled'
     );
   }
+
+  async sendSafeHomeNotification(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    meetupId: string;
+  }): Promise<void> {
+    logger.info(
+      {
+        meetupId: params.meetupId,
+      },
+      '[DEV SAFE HOME] Safe-home notification logged in development mode (no real delivery)'
+    );
+  }
+
+  async sendTrustedContactOptIn(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    confirmUrl: string;
+  }): Promise<AlertDeliveryResult> {
+    logger.info(
+      {
+        toPhone: params.toPhone,
+        contactName: params.contactName,
+        confirmUrl: params.confirmUrl,
+      },
+      '[DEV OPT-IN] Trusted contact opt-in link logged in development mode'
+    );
+    return { ackAt: new Date().toISOString() };
+  }
+
+  async sendDatePlanShare(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    spotName: string;
+    scheduledTime: string;
+    shareUrl: string;
+  }): Promise<AlertDeliveryResult> {
+    logger.info(
+      {
+        toPhone: params.toPhone,
+        contactName: params.contactName,
+        shareUrl: params.shareUrl,
+      },
+      '[DEV SHARE DATE] Date plan link logged in development mode'
+    );
+    return { ackAt: new Date().toISOString() };
+  }
 }
 
-export const alertDispatcher: AlertDispatcher = new DevLogAlertDispatcher();
+export const SOS_LINK_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours default (PD-015)
+
+export const EMERGENCY_NUMBERS_BY_REGION: Readonly<Record<string, string>> = {
+  US: '911',
+  CA: '911',
+  MX: '911',
+  GB: '999',
+  UK: '999',
+  IE: '999',
+  AU: '000',
+  JP: '110',
+  IN: '112',
+  DE: '112',
+  FR: '112',
+  ES: '112',
+  IT: '112',
+  NL: '112',
+  SE: '112',
+  CH: '112',
+  AT: '112',
+  BE: '112',
+  DK: '112',
+  NO: '112',
+  FI: '112',
+  PT: '112',
+  PL: '112',
+  SG: '999',
+  MY: '999',
+  HK: '999',
+  AE: '999',
+  NZ: '111',
+  KR: '112',
+  BR: '190',
+};
+
+export function detectCountryFromCoords(lat: number, lng: number): string | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return iso1A2Code([lng, lat]) ?? null;
+}
+
+export function resolveEmergencyNumber(
+  regionCode?: string | null,
+  coords?: { lat?: number | null; lng?: number | null } | null
+): string | null {
+  if (regionCode && /^[A-Za-z]{2}$/.test(regionCode.trim())) {
+    return EMERGENCY_NUMBERS_BY_REGION[regionCode.trim().toUpperCase()] ?? null;
+  }
+  if (coords && typeof coords.lat === 'number' && typeof coords.lng === 'number') {
+    const detected = detectCountryFromCoords(coords.lat, coords.lng);
+    return detected ? (EMERGENCY_NUMBERS_BY_REGION[detected] ?? null) : null;
+  }
+  return null;
+}
+
+export function resolveEffectiveSosExpiresAt(event: {
+  expiresAt?: Date | null;
+  createdAt?: Date | null;
+}): Date | null {
+  if (event.expiresAt instanceof Date && Number.isFinite(event.expiresAt.getTime())) {
+    return event.expiresAt;
+  }
+  if (event.createdAt instanceof Date && Number.isFinite(event.createdAt.getTime())) {
+    return new Date(event.createdAt.getTime() + SOS_LINK_TTL_MS);
+  }
+  return null;
+}
+
+class TwilioAlertDispatcher implements AlertDispatcher {
+  private async sendSms(toPhone: string, body: string): Promise<AlertDeliveryResult> {
+    if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_MESSAGING_SERVICE_SID) {
+      throw new Error('SMS_PROVIDER_NOT_CONFIGURED');
+    }
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${env.TWILIO_ACCOUNT_SID}/Messages.json`;
+    const auth = Buffer.from(`${env.TWILIO_ACCOUNT_SID}:${env.TWILIO_AUTH_TOKEN}`).toString('base64');
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        To: toPhone,
+        Body: body,
+        MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      logger.error({ status: response.status, body: text }, 'Twilio SOS SMS delivery failed');
+      throw new Error(`TWILIO_SMS_FAILED_${response.status}`);
+    }
+    const payload = (await response.json().catch(() => ({}))) as { sid?: string };
+    return {
+      ...(payload.sid ? { providerMessageId: payload.sid } : {}),
+      ackAt: new Date().toISOString(),
+    };
+  }
+
+  async sendSosAlert(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    liveTrackingUrl: string;
+  }): Promise<AlertDeliveryResult> {
+    const body = `MeetNow SOS ALERT: ${params.userName} triggered an emergency alert. Track live location: ${params.liveTrackingUrl}`;
+    return this.sendSms(params.toPhone, body);
+  }
+
+  async sendSosCancelled(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+  }): Promise<AlertDeliveryResult> {
+    const body = `MeetNow Safety Update: ${params.userName} cancelled their SOS alert and marked themselves safe.`;
+    return this.sendSms(params.toPhone, body);
+  }
+
+  async sendSafeHomeNotification(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    meetupId: string;
+  }): Promise<AlertDeliveryResult> {
+    const body = `MeetNow Safety Update: ${params.userName} confirmed they arrived home safely.`;
+    return this.sendSms(params.toPhone, body);
+  }
+
+  async sendTrustedContactOptIn(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    confirmUrl: string;
+  }): Promise<AlertDeliveryResult> {
+    const body = `MeetNow Safety: ${params.userName} added you (${params.contactName}) as a trusted contact. Confirm opt-in to receive safety alerts: ${params.confirmUrl}`;
+    return this.sendSms(params.toPhone, body);
+  }
+
+  async sendDatePlanShare(params: {
+    toPhone: string;
+    contactName: string;
+    userName: string;
+    spotName: string;
+    scheduledTime: string;
+    shareUrl: string;
+  }): Promise<AlertDeliveryResult> {
+    const body = `MeetNow Safety Plan: ${params.userName} shared their date at ${params.spotName} (${params.scheduledTime}). View link: ${params.shareUrl}`;
+    return this.sendSms(params.toPhone, body);
+  }
+}
+
+function createDefaultAlertDispatcher(): AlertDispatcher {
+  if (env.hasSms) {
+    return new TwilioAlertDispatcher();
+  }
+  return new DevLogAlertDispatcher();
+}
+
+export let alertDispatcher: AlertDispatcher = createDefaultAlertDispatcher();
+
+export function isDevLogAlertDispatcher(): boolean {
+  return alertDispatcher instanceof DevLogAlertDispatcher;
+}
+
+export function setAlertDispatcherForTests(dispatcher: AlertDispatcher): void {
+  alertDispatcher = dispatcher;
+}
+
+export function resetAlertDispatcherForTests(): void {
+  alertDispatcher = createDefaultAlertDispatcher();
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -76,11 +331,168 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+export async function dispatchSosAlertsToConfirmedContacts(params: {
+  sosEventId: string;
+  userId: string;
+  userName: string;
+  liveTrackingUrl: string;
+  existingRecipients?: SosDispatchedRecipient[];
+}) {
+  const { sosEventId, userId, userName, liveTrackingUrl, existingRecipients = [] } = params;
+  const trustedContacts = await safetyRepository.listTrustedContacts(userId);
+  let confirmedContacts: Array<{
+    id: string;
+    name: string;
+    phoneE164: string;
+    source: 'EMERGENCY_CONTACT' | 'TRUSTED_CONTACT';
+  }> = trustedContacts
+    .filter((c) => c.consentStatus === 'CONFIRMED')
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      phoneE164: c.phoneE164,
+      source: 'TRUSTED_CONTACT',
+    }));
+
+  if (confirmedContacts.length === 0 && trustedContacts.length === 0) {
+    const migrated = await hasCompletedLegacyContactMigration(userId);
+    if (!migrated) {
+      const legacy = await emergencyContactRepository.findByUserId(userId);
+      if (legacy && legacy.consentConfirmed === true) {
+        confirmedContacts = [
+          {
+            id: legacy.id,
+            name: legacy.name,
+            phoneE164: legacy.phone,
+            source: 'EMERGENCY_CONTACT' as const,
+          },
+        ];
+      }
+    }
+  }
+
+  const alreadySentByKey = new Map<string, SosDispatchedRecipient>();
+  for (const r of existingRecipients) {
+    if (r.status === 'SENT') {
+      alreadySentByKey.set(r.contactId ?? r.phoneE164, r);
+    }
+  }
+
+  const pendingToDispatch = confirmedContacts.filter(
+    (c) => !alreadySentByKey.has(c.id) && !alreadySentByKey.has(c.phoneE164)
+  );
+
+  let deliveryStatus: SosDeliveryStatus =
+    confirmedContacts.length === 0 ? 'NO_CONTACTS' : 'PENDING';
+  const updatedRecipients: SosDispatchedRecipient[] = [...alreadySentByKey.values()];
+  let latestAckAt: Date | undefined = updatedRecipients
+    .map((r) => r.ackAt)
+    .find((d): d is Date => d instanceof Date);
+
+  if (confirmedContacts.length > 0) {
+    if (env.isProduction && isDevLogAlertDispatcher()) {
+      logger.error(
+        { userId, sosEventId, trustedContactsCount: confirmedContacts.length },
+        'SOS alert provider not configured in production; cannot claim SENT'
+      );
+      deliveryStatus = 'PROVIDER_UNCONFIGURED';
+      for (const c of pendingToDispatch) {
+        updatedRecipients.push({
+          contactId: c.id,
+          name: c.name,
+          phoneE164: c.phoneE164,
+          source: c.source,
+          status: 'FAILED',
+          errorCode: 'PROVIDER_UNCONFIGURED',
+        });
+      }
+    } else if (pendingToDispatch.length > 0) {
+      const results = await Promise.allSettled(
+        pendingToDispatch.map(async (c) => {
+          const res = await alertDispatcher.sendSosAlert({
+            toPhone: c.phoneE164,
+            contactName: c.name,
+            userName,
+            liveTrackingUrl,
+          });
+          return { contact: c, res };
+        })
+      );
+      for (let i = 0; i < pendingToDispatch.length; i += 1) {
+        const r = results[i]!;
+        const c = pendingToDispatch[i]!;
+        if (r.status === 'fulfilled') {
+          const ackDate = r.value.res?.ackAt ? new Date(r.value.res.ackAt) : new Date();
+          latestAckAt = ackDate;
+          updatedRecipients.push({
+            contactId: c.id,
+            name: c.name,
+            phoneE164: c.phoneE164,
+            source: c.source,
+            status: 'SENT',
+            ...(r.value.res?.providerMessageId
+              ? { providerMessageId: r.value.res.providerMessageId }
+              : {}),
+            ackAt: ackDate,
+          });
+        } else {
+          logger.error(
+            { ...summarizeErrorForLog(r.reason), userId, contactId: c.id, sosEventId },
+            'SOS alert provider dispatch failed'
+          );
+          updatedRecipients.push({
+            contactId: c.id,
+            name: c.name,
+            phoneE164: c.phoneE164,
+            source: c.source,
+            status: 'FAILED',
+            errorCode: r.reason instanceof Error ? r.reason.message : 'PROVIDER_FAILED',
+          });
+        }
+      }
+    }
+
+    const sentCount = updatedRecipients.filter((r) => r.status === 'SENT').length;
+    const failedCount = updatedRecipients.filter((r) => r.status === 'FAILED').length;
+    if (deliveryStatus !== 'PROVIDER_UNCONFIGURED') {
+      if (sentCount > 0 && failedCount > 0) {
+        deliveryStatus = 'PARTIAL';
+      } else if (sentCount > 0) {
+        deliveryStatus = isDevLogAlertDispatcher() ? 'DEV_LOGGED' : 'SENT';
+      } else {
+        deliveryStatus = 'PROVIDER_FAILED';
+      }
+    }
+  }
+
+  const updatedEvent = await sosRepository.setDispatchedRecipients(
+    sosEventId,
+    updatedRecipients,
+    deliveryStatus,
+    latestAckAt
+  );
+
+  const sentRecipients = updatedRecipients.filter((r) => r.status === 'SENT');
+  const failedRecipients = updatedRecipients.filter((r) => r.status === 'FAILED');
+  const alertDispatched = sentRecipients.length > 0;
+
+  return {
+    sosEvent: updatedEvent,
+    alertDispatched,
+    deliveryStatus,
+    ackAt: latestAckAt?.toISOString() ?? null,
+    dispatchedCount: sentRecipients.length,
+    failedCount: failedRecipients.length,
+    trustedContactsCount: confirmedContacts.length,
+    succeededContacts: sentRecipients,
+    failedContacts: failedRecipients,
+  };
+}
+
 export const sosService = {
   async trigger(userId: string, input: TriggerSosInput) {
-    const [user, contact, meetup] = await Promise.all([
+    const [user, meetup] = await Promise.all([
       userRepository.findById(userId),
-      emergencyContactRepository.findByUserId(userId),
       input.meetupId
         ? meetupsRepository.findById(input.meetupId)
         : Promise.resolve(null),
@@ -97,33 +509,98 @@ export const sosService = {
     }
 
     const trackingToken = randomBytes(24).toString('hex');
+    const hasCoords = input.lat !== undefined && input.lng !== undefined;
     const event = await sosRepository.createEvent({
       userId,
+      source: 'DATE_MODE',
       ...(meetup ? { meetupId: meetup.id } : {}),
       ...(partnerUserId ? { partnerUserId } : {}),
       trackingToken,
-      lat: input.lat,
-      lng: input.lng,
+      ...(input.lat !== undefined ? { lat: input.lat } : {}),
+      ...(input.lng !== undefined ? { lng: input.lng } : {}),
+      ...(input.locationUnavailable || !hasCoords ? { locationUnavailable: true } : {}),
+      expiresAt: new Date(Date.now() + SOS_LINK_TTL_MS),
     });
 
     const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
     const liveTrackingUrl = `${baseUrl}/sos/live/${trackingToken}`;
 
-    let alertDispatched = false;
-    if (contact) {
-      await alertDispatcher.sendSosAlert({
-        toPhone: contact.phone,
-        contactName: contact.name,
-        userName: user.displayName ?? 'Your contact',
-        liveTrackingUrl,
-      });
-      alertDispatched = true;
-    }
+    const dispatchResult = await dispatchSosAlertsToConfirmedContacts({
+      sosEventId: event.id,
+      userId,
+      userName: user.displayName ?? 'Your contact',
+      liveTrackingUrl,
+    });
 
     return {
-      sosEvent: event,
+      sosEvent: dispatchResult.sosEvent ?? event,
       liveTrackingUrl,
-      alertDispatched,
+      alertDispatched: dispatchResult.alertDispatched,
+      deliveryStatus: dispatchResult.deliveryStatus,
+      ackAt: dispatchResult.ackAt,
+      dispatchedCount: dispatchResult.dispatchedCount,
+      failedCount: dispatchResult.failedCount,
+      trustedContactsCount: dispatchResult.trustedContactsCount,
+      failedRecipients: dispatchResult.failedContacts.map((c) => ({
+        id: c.contactId ?? '',
+        name: c.name,
+        phone: c.phoneE164,
+      })),
+      emergencyNumber: resolveEmergencyNumber(
+        undefined,
+        input.lat != null && input.lng != null ? { lat: input.lat, lng: input.lng } : null
+      ),
+    };
+  },
+
+  async retry(userId: string, sosId: string) {
+    const existing = await sosRepository.findById(sosId);
+    if (!existing) {
+      throw new NotFoundError('SOS event not found', 'SOS_NOT_FOUND');
+    }
+    if (existing.userId !== userId) {
+      throw new ForbiddenError('Not authorized for this SOS event', 'FORBIDDEN');
+    }
+    if (existing.status !== 'ACTIVE') {
+      throw new BadRequestError('Cannot retry an inactive SOS event', 'SOS_INACTIVE');
+    }
+    const effectiveExpiresAt = resolveEffectiveSosExpiresAt(existing);
+    if (!effectiveExpiresAt || effectiveExpiresAt.getTime() <= Date.now()) {
+      throw new BadRequestError('SOS tracking link has expired', 'SOS_INACTIVE');
+    }
+
+    const user = await userRepository.findById(userId);
+    const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
+    const liveTrackingUrl = `${baseUrl}/sos/live/${existing.trackingToken}`;
+
+    const dispatchResult = await dispatchSosAlertsToConfirmedContacts({
+      sosEventId: existing.id,
+      userId,
+      userName: user?.displayName ?? 'Your contact',
+      liveTrackingUrl,
+      existingRecipients: existing.dispatchedRecipients ?? [],
+    });
+
+    return {
+      sosEvent: dispatchResult.sosEvent ?? existing,
+      liveTrackingUrl,
+      alertDispatched: dispatchResult.alertDispatched,
+      deliveryStatus: dispatchResult.deliveryStatus,
+      ackAt: dispatchResult.ackAt,
+      dispatchedCount: dispatchResult.dispatchedCount,
+      failedCount: dispatchResult.failedCount,
+      trustedContactsCount: dispatchResult.trustedContactsCount,
+      failedRecipients: dispatchResult.failedContacts.map((c) => ({
+        id: c.contactId ?? '',
+        name: c.name,
+        phone: c.phoneE164,
+      })),
+      emergencyNumber: resolveEmergencyNumber(
+        undefined,
+        existing.latestLat != null && existing.latestLng != null
+          ? { lat: existing.latestLat, lng: existing.latestLng }
+          : null
+      ),
     };
   },
 
@@ -145,6 +622,13 @@ export const sosService = {
         'SOS_INACTIVE'
       );
     }
+    const effectiveExpiresAt = resolveEffectiveSosExpiresAt(existing);
+    if (!effectiveExpiresAt || effectiveExpiresAt.getTime() <= Date.now()) {
+      throw new BadRequestError(
+        'SOS tracking link has expired',
+        'SOS_INACTIVE'
+      );
+    }
 
     const updated = await sosRepository.appendLocation(
       sosId,
@@ -154,7 +638,72 @@ export const sosService = {
     return { sosEvent: updated };
   },
 
+  async getActiveForUser(
+    userId: string,
+    source?: 'DATE_MODE' | 'SAFETY_CENTER'
+  ) {
+    const [active, user] = await Promise.all([
+      sosRepository.findActiveByUserId(userId, source),
+      userRepository.findById(userId).catch(() => null),
+    ]);
+    const valid = active.filter((e) => {
+      const exp = resolveEffectiveSosExpiresAt(e);
+      return Boolean(exp && exp.getTime() > Date.now());
+    });
+    const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
+    return {
+      activeSos: valid.map((e) => {
+        const emergencyNumber = resolveEmergencyNumber(
+          undefined,
+          e.latestLat != null && e.latestLng != null ? { lat: e.latestLat, lng: e.latestLng } : null
+        );
+        const recipients = Array.isArray(e.dispatchedRecipients) ? e.dispatchedRecipients : [];
+        const dispatchedCount = recipients.filter((r) => r.status !== 'FAILED' && r.status !== 'PENDING').length;
+        const failedCount = recipients.filter((r) => r.status === 'FAILED').length;
+        const deliveryStatus =
+          e.deliveryStatus ??
+          (recipients.length === 0
+            ? 'NO_CONTACTS'
+            : failedCount > 0 && dispatchedCount > 0
+              ? 'PARTIAL'
+              : failedCount > 0
+                ? 'PROVIDER_FAILED'
+                : 'SENT');
+        const failedRecipients = recipients
+          .filter((r) => r.status === 'FAILED' || r.status === 'PENDING')
+          .map((r) => ({
+            id: r.contactId ?? '',
+            name: r.name,
+            phone: r.phoneE164,
+          }));
+        return {
+          id: e.id,
+          meetupId: e.meetupId ?? null,
+          source: e.source ?? 'DATE_MODE',
+          status: e.status,
+          locationUnavailable: Boolean(e.locationUnavailable),
+          deliveryStatus,
+          ackAt: e.ackAt ? e.ackAt.toISOString() : null,
+          dispatchedCount,
+          failedCount,
+          failedRecipients,
+          liveTrackingUrl: `${baseUrl}/sos/live/${e.trackingToken}`,
+          emergencyNumber,
+          expiresAt: e.expiresAt?.toISOString() ?? null,
+          createdAt: e.createdAt.toISOString(),
+        };
+      }),
+    };
+  },
+
   async cancel(userId: string, input: CancelSosInput) {
+    if (input.sosId) {
+      const target = await sosRepository.findById(input.sosId);
+      if (target && target.userId !== userId) {
+        throw new ForbiddenError('Not authorized to cancel this SOS event', 'FORBIDDEN');
+      }
+    }
+
     const cancelled = await sosRepository.cancelActiveForUser(
       userId,
       input.sosId
@@ -163,22 +712,75 @@ export const sosService = {
       throw new NotFoundError('No active SOS event found', 'SOS_NOT_FOUND');
     }
 
-    const [user, contact] = await Promise.all([
+    const [user, trustedContacts, emergencyContact] = await Promise.all([
       userRepository.findById(userId),
+      safetyRepository.listTrustedContacts(userId),
       emergencyContactRepository.findByUserId(userId),
     ]);
 
-    if (contact) {
-      await alertDispatcher.sendSosCancelled({
-        toPhone: contact.phone,
-        contactName: contact.name,
-        userName: user?.displayName ?? 'Your contact',
-      });
+    const trustedById = new Map(trustedContacts.map((c) => [c.id, c]));
+    let cancellationNotificationsAttempted = 0;
+    let cancellationNotificationsSent = 0;
+    let cancellationNotificationsFailed = 0;
+
+    for (const evt of cancelled) {
+      let recipientsToNotify: Array<{ name: string; phoneE164: string }> = [];
+      if (Array.isArray(evt.dispatchedRecipients)) {
+        recipientsToNotify = evt.dispatchedRecipients
+          .filter((r) => {
+            if (r.status === 'FAILED' || r.status === 'PENDING') {
+              return false;
+            }
+            if (r.source === 'TRUSTED_CONTACT' && r.contactId) {
+              const current = trustedById.get(r.contactId);
+              if (
+                current &&
+                (current.consentStatus === 'DECLINED' ||
+                  current.consentStatus === 'REVOKED')
+              ) {
+                return false;
+              }
+            }
+            return true;
+          })
+          .map((r) => ({ name: r.name, phoneE164: r.phoneE164 }));
+      } else if (evt.source !== 'SAFETY_CENTER' && emergencyContact) {
+        recipientsToNotify = [
+          { name: emergencyContact.name, phoneE164: emergencyContact.phone },
+        ];
+      }
+
+      if (recipientsToNotify.length > 0 && !(env.isProduction && isDevLogAlertDispatcher())) {
+        const results = await Promise.allSettled(
+          recipientsToNotify.map((r) =>
+            alertDispatcher.sendSosCancelled({
+              toPhone: r.phoneE164,
+              contactName: r.name,
+              userName: user?.displayName ?? 'Your contact',
+            })
+          )
+        );
+        cancellationNotificationsAttempted += results.length;
+        for (const r of results) {
+          if (r.status === 'fulfilled') {
+            cancellationNotificationsSent += 1;
+          } else {
+            logger.error(
+              { ...summarizeErrorForLog(r.reason), userId, sosEventId: evt.id },
+              'SOS cancellation notification provider dispatch failed'
+            );
+            cancellationNotificationsFailed += 1;
+          }
+        }
+      }
     }
 
     return {
       cancelledCount: cancelled.length,
-      sosEvents: cancelled,
+      cancellationNotificationsAttempted,
+      cancellationNotificationsSent,
+      cancellationNotificationsFailed,
+      sosEvents: cancelled.map(({ dispatchedRecipients: _omit, ...rest }) => rest),
     };
   },
 
@@ -196,7 +798,28 @@ export const sosService = {
 <body style="font-family:system-ui,sans-serif;background:#111827;color:#f9fafb;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
   <div style="max-width:440px;text-align:center;">
     <h1 style="color:#f87171;">SOS Link Not Found</h1>
-    <p>This live safety tracking link is invalid or has expired.</p>
+    <p>This live safety tracking link is invalid.</p>
+  </div>
+</body>
+</html>`,
+      };
+    }
+
+    const effectiveExpiresAt = resolveEffectiveSosExpiresAt(event);
+    if (
+      event.status !== 'ACTIVE' ||
+      !effectiveExpiresAt ||
+      effectiveExpiresAt.getTime() <= Date.now()
+    ) {
+      return {
+        statusCode: 410,
+        html: `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SOS Tracking Revoked</title></head>
+<body style="font-family:system-ui,sans-serif;background:#111827;color:#f9fafb;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
+  <div style="max-width:440px;text-align:center;">
+    <h1 style="color:#34d399;">SOS Link Ended</h1>
+    <p>This live safety tracking link has been revoked or cancelled.</p>
   </div>
 </body>
 </html>`,
@@ -212,8 +835,18 @@ export const sosService = {
 
     const userName = escapeHtml(user?.displayName ?? 'InstaDate User');
     const userPhone = user?.phoneE164 ? escapeHtml(user.phoneE164) : '';
+    const hasCoords = event.latestLat != null && event.latestLng != null;
+    const emergencyNum = resolveEmergencyNumber(
+      undefined,
+      hasCoords ? { lat: event.latestLat ?? null, lng: event.latestLng ?? null } : null
+    );
     const isActive = event.status === 'ACTIVE';
-    const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(`${event.latestLat},${event.latestLng}`)}`;
+    const mapsUrl = hasCoords
+      ? `https://maps.google.com/?q=${encodeURIComponent(`${event.latestLat},${event.latestLng}`)}`
+      : '';
+    const deliveryLabel = escapeHtml(event.deliveryStatus ?? 'PENDING');
+    const ackLabel = event.ackAt ? escapeHtml(event.ackAt.toISOString()) : null;
+    const expiresLabel = escapeHtml(effectiveExpiresAt.toISOString());
 
     let partnerSection = '';
     if (partner) {
@@ -256,19 +889,20 @@ export const sosService = {
       <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">${isActive ? 'EMERGENCY SOS ACTIVE' : 'SOS CANCELLED / SAFE'}</div>
       <div style="font-size:22px;font-weight:800;margin-top:6px;">${userName}</div>
       <div style="font-size:13px;opacity:0.95;margin-top:4px;">Auto-refreshes every 30 seconds · Last update: ${escapeHtml(event.updatedAt.toISOString())}</div>
+      <div style="font-size:12px;opacity:0.9;margin-top:4px;">Delivery status: ${deliveryLabel}${ackLabel ? ` (ACK: ${ackLabel})` : ''} · Link expires: ${expiresLabel}</div>
     </div>
 
     <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin-top:16px;">
       <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:#6b7280;">Latest Live Location</div>
-      <div style="font-size:16px;font-weight:600;margin-top:6px;">${event.latestLat.toFixed(6)}, ${event.latestLng.toFixed(6)}</div>
-      <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:10px;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;">Open Map Pin</a>
+      ${hasCoords ? `<div style="font-size:16px;font-weight:600;margin-top:6px;">${event.latestLat!.toFixed(6)}, ${event.latestLng!.toFixed(6)}</div>
+      <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:10px;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600;font-size:14px;">Open Map Pin</a>` : `<div style="font-size:16px;font-weight:600;margin-top:6px;color:#b45309;">Location unavailable (GPS signal not captured)</div>`}
     </div>
 
     ${partnerSection}
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;">
       ${userPhone ? `<a href="tel:${userPhone}" style="display:block;text-align:center;background:#111827;color:#ffffff;text-decoration:none;padding:14px;border-radius:12px;font-weight:700;">Call ${userName}</a>` : `<div style="background:#e5e7eb;color:#4b5563;text-align:center;padding:14px;border-radius:12px;font-weight:600;">No Phone Listed</div>`}
-      <a href="tel:112" style="display:block;text-align:center;background:#b91c1c;color:#ffffff;text-decoration:none;padding:14px;border-radius:12px;font-weight:700;">Call 112 Emergency</a>
+      ${emergencyNum ? `<a href="tel:${emergencyNum}" style="display:block;text-align:center;background:#b91c1c;color:#ffffff;text-decoration:none;padding:14px;border-radius:12px;font-weight:700;">Call ${emergencyNum} Emergency</a>` : `<div style="background:#b91c1c;color:#ffffff;text-align:center;padding:14px;border-radius:12px;font-weight:700;">Dial Local Emergency Services</div>`}
     </div>
   </div>
 </body>

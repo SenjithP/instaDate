@@ -1,11 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { env } from '../config/env.js';
-import { logger } from '../config/logger.js';
+import { logger, redactUrlForLog, summarizeErrorForLog } from '../config/logger.js';
 import { AppError, NotFoundError } from '../utils/errors.js';
 
 export function notFoundHandler(req: Request, _res: Response, next: NextFunction): void {
-  next(new NotFoundError(`Route ${req.method} ${req.originalUrl} not found`, 'ROUTE_NOT_FOUND'));
+  next(
+    new NotFoundError(
+      `Route ${req.method} ${redactUrlForLog(req.originalUrl) ?? req.originalUrl} not found`,
+      'ROUTE_NOT_FOUND'
+    )
+  );
 }
 
 export function errorHandler(
@@ -21,9 +26,9 @@ export function errorHandler(
 
   if (err instanceof AppError) {
     if (err.statusCode >= 500) {
-      logger.error({ err, requestId }, err.message);
+      logger.error({ requestId, code: err.code, status: err.statusCode }, 'Request failed');
     } else {
-      logger.warn({ err, requestId, code: err.code }, err.message);
+      logger.warn({ requestId, code: err.code }, 'Request rejected');
     }
 
     res.status(err.statusCode).json({
@@ -64,6 +69,18 @@ export function errorHandler(
     return;
   }
 
+  if (err instanceof Error && (err.name === 'CastError' || err.name === 'ValidationError')) {
+    res.status(400).json({ success: false, requestId,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid request data.' } });
+    return;
+  }
+
+  if (err instanceof Error && 'type' in err && err.type === 'entity.too.large') {
+    res.status(413).json({ success: false, requestId,
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request too large. Reduce the size and retry.' } });
+    return;
+  }
+
   // MongoDB duplicate key (E11000)
   if (
     typeof err === 'object' &&
@@ -82,7 +99,7 @@ export function errorHandler(
     return;
   }
 
-  logger.error({ err, requestId }, 'Unhandled server error');
+  logger.error({ ...summarizeErrorForLog(err), requestId }, 'Unhandled server error');
 
   res.status(500).json({
     success: false,

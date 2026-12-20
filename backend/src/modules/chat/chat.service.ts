@@ -1,5 +1,6 @@
 import { emitToMatch, emitToUser } from '../../realtime/socket.js';
 import { sendExpoPushNotification } from '../../services/pushNotifications.js';
+import { datePlanRepository } from '../dates/datePlan.repository.js';
 import { matchesRepository } from '../matches/matches.repository.js';
 import { ensureActiveMatch, matchesService } from '../matches/matches.service.js';
 import { userRepository } from '../users/user.repository.js';
@@ -48,6 +49,18 @@ export const chatService = {
       allMatches.map(async (match) => {
         const { lastMessage, unreadCount } =
           await chatRepository.getLastMessageAndUnreadCount(match.id, userId);
+
+        // Phase 9B: surface actual scheduled date info for planned dates
+        let scheduledTime: string | undefined;
+        let venueName: string | undefined;
+        if (match.status === 'INVITE_SENT' || match.status === 'CONFIRMED') {
+          const plan = await datePlanRepository.findActiveByMatchId(match.id);
+          if (plan) {
+            scheduledTime = plan.scheduledFor.toISOString();
+            venueName = plan.venue?.name;
+          }
+        }
+
         return {
           matchId: match.id,
           status: match.status,
@@ -62,6 +75,8 @@ export const chatService = {
                 createdAt: lastMessage.createdAt.toISOString(),
               }
             : null,
+          ...(scheduledTime ? { scheduledTime } : {}),
+          ...(venueName ? { venueName } : {}),
         };
       })
     );
@@ -76,6 +91,11 @@ export const chatService = {
   ) {
     await ensureActiveMatch(matchId, userId);
     await chatRepository.markMatchRead(matchId, userId);
+    emitToMatch(matchId, 'read_receipt', {
+      matchId,
+      userId,
+      readAt: new Date().toISOString(),
+    });
     const result = await chatRepository.listMessages(matchId, options);
     return {
       messages: result.messages.map((m) => ({
@@ -92,24 +112,51 @@ export const chatService = {
     };
   },
 
-  async sendMessage(userId: string, matchId: string, text: string) {
+  async sendMessage(
+    userId: string,
+    matchId: string,
+    text: string,
+    clientMessageId?: string
+  ) {
     const match = await ensureActiveMatch(matchId, userId);
     const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
+
+    if (clientMessageId) {
+      const existing = await chatRepository.findByClientMessageId(
+        matchId,
+        userId,
+        clientMessageId
+      );
+      if (existing) {
+        const sender = await userRepository.findById(userId);
+        return {
+          id: existing.id,
+          matchId: existing.matchId,
+          senderId: existing.senderId,
+          senderName: sender?.displayName ?? 'New message',
+          text: existing.text,
+          readBy: existing.readBy,
+          safetyWarning: existing.safetyWarning,
+          ...(existing.safetyReason ? { safetyReason: existing.safetyReason } : {}),
+          createdAt: existing.createdAt.toISOString(),
+        };
+      }
+    }
+
     const risk = detectChatSafetyRisk(text);
 
-    const [message, sender, peer] = await Promise.all([
+    const [{ message, created }, sender, peer] = await Promise.all([
       chatRepository.createMessage({
         matchId,
         senderId: userId,
         text,
+        ...(clientMessageId ? { clientMessageId } : {}),
         safetyWarning: risk.safetyWarning,
         ...(risk.safetyReason ? { safetyReason: risk.safetyReason } : {}),
       }),
       userRepository.findById(userId),
       userRepository.findById(peerId),
     ]);
-
-    await matchesRepository.markFirstMessageSent(matchId);
 
     const senderName = sender?.displayName ?? 'New message';
     const payload = {
@@ -124,10 +171,19 @@ export const chatService = {
       createdAt: message.createdAt.toISOString(),
     };
 
+    if (!created) {
+      return payload;
+    }
+
+    await matchesRepository.markFirstMessageSent(matchId);
+
     emitToMatch(matchId, 'new_message', payload);
     emitToUser(peerId, 'new_message', payload);
 
-    if (peer?.pushToken && peer.settings?.notifications?.messages !== false) {
+    const mutedMatchIds = peer?.settings?.notifications?.mutedMatchIds ?? [];
+    const isMuted = mutedMatchIds.includes(matchId);
+
+    if (peer?.pushToken && peer.settings?.notifications?.messages !== false && !isMuted) {
       void sendExpoPushNotification({
         pushToken: peer.pushToken,
         title: senderName,

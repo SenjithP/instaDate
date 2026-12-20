@@ -1,10 +1,18 @@
 import mongoose, { Schema, type InferSchemaType } from 'mongoose';
 
+// Keep issuance independent of challenge TTL cleanup. The unique key also serializes
+// concurrent requests handled by different application workers.
+const issuanceSchema = new Schema({
+  _id: { type: String, required: true },
+  until: { type: Date, required: true, expires: 0 },
+}, { versionKey: false });
+export const OtpIssuanceModel = mongoose.model('OtpIssuance', issuanceSchema);
+
 const authChallengeSchema = new Schema(
   {
     channel: {
       type: String,
-      enum: ['whatsapp', 'email'],
+      enum: ['whatsapp', 'email', 'phone_sms', 'password_reset'],
       required: true,
     },
     target: {

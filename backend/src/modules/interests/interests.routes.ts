@@ -14,6 +14,14 @@ export function createInterestsRouter(): Router {
   const { verificationLimiter } = createRateLimiters();
 
   router.use(authGuard);
+  router.get(
+    '/pending',
+    asyncHandler(interestsController.listPendingSent)
+  );
+  router.get(
+    '/:id',
+    asyncHandler(interestsController.getInterestStatus)
+  );
   router.post(
     '/',
     verificationLimiter,
@@ -24,6 +32,14 @@ export function createInterestsRouter(): Router {
     '/:id/respond',
     validate({ body: respondInterestSchema }),
     asyncHandler(interestsController.respondToInterest)
+  );
+  router.post(
+    '/:id/withdraw',
+    asyncHandler(interestsController.withdrawInterest)
+  );
+  router.delete(
+    '/:id',
+    asyncHandler(interestsController.withdrawInterest)
   );
 
   return router;

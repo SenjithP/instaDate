@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { NotFoundError } from '../../utils/errors.js';
+import { alertDispatcher, isDevLogAlertDispatcher } from '../sos/sos.service.js';
+import { userRepository } from '../users/user.repository.js';
 import { emergencyContactRepository } from './emergencyContact.repository.js';
 import type { UpsertEmergencyContactInput } from './emergencyContact.schemas.js';
 
@@ -26,7 +28,7 @@ export const emergencyContactService = {
 
   async saveContact(userId: string, input: UpsertEmergencyContactInput) {
     const consentToken = randomBytes(16).toString('hex');
-    const contact = await emergencyContactRepository.upsertForUser({
+    const saved = await emergencyContactRepository.upsertForUser({
       userId,
       name: input.name,
       phone: input.phone,
@@ -34,19 +36,30 @@ export const emergencyContactService = {
       consentToken,
     });
 
-    const confirmUrl = `${env.SOS_TRACKING_BASE_URL}/api/v1/emergency-contact/confirm/${consentToken}`;
-    logger.info(
-      { userId, phone: input.phone, confirmUrl },
-      'Emergency contact opt-in confirmation link generated'
-    );
+    const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
+    const confirmUrl = `${baseUrl}/api/v1/emergency-contact/confirm/${consentToken}`;
+    const user = await userRepository.findById(userId).catch(() => null);
+
+    if (!(env.isProduction && isDevLogAlertDispatcher())) {
+      await alertDispatcher
+        .sendTrustedContactOptIn?.({
+          toPhone: saved.phone,
+          contactName: saved.name,
+          userName: user?.displayName ?? 'Your InstaDate contact',
+          confirmUrl,
+        })
+        .catch((err) => {
+          logger.error({ err, userId }, 'Emergency contact opt-in SMS delivery failed');
+        });
+    }
 
     return {
       contact: {
-        id: contact.id,
-        name: contact.name,
-        phone: contact.phone,
-        ...(contact.relation ? { relation: contact.relation } : {}),
-        consentConfirmed: contact.consentConfirmed,
+        id: saved.id,
+        name: saved.name,
+        phone: saved.phone,
+        ...(saved.relation ? { relation: saved.relation } : {}),
+        consentConfirmed: saved.consentConfirmed,
       },
       ...(env.isProduction ? {} : { devConfirmUrl: confirmUrl, consentToken }),
     };

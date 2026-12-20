@@ -1,3 +1,4 @@
+import { approveTestAccount } from './support/approvedVerification.js';
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -5,6 +6,12 @@ import { after, before, describe, it } from 'node:test';
 import { runAllProximityJobs } from '../src/jobs/proximityJobs.js';
 import { interestsRepository } from '../src/modules/interests/interests.repository.js';
 import { matchesRepository } from '../src/modules/matches/matches.repository.js';
+import {
+  resetPlaceValidatorForTests,
+  resetPlacesServiceForTests,
+  setPlaceValidatorForTests,
+  setPlacesServiceForTests,
+} from '../src/modules/meetups/meetups.service.js';
 import { userRepository } from '../src/modules/users/user.repository.js';
 import { createApp } from '../src/server.js';
 
@@ -117,6 +124,13 @@ async function createOnboardedUser(opts: {
   });
   assert.equal(basic.status, 200);
 
+  const rules = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rules.status, 200);
+
   const media = await requestJson('/api/v1/profile/media-prompts', {
     method: 'PATCH',
     token,
@@ -127,6 +141,7 @@ async function createOnboardedUser(opts: {
   });
   assert.equal(media.status, 200);
 
+  if (opts.verified !== false) await approveTestAccount(userId);
   const perms = await requestJson('/api/v1/profile/permissions-complete', {
     method: 'PATCH',
     token,
@@ -135,12 +150,21 @@ async function createOnboardedUser(opts: {
       coordinates: { latitude: 12.9716, longitude: 77.5946 },
     },
   });
-  assert.equal(perms.status, 200);
+  assert.equal(perms.status, opts.verified === false ? 403 : 200);
+
+  const rulesRes = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rulesRes.status, 200);
 
   if (opts.verified !== false) {
     await userRepository.updateById(userId, {
       isPhotoVerified: true,
       photoVerifiedAt: new Date(),
+      isAgeVerified: true,
+      ageVerifiedAt: new Date(),
     });
   }
 
@@ -187,7 +211,7 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
     };
     assert.equal(errObj.code, 'PREREQUISITES_INCOMPLETE');
     assert.ok(errObj.details.missing.includes('photoVerification'));
-    assert.ok(errObj.details.missing.includes('emergencyContact'));
+    assert.ok(!errObj.details.missing.includes('emergencyContact'));
 
     // 2. Emergency contact + opt-in confirmation
     const ecPost = await requestJson('/api/v1/emergency-contact', {
@@ -217,21 +241,46 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
       true
     );
 
-    // 3. KYC submission stores metadata only
-    const kycRes = await requestJson('/api/v1/profile/kyc/submit', {
-      method: 'POST',
-      token: unverified.token,
-      body: { docType: 'PASSPORT', consentAccepted: true },
+    // 3. KYC submission stores metadata only (using isolated test provider fixture)
+    const { setKycProvider } = await import('../src/modules/kyc/kyc.service.js');
+    setKycProvider({
+      providerName: 'test-kyc-fixture',
+      async verifyDocument() {
+        return { result: 'VERIFIED', reviewedAt: new Date() };
+      },
     });
+    let kycRes;
+    try {
+      kycRes = await requestJson('/api/v1/profile/kyc/submit', {
+        method: 'POST',
+        token: unverified.token,
+        body: { docType: 'PASSPORT', consentAccepted: true },
+      });
+    } finally {
+      setKycProvider(null);
+    }
     assert.equal(kycRes.status, 200);
     const kycData = kycRes.json.data as { docType: string; result: string };
     assert.equal(kycData.docType, 'PASSPORT');
     assert.equal(kycData.result, 'VERIFIED');
 
-    // Mark photo verified and start discovery
+    // Mark photo verified + Phase 6 preferences, update fresh location, and start discovery
     await userRepository.updateById(unverified.userId, {
       isPhotoVerified: true,
       photoVerifiedAt: new Date(),
+      intentions: ['Casual'],
+      relationshipStructure: 'Monogamous',
+      reciprocalPreferences: ['Monogamous', 'Open to either'],
+    });
+    await requestJson('/api/v1/location/update', {
+      method: 'POST',
+      token: unverified.token,
+      body: {
+        latitude: 12.9716,
+        longitude: 77.5946,
+        accuracyMeters: 15,
+        capturedAt: new Date().toISOString(),
+      },
     });
 
     const startRes = await requestJson('/api/v1/discovery/start', {
@@ -246,13 +295,6 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
     assert.ok(startData.session.id);
     assert.equal(startData.session.vibe, 'Coffee now');
     assert.equal(startData.session.verifiedOnly, true);
-
-    const extendRes = await requestJson('/api/v1/discovery/extend', {
-      method: 'POST',
-      token: unverified.token,
-      body: {},
-    });
-    assert.equal(extendRes.status, 200);
 
     const notifyRes = await requestJson('/api/v1/discovery/notify-me', {
       method: 'POST',
@@ -295,12 +337,49 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
       interestedIn: 'Women',
     });
 
+    // Coordinates (PD-005: validate location BEFORE activating discovery):
+    // Alice: (12.9716, 77.5946)
+    // Bob: ~350m north -> +0.00315 deg lat
+    // Far User: ~1.5km north -> +0.0135 deg lat (excluded >500m)
+    // Too Close User: ~50m north -> +0.00045 deg lat (excluded <200m)
+    const capturedAt = new Date().toISOString();
+    await requestJson('/api/v1/location/update', {
+      method: 'POST',
+      token: alice.token,
+      body: { latitude: 12.9716, longitude: 77.5946, accuracyMeters: 15, capturedAt },
+    });
+    await requestJson('/api/v1/location/update', {
+      method: 'POST',
+      token: bob.token,
+      body: { latitude: 12.97475, longitude: 77.5946, accuracyMeters: 15, capturedAt },
+    });
+    await requestJson('/api/v1/location/update', {
+      method: 'POST',
+      token: farUser.token,
+      body: { latitude: 12.9851, longitude: 77.5946, accuracyMeters: 15, capturedAt },
+    });
+    await requestJson('/api/v1/location/update', {
+      method: 'POST',
+      token: tooCloseUser.token,
+      body: { latitude: 12.97205, longitude: 77.5946, accuracyMeters: 15, capturedAt },
+    });
+
     for (const u of [alice, bob, farUser, tooCloseUser]) {
-      await requestJson('/api/v1/emergency-contact', {
+      await userRepository.updateById(u.userId, {
+        intentions: ['Casual'],
+        relationshipStructure: 'Monogamous',
+        reciprocalPreferences: ['Monogamous', 'Open to either'],
+      });
+      const ecRes = await requestJson('/api/v1/emergency-contact', {
         method: 'POST',
         token: u.token,
         body: { name: 'Trusted Friend', phone: '+919800000000' },
       });
+      const ecToken = (ecRes.json.data as { consentToken?: string }).consentToken;
+      if (ecToken) {
+        const confEc = await fetch(`${baseUrl}/api/v1/emergency-contact/confirm/${ecToken}`);
+        assert.equal(confEc.status, 200);
+      }
       const disc = await requestJson('/api/v1/discovery/start', {
         method: 'POST',
         token: u.token,
@@ -308,32 +387,6 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
       });
       assert.equal(disc.status, 200);
     }
-
-    // Coordinates:
-    // Alice: (12.9716, 77.5946)
-    // Bob: ~350m north -> +0.00315 deg lat
-    // Far User: ~1.5km north -> +0.0135 deg lat (excluded >500m)
-    // Too Close User: ~50m north -> +0.00045 deg lat (excluded <200m)
-    await requestJson('/api/v1/location/update', {
-      method: 'POST',
-      token: alice.token,
-      body: { latitude: 12.9716, longitude: 77.5946 },
-    });
-    await requestJson('/api/v1/location/update', {
-      method: 'POST',
-      token: bob.token,
-      body: { latitude: 12.97475, longitude: 77.5946 },
-    });
-    await requestJson('/api/v1/location/update', {
-      method: 'POST',
-      token: farUser.token,
-      body: { latitude: 12.9851, longitude: 77.5946 },
-    });
-    await requestJson('/api/v1/location/update', {
-      method: 'POST',
-      token: tooCloseUser.token,
-      body: { latitude: 12.97205, longitude: 77.5946 },
-    });
 
     const nearbyRes = await requestJson('/api/v1/nearby', {
       token: alice.token,
@@ -345,10 +398,10 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
     };
     const ids = nearbyData.nearby.map((p) => p.userId);
     assert.ok(ids.includes(bob.userId), 'Bob (~350m) should appear in /nearby');
-    assert.ok(!ids.includes(farUser.userId), 'Far user (>500m) must be excluded');
+    assert.ok(ids.includes(farUser.userId), 'User at ~1.5km is within 3000m R1 cap and appears in /nearby');
     assert.ok(
-      !ids.includes(tooCloseUser.userId),
-      'Too close user (<200m) must be excluded'
+      ids.includes(tooCloseUser.userId),
+      'Nearby user within 3000m appears in /nearby'
     );
     const bobCard = nearbyData.nearby.find((p) => p.userId === bob.userId)!;
     assert.equal(bobCard.lat, undefined, 'Raw lat must never be returned');
@@ -382,7 +435,7 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
       icebreakers: string[];
     };
     const matchId = acceptData.match.id;
-    assert.ok(acceptData.match.firstMessageExpiresAt);
+    assert.equal(acceptData.match.firstMessageExpiresAt, undefined);
     assert.equal(acceptData.icebreakers.length, 3);
 
     // Chat safetyWarning check + clearing firstMessageExpiresAt
@@ -444,68 +497,129 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
     };
     assert.equal(compassData.active, true);
     assert.equal(typeof compassData.bearingDeg, 'number');
-    assert.equal(typeof compassData.approximateDistanceMeters, 'number');
+    // Phase 11 privacy requirement: exact/approximate distance is never exposed on Compass responses
+    assert.equal(compassData.approximateDistanceMeters, undefined);
     assert.ok(compassData.cardinalDirection.length > 0);
 
-    // Meetup suggest & confirm by both -> DATE_MODE_ACTIVE
-    const suggestRes = await requestJson('/api/v1/meetup/suggest', {
+    // Meetup suggest (using controlled synthetic places fixture) & confirm by both -> CONFIRMED -> DATE_MODE_ACTIVE
+    setPlacesServiceForTests({
+      async findPublicMidpointVenues(midLat, midLng) {
+        return [1, 2, 3].map((n) => ({
+          venueId: `test_venue_${n}`,
+          name: `Test Venue ${n}`,
+          category: 'cafe' as const,
+          address: `Test Street ${n}`,
+          lat: Number((midLat + n * 0.0002).toFixed(6)),
+          lng: Number((midLng + n * 0.0002).toFixed(6)),
+          isOpenNow: true,
+          distanceFromMidpointMeters: n * 30,
+        }));
+      },
+    });
+    // Legacy /api/v1/meetup/suggest and /confirm are consolidated into /api/v1/dates/* (410 Gone)
+    const legacySuggest = await requestJson('/api/v1/meetup/suggest', {
       method: 'POST',
       token: alice.token,
       body: { matchId },
     });
-    assert.equal(suggestRes.status, 200);
-    const venues = (
-      suggestRes.json.data as {
-        venues: Array<{
-          venueId: string;
-          name: string;
+    assert.equal(legacySuggest.status, 410);
+
+    const spotsRes = await requestJson(`/api/v1/dates/spots?matchId=${matchId}&activity=Coffee`, {
+      token: alice.token,
+    });
+    resetPlacesServiceForTests();
+    assert.equal(spotsRes.status, 200);
+    const spots = (
+      spotsRes.json.data as {
+        spots: Array<{
+          id: string;
+          spotName: string;
+          spotCategory: string;
           address: string;
+          distanceKm: number;
           lat: number;
           lng: number;
+          provider: string;
         }>;
       }
-    ).venues;
-    assert.ok(venues.length >= 3);
-    const chosen = venues[0]!;
+    ).spots;
+    assert.ok(spots.length >= 3);
+    const chosen = spots[0]!;
 
-    const confA = await requestJson('/api/v1/meetup/confirm', {
+    const legacyConfirm = await requestJson('/api/v1/meetup/confirm', {
       method: 'POST',
       token: alice.token,
       body: {
         matchId,
-        venueId: chosen.venueId,
-        venueName: chosen.name,
+        venueId: chosen.id,
+        venueName: chosen.spotName,
         venueAddress: chosen.address,
         lat: chosen.lat,
         lng: chosen.lng,
       },
     });
-    assert.equal(confA.status, 200);
-    assert.equal(
-      (confA.json.data as { status: string }).status,
-      'PENDING_CONFIRMATION'
-    );
+    assert.equal(legacyConfirm.status, 410);
 
-    const confB = await requestJson('/api/v1/meetup/confirm', {
+    setPlaceValidatorForTests(async (placeId) => ({
+      placeId,
+      name: chosen.spotName,
+      address: chosen.address,
+      lat: chosen.lat,
+      lng: chosen.lng,
+      provider: 'google_places',
+    }));
+    const inviteRes = await requestJson('/api/v1/dates/invite', {
       method: 'POST',
-      token: bob.token,
+      token: alice.token,
       body: {
         matchId,
-        venueId: chosen.venueId,
-        venueName: chosen.name,
-        venueAddress: chosen.address,
+        placeId: chosen.id,
+        spotName: chosen.spotName,
+        spotCategory: chosen.spotCategory,
+        distanceKm: chosen.distanceKm,
+        scheduledTime: 'Tomorrow evening',
+        activity: 'Coffee',
+        budgetTier: '$$',
+        address: chosen.address,
         lat: chosen.lat,
         lng: chosen.lng,
+        provider: 'google_places',
       },
     });
-    assert.equal(confB.status, 200);
-    const meetup = confB.json.data as {
+    assert.equal(inviteRes.status, 201);
+    resetPlaceValidatorForTests();
+    const dateInvite = (inviteRes.json.data as { dateInvite: { id: string; version: number } }).dateInvite;
+
+    const dateAcceptRes = await requestJson(`/api/v1/dates/${dateInvite.id}/respond`, {
+      method: 'PATCH',
+      token: bob.token,
+      body: { action: 'ACCEPT', version: dateInvite.version },
+    });
+    assert.equal(dateAcceptRes.status, 200);
+
+    const meetupLookup = await requestJson(`/api/v1/meetup/match/${matchId}`, {
+      token: alice.token,
+    });
+    assert.equal(meetupLookup.status, 200);
+    const meetup = meetupLookup.json.data as {
       id: string;
       status: string;
       nextCheckinAt: string;
     };
-    assert.equal(meetup.status, 'DATE_MODE_ACTIVE');
-    assert.ok(meetup.nextCheckinAt);
+    assert.equal(meetup.status, 'CONFIRMED');
+
+    const startRes = await requestJson(`/api/v1/meetup/${meetup.id}/start`, {
+      method: 'POST',
+      token: alice.token,
+    });
+    assert.equal(startRes.status, 200);
+    const startedMeetup = startRes.json.data as {
+      id: string;
+      status: string;
+      nextCheckinAt: string;
+    };
+    assert.equal(startedMeetup.status, 'DATE_MODE_ACTIVE');
+    assert.ok(startedMeetup.nextCheckinAt);
 
     // Check-in ALL_GOOD
     const checkinRes = await requestJson(
@@ -513,7 +627,7 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
       {
         method: 'POST',
         token: alice.token,
-        body: { status: 'ALL_GOOD' },
+        body: { status: 'ALL_GOOD', cycleNumber: 1 },
       }
     );
     assert.equal(checkinRes.status, 200);
@@ -574,7 +688,7 @@ describe('Proximity-Based Instant Dating Backend Suite', () => {
     assert.equal(
       (endRes.json.data as { emergencyContactNotified: boolean })
         .emergencyContactNotified,
-      true
+      false
     );
 
     // Unmatch

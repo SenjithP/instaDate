@@ -13,6 +13,7 @@ export function createSosRouter(): Router {
   const router = Router();
   router.use(authGuard);
 
+  router.get('/active', asyncHandler(sosController.getActive));
   router.post(
     '/trigger',
     validate({ body: triggerSosSchema }),
@@ -23,6 +24,7 @@ export function createSosRouter(): Router {
     validate({ body: updateSosLocationSchema }),
     asyncHandler(sosController.updateLocation)
   );
+  router.post('/:id/retry', asyncHandler(sosController.retry));
   router.post(
     '/cancel',
     validate({ body: cancelSosSchema }),

@@ -1,12 +1,16 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { AuthSheetModal, type AuthModalMethod } from '../components/AuthSheetModal';
 import { useAuth } from '../context/AuthContext';
 import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { colors } from '../theme/tokens';
+import {
+  resolveAuthenticatedEntryRoute,
+  resolvePostBasicProfileRoute,
+} from '../utils/communityRulesFlow';
 
 export default function IndexRoute() {
   const {
@@ -18,7 +22,24 @@ export default function IndexRoute() {
     isLoading,
     completeProfileSetup,
   } = useAuth();
-  const [activeMethod, setActiveMethod] = useState<AuthModalMethod>(null);
+  const params = useLocalSearchParams<{
+    authMethod?: string;
+    emailMode?: string;
+  }>();
+  const initialMethod: AuthModalMethod =
+    params.authMethod === 'email' ||
+    params.authMethod === 'phone' ||
+    params.authMethod === 'whatsapp' ||
+    params.authMethod === 'google'
+      ? params.authMethod
+      : null;
+  const initialEmailMode: 'password' | 'forgot' | 'otp' =
+    params.emailMode === 'forgot'
+      ? 'forgot'
+      : params.emailMode === 'otp'
+        ? 'otp'
+        : 'password';
+  const [activeMethod, setActiveMethod] = useState<AuthModalMethod>(initialMethod);
 
   if (isLoading) {
     return (
@@ -29,22 +50,19 @@ export default function IndexRoute() {
   }
 
   if (isAuthenticated) {
-    if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
-      return <Redirect href="/home" />;
-    }
-    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
-      return <Redirect href="/profile-preview" />;
-    }
-    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
-      return <Redirect href="/photo-verification" />;
-    }
-    if (onboardingStep === 'PROFILE_BASIC_COMPLETED') {
-      return <Redirect href="/media-prompts" />;
+    const targetRoute = resolveAuthenticatedEntryRoute({
+      user,
+      isOnboardingComplete,
+      isPhotoVerified,
+      onboardingStep,
+    });
+    if (targetRoute) {
+      return <Redirect href={targetRoute} />;
     }
 
     const handleComplete = async (profile: CompletedProfileData) => {
-      await completeProfileSetup(profile);
-      router.push('/media-prompts');
+      const updatedUser = await completeProfileSetup(profile);
+      router.push(resolvePostBasicProfileRoute(updatedUser));
     };
 
     return (
@@ -56,9 +74,6 @@ export default function IndexRoute() {
                 ...(user.displayName ? { name: user.displayName } : {}),
                 ...(user.dateOfBirth ? { dateOfBirth: user.dateOfBirth } : {}),
                 ...(user.gender ? { gender: user.gender } : {}),
-                ...(user.showGenderOnProfile !== undefined
-                  ? { showGenderOnProfile: user.showGenderOnProfile }
-                  : {}),
                 ...(user.interestedIn ? { interestedIn: user.interestedIn } : {}),
               }
             : undefined
@@ -74,17 +89,42 @@ export default function IndexRoute() {
         onContinueWithWhatsApp={() => setActiveMethod('whatsapp')}
         onContinueWithGoogle={() => setActiveMethod('google')}
         onContinueWithEmail={() => setActiveMethod('email')}
+        onContinueWithPhone={() => setActiveMethod('phone')}
         onPressTermsAndPrivacy={() =>
           Alert.alert(
             'Terms & Privacy Policy',
             'Terms of Service and Privacy Policy will open here.'
           )
         }
+        onPressBack={() => {
+          if (activeMethod) {
+            setActiveMethod(null);
+            return;
+          }
+          if (router.canGoBack()) {
+            router.back();
+          }
+        }}
+        onPressExit={() => {
+          if (activeMethod) {
+            setActiveMethod(null);
+            return;
+          }
+          if (Platform.OS === 'android') {
+            BackHandler.exitApp();
+          }
+        }}
+        onPressHelp={() => router.push('/help-center')}
       />
       <AuthSheetModal
-        key={activeMethod ?? 'closed'}
+        key={`${activeMethod ?? 'closed'}-${initialEmailMode}`}
         method={activeMethod}
+        initialEmailMode={initialEmailMode}
         onClose={() => setActiveMethod(null)}
+        onPressHelp={() => {
+          setActiveMethod(null);
+          router.push('/help-center');
+        }}
       />
     </>
   );

@@ -1,7 +1,7 @@
 # MeetNow Release 1 — Master Development Checklist (`09_MASTER_DEVELOPMENT_CHECKLIST.md`)
 
 **Document ID:** `09_MASTER_DEVELOPMENT_CHECKLIST`  
-**Status:** Phase 0 Complete | Phases 1–20 Pending Authorization  
+**Status:** Phase 0 Complete | Phase 1 Complete (`20/20` Safeguards Verified) | Phases 2–20 Pending Authorization
 **Rule:** Never check off a task without verified implementation and test evidence.
 
 ---
@@ -62,26 +62,26 @@
 - **Hard Dependencies:** Phase 0.2 sign-off & explicit user approval.
 - **Soft Dependencies (Do NOT block Phase 1):** `PD-005` (final GPS accuracy threshold), `PD-010` (final venue provider), `PD-017` (final unanswered check-in escalation policy), `PD-011` (final compass duration).
 - **Checklist:**
-  - [ ] `1.1` **Safety / Check-ins (`TR-001`):** Remove `ALL_GOOD` auto-recording in `backend/src/jobs/proximityJobs.ts:81-85`; record `UNANSWERED` per participant.
-  - [ ] `1.2` **Matching / Persistence (`TR-006`):** Remove `runMatchFirstMessageExpirySweep` and `firstMessageExpiresAt` so existing matches persist remotely.
-  - [ ] `1.3` **Discovery / 3 km Cap (`TR-005`):** Enforce strict server-side `<= 3,000 m` unrounded comparison across Radar, Explore, incoming Likes, interest send, interest accept, and reciprocal matching; remove `MIN_RADAR_METERS=0` hardcode.
-  - [ ] `1.4` **Discovery / Location Guards:** Reject unavailable, invalid, or stale locations on discovery endpoints while keeping existing chats functional.
-  - [ ] `1.5` **Interests (`TR-011`):** Set pending interest TTL to **15 minutes** (`15 * 60 * 1000`) and add `WITHDRAWN` status.
-  - [ ] `1.6` **Eligibility Guards:** Enforce backend onboarding prerequisites separately (`basicDetails`, `communityRules`, `photoVerification`, `ageAssurance`); prevent incomplete/underage/deleted/paused accounts from entering discovery.
-  - [ ] `1.7` **Verification / Age Assurance (`TR-004`):** Prevent `DevMockKycProvider` from granting production eligibility; fail closed on MediaPipe CDN load error (`useWebMediaPipeVerifier.web.ts:127-138`).
-  - [ ] `1.8` **Discovery / Contact Optionality:** Remove mandatory `emergencyContact` check from `discovery.service.ts:33-43`.
-  - [ ] `1.9` **Account Pause (`TR-016`):** Reject paused users in `discovery.service.start()` and stop active `DiscoverySession` on pause.
-  - [ ] `1.10` **Compass Consent (`TR-015`):** Stop 5s `POST updateLocationConsent(true)` silent renewal in `location-share/[matchId].tsx:184-202`; use read-only `GET`; remove `300 m`/`N` placeholders.
-  - [ ] `1.11` **Blocking Safeguards:** Apply consistent bidirectional block enforcement across REST & Socket.IO; terminate sharing & pending interactions on block; preserve post-unmatch reporting.
-  - [ ] `1.12` **Date-Planning Safeguards (`TR-008`):** Prevent pending invitations from appearing confirmed, require latest-version approval, remove fabricated venues, stop auto-activating Date Mode.
-  - [ ] `1.13` **SOS & Fake Call Safeguards (`TR-002`, `TR-003`):** Remove Bengaluru fallback coords, prevent `DevLogAlertDispatcher` fake `SENT`, fix `QuickCheckInModal.tsx:69-77` false fake-call alert.
-  - [ ] `1.14` **Safety-Link Safeguards:** Enforce immediate revocation and `expiresAt` (`410 Gone`) before returning sensitive coordinates on `/sos/live/:token` and share-date links.
-  - [ ] `1.15` **DB Consolidation (`TR-007`):** Introduce consolidated `DatePlan`, `DateModeSession`, `TrustedContact`, `SafetyReport`, `Block`, `VerificationRecord` schemas preserving existing data.
-  - [ ] `1.16` **Safety Split (`TR-009`):** Split `BlockReport` into independent `Block` and `SafetyReport`.
-  - [ ] `1.17` **Monetization Isolation (`TR-013`):** Remove `isPremium` blur gate from Likes (`1.033`) and isolate out-of-scope paid endpoints (`1.091`).
-  - [ ] `1.18` **Migration & Compatibility Plan:** Document API aliases, dual-read checks, idempotent backfill validation, and rollback criteria.
-  - [ ] `1.19` **Frontend ESLint Baseline (`TR-010`):** Resolve pre-existing 22 ESLint errors in `frontend/src/`.
-  - [ ] `1.20` **Phase 1 Regression Suite:** Verify `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 safeguard tests.
+  - [x] `1.1` **Safety / Check-ins (`TR-001`):** Remove `ALL_GOOD` auto-recording in `backend/src/jobs/proximityJobs.ts:81-85`; record `UNANSWERED` per participant.
+  - [x] `1.2` **Matching / Persistence (`TR-006`):** Remove `runMatchFirstMessageExpirySweep` and `firstMessageExpiresAt` so existing matches persist remotely.
+  - [x] `1.3` **Discovery / 3 km Cap (`TR-005`):** Enforce strict server-side `<= 3,000 m` unrounded comparison across Radar, Explore, incoming Likes, interest send, interest accept, and reciprocal matching; remove `MIN_RADAR_METERS=0` hardcode.
+  - [x] `1.4` **Discovery / Location Guards:** Reject unavailable, invalid, or stale locations on discovery endpoints while keeping existing chats functional.
+  - [x] `1.5` **Interests (`TR-011`):** Set pending interest TTL to **15 minutes** (`15 * 60 * 1000`) and add `WITHDRAWN` status.
+  - [x] `1.6` **Eligibility Guards:** Enforce backend onboarding prerequisites separately (`basicDetails`, `communityRules`, `photoVerification`, `ageAssurance`); prevent incomplete/underage/deleted/paused accounts from entering discovery.
+  - [x] `1.7` **Verification / Age Assurance (`TR-004`):** Prevent `DevMockKycProvider` from granting production eligibility; fail closed on MediaPipe CDN load error (`useWebMediaPipeVerifier.web.ts:127-138`).
+  - [x] `1.8` **Discovery / Contact Optionality:** Remove mandatory `emergencyContact` check from `discovery.service.ts:33-43`.
+  - [x] `1.9` **Account Pause (`TR-016`):** Reject paused users in `discovery.service.start()` and stop active `DiscoverySession` on pause.
+  - [x] `1.10` **Compass Consent (`TR-015`):** Stop 5s `POST updateLocationConsent(true)` silent renewal in `location-share/[matchId].tsx:184-202`; use read-only `GET`; remove `300 m`/`N` placeholders.
+  - [x] `1.11` **Blocking Safeguards:** Apply consistent bidirectional block enforcement across REST & Socket.IO; terminate sharing & pending interactions on block; preserve post-unmatch reporting.
+  - [x] `1.12` **Date-Planning Safeguards (`TR-008`):** Prevent pending invitations from appearing confirmed, require latest-version approval, remove fabricated venues, stop auto-activating Date Mode.
+  - [x] `1.13` **SOS & Fake Call Safeguards (`TR-002`, `TR-003`):** Remove Bengaluru fallback coords, prevent `DevLogAlertDispatcher` fake `SENT`, fix `QuickCheckInModal.tsx:69-77` false fake-call alert.
+  - [x] `1.14` **Safety-Link Safeguards:** Enforce immediate revocation and `expiresAt` (`410 Gone`) before returning sensitive coordinates on `/sos/live/:token` and share-date links.
+  - [x] `1.15` **DB Consolidation (`TR-007`):** Introduce consolidated `DatePlan`, `DateModeSession`, `TrustedContact`, `SafetyReport`, `Block`, `VerificationRecord` schemas preserving existing data.
+  - [x] `1.16` **Safety Split (`TR-009`):** Split `BlockReport` into independent `Block` and `SafetyReport`.
+  - [x] `1.17` **Monetization Isolation (`TR-013`):** Remove `isPremium` blur gate from Likes (`1.033`) and isolate out-of-scope paid endpoints (`1.091`).
+  - [x] `1.18` **Migration & Compatibility Plan:** Document API aliases, dual-read checks, idempotent backfill validation, and rollback criteria.
+  - [x] `1.19` **Frontend ESLint Baseline (`TR-010`):** Resolve pre-existing 22 ESLint errors in `frontend/src/`.
+  - [x] `1.20` **Phase 1 Regression Suite:** Verify `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 safeguard tests.
 - **Tests:** Backend unit/integration tests for 3 km cap, 15m interest expiry, persistent matches, unanswered check-in, decoupled block/report.
 - **Exit Criteria:** `tsc --noEmit` (FE/BE), `eslint --no-cache .`, and Phase 1 backend tests pass.
 
@@ -91,12 +91,12 @@
 - **Objective:** Align Account Access (`1.001`–`1.004`) and Account Recovery (`1.005`–`1.008`).
 - **Stories:** `1.001`–`1.008` | **Dependencies:** Phase 1, `PD-001`.
 - **Checklist:**
-  - [ ] `2.1` **Frontend:** Add independent Phone SMS option to `WelcomeScreen.tsx` & `AuthSheetModal.tsx` (`1.001`, `1.003`).
-  - [ ] `2.2` **Frontend:** Expose Email+Password sign-in/register + `forgot password` link in `AuthSheetModal.tsx` (`1.002`).
-  - [ ] `2.3` **Backend & Frontend:** Implement Phone SMS OTP channel + `change contact` (`1.003`, `1.004`).
-  - [ ] `2.4` **Backend & Frontend:** Implement `POST /auth/password/forgot` and `/auth/password/reset` + screens (`1.005`, `1.006`).
-  - [ ] `2.5` **Frontend:** Implement `Session expired` screen preserving safe drafts (`1.007`).
-  - [ ] `2.6` **Backend & Frontend:** Implement `GET/DELETE /auth/sessions` + `Device sessions` screen (`1.008`).
+  - [x] `2.1` **Frontend:** Add independent Phone SMS option to `WelcomeScreen.tsx` & `AuthSheetModal.tsx` (`1.001`, `1.003`).
+  - [x] `2.2` **Frontend:** Expose Email+Password sign-in/register + `forgot password` link in `AuthSheetModal.tsx` (`1.002`).
+  - [x] `2.3` **Backend & Frontend:** Implement Phone SMS OTP channel + `change contact` (`1.003`, `1.004`).
+  - [x] `2.4` **Backend & Frontend:** Implement `POST /auth/password/forgot` and `/auth/password/reset` + screens (`1.005`, `1.006`).
+  - [x] `2.5` **Frontend:** Implement `Session expired` screen preserving safe drafts (`1.007`).
+  - [x] `2.6` **Backend & Frontend:** Implement `GET/DELETE /auth/sessions` + `Device sessions` screen (`1.008`).
 - **Exit Criteria:** All 8 auth/recovery stories pass unit, integration, and E2E checks.
 
 ---
@@ -105,10 +105,10 @@
 - **Objective:** Align Basic Details, Age Restriction, Community Rules, and 1-Photo Minimum (`1.009`–`1.012`).
 - **Stories:** `1.009`–`1.012` | **Dependencies:** Phase 2.
 - **Checklist:**
-  - [ ] `3.1` **Backend & Frontend:** Implement `1.010` Age Restriction block screen + persisted underage lock (`<18`) + support link.
-  - [ ] `3.2` **Backend & Frontend:** Implement `1.011` Community Rules screen & `communityRulesAcceptedAt` server gate.
-  - [ ] `3.3` **Backend & Frontend:** Update `mediaPromptsSchema.ts`, `profile.schemas.ts`, and `user.repository.ts` to allow **1 photo minimum** (up to 4) and make prompts optional (`1.012`).
-  - [ ] `3.4` **Frontend (`1.009`):** Remove unapproved mandatory `showGender` Yes/No field and `MAX_AGE_YEARS=100` cap from `ProfileSetupScreen.tsx` and `profileSetupSchema.ts`, preserving `>=18` validation and `<18` routing to `1.010` (`TC-1.009`, `TC-BND-001`, `TC-BND-002`).
+  - [x] `3.1` **Backend & Frontend:** Implement `1.010` Age Restriction block screen + persisted underage lock (`<18`) + support link.
+  - [x] `3.2` **Backend & Frontend:** Implement `1.011` Community Rules screen & `communityRulesAcceptedAt` server gate.
+  - [x] `3.3` **Backend & Frontend:** Update `mediaPromptsSchema.ts`, `profile.schemas.ts`, and `user.repository.ts` to allow **1 photo minimum** (up to 4) and make prompts optional (`1.012`).
+  - [x] `3.4` **Frontend (`1.009`):** Remove unapproved mandatory `showGender` Yes/No field and `MAX_AGE_YEARS=100` cap from `ProfileSetupScreen.tsx` and `profileSetupSchema.ts`, preserving `>=18` validation and `<18` routing to `1.010` (`TC-1.009`, `TC-BND-001`, `TC-BND-002`).
 - **Exit Criteria:** `<18` blocked, `18` today allowed, community rules enforced, 1-photo upload completes onboarding step.
 
 ---
@@ -117,14 +117,14 @@
 - **Objective:** Align Camera Permission, Live Selfie, Real Age Assurance, Review Status, and Appeals (`1.013`–`1.019`).
 - **Stories:** `1.013`–`1.019` | **Dependencies:** Phase 3, `PD-002`, `PD-003`, `PD-004`.
 - **Checklist:**
-  - [ ] `4.1` **Frontend:** Sequence `1.013` Camera Permission directly before `1.014` Live Selfie.
-  - [ ] `4.2` **Backend & Frontend:** Replace `DevMockKycProvider` with approved Age Assurance provider + privacy notice (`1.015`).
-  - [ ] `4.3` **Backend & Frontend:** Implement `1.016` Review Status (`PENDING`/`APPROVED`/`REJECTED`) ensuring pending != approved.
-  - [ ] `4.4` **Backend & Frontend:** Implement `1.017` Verification Failed (retry + alternate method) and `1.018` Appeal Verification.
-  - [ ] `4.5` **Frontend:** Add explicit `"no safety guarantee"` notice on `1.019` Verified screen.
-  - [ ] `4.6` **Frontend (`1.013`):** Add explicit camera-rationale copy and OS-settings recovery/auto-refresh on `1.013` Camera Permission (`TC-1.013`).
-  - [ ] `4.7` **Backend (`1.014`, `PD-004`):** Implement authoritative server-side liveness gesture validation and challenge expiry/replay protection on live-selfie verification (`TC-1.014`; acceptance thresholds conditional on pending `PD-004`).
-  - [ ] `4.8` **Backend & Frontend (`1.016`, `1.018`, `PD-002`, `PD-003`):** Add asynchronous verification status polling/push updates on `1.016` Review Status and appeal evidence-upload handling on `1.018` (`TC-1.016`, `TC-1.018`, `TC-BND-007`–`TC-BND-009`).
+  - [x] `4.1` **Frontend:** Sequence `1.013` Camera Permission directly before `1.014` Live Selfie.
+  - [x] `4.2` **Backend & Frontend:** Replace `DevMockKycProvider` with approved Age Assurance provider (Didit) + privacy notice (`1.015`). *(Live Didit session/webhook round-trip pending user credentials)*
+  - [x] `4.3` **Backend & Frontend:** Implement `1.016` Review Status (`PENDING`/`APPROVED`/`REJECTED`/`APPEALED`) ensuring pending != approved.
+  - [x] `4.4` **Backend & Frontend:** Implement `1.017` Verification Failed (retry + alternate method) and `1.018` Appeal Verification.
+  - [x] `4.5` **Frontend:** Add explicit `"no safety guarantee"` notice on `1.019` Verified screen.
+  - [x] `4.6` **Frontend (`1.013`):** Add explicit camera-rationale copy and OS-settings recovery/auto-refresh on `1.013` Camera Permission (`TC-1.013`).
+  - [x] `4.7` **Backend (`1.014`, `PD-004`):** Implement authoritative server-side liveness gesture validation and challenge expiry/replay protection on live-selfie verification (`TC-1.014`).
+  - [x] `4.8` **Backend & Frontend (`1.016`, `1.018`, `PD-002`, `PD-003`):** Add asynchronous verification status polling/push updates on `1.016` Review Status and appeal evidence-upload handling on `1.018` (`TC-1.016`, `TC-1.018`, `TC-BND-007`–`TC-BND-009`).
 - **Exit Criteria:** Pending/failed verification never grants discovery access; appeal flow works end-to-end.
 
 ---
@@ -133,11 +133,11 @@
 - **Objective:** Align Live Home, Location Permission, Location Unavailable, and <=3 km Explore (`1.020`–`1.023`).
 - **Stories:** `1.020`–`1.023` | **Dependencies:** Phase 4, `PD-005`.
 - **Checklist:**
-  - [ ] `5.1` **Frontend:** Remove mandatory emergency contact gate from `HomeControlCentreScreen.tsx` (`1.020`).
-  - [ ] `5.2` **Frontend:** Add pre-discovery `1.021` Location Permission & `1.022` Location Unavailable screens (keeping existing chats).
-  - [ ] `5.3` **Backend & Frontend:** Mount `1.023` Explore (non-broadcasting browse strictly `<= 3 km`), retiring >3 km `DiscoverScreen` behavior.
-  - [ ] `5.4` **Frontend (`1.021`):** Add explicit OS-settings recovery link on `1.021` Location Permission (`TC-1.021`, `TC-BND-011`).
-  - [ ] `5.5` **Backend & Frontend (`1.023`):** Remove unapproved daily like limit from `1.023` Explore while preserving strict `<=3 km` non-broadcasting discovery (`TC-1.023`).
+  - [x] `5.1` **Frontend:** Remove mandatory emergency contact gate from `HomeControlCentreScreen.tsx` (`1.020`).
+  - [x] `5.2` **Frontend:** Add pre-discovery `1.021` Location Permission & `1.022` Location Unavailable screens (keeping existing chats).
+  - [x] `5.3` **Backend & Frontend:** Mount `1.023` Explore (non-broadcasting browse strictly `<= 3 km`), retiring >3 km `DiscoverScreen` behavior.
+  - [x] `5.4` **Frontend (`1.021`):** Add explicit OS-settings recovery link on `1.021` Location Permission (`TC-1.021`, `TC-BND-011`).
+  - [x] `5.5` **Backend & Frontend (`1.023`):** Remove unapproved daily like limit from `1.023` Explore while preserving strict `<=3 km` non-broadcasting discovery (`TC-1.023`).
 - **Exit Criteria:** Discovery works without trusted contact; denied/stale GPS blocks discovery while keeping chats.
 
 ---
@@ -146,10 +146,10 @@
 - **Objective:** Implement R1 Intentions, More Intentions, Relationship Preferences, and Availability (`1.024`–`1.027`).
 - **Stories:** `1.024`–`1.027` | **Dependencies:** Phase 5, `PD-006`, `PD-007`.
 - **Checklist:**
-  - [ ] `6.1` **Backend & Frontend:** Implement `1.024` Intentions & `1.025` More Intentions screens + `User` fields.
-  - [ ] `6.2` **Backend & Frontend:** Implement `1.026` Relationship Preferences (`structure`, `reciprocal preferences`).
-  - [ ] `6.3` **Backend & Frontend:** Add `Now` / `15` / `30` / `60 minutes` availability + activity selector to `1.027`.
-  - [ ] `6.4` **Frontend & Backend (`1.024`, `PD-006`):** Replace legacy `relationshipGoal` options with the six R1 intentions pre-Live and remove legacy intention selection from onboarding `AboutMeFlowModal` (`TC-1.024`).
+  - [x] `6.1` **Backend & Frontend:** Implement `1.024` Intentions & `1.025` More Intentions screens + `User` fields.
+  - [x] `6.2` **Backend & Frontend:** Implement `1.026` Relationship Preferences (`structure`, `reciprocal preferences`).
+  - [x] `6.3` **Backend & Frontend:** Add `Now` / `15` / `30` / `60 minutes` availability + activity selector to `1.027`.
+  - [x] `6.4` **Frontend & Backend (`1.024`, `PD-006`):** Replace legacy `relationshipGoal` options with the six R1 intentions pre-Live and remove legacy intention selection from onboarding `AboutMeFlowModal` (`TC-1.024`).
 - **Exit Criteria:** All 4 intent/availability screens persist and feed into `Go Live`.
 
 ---
@@ -158,12 +158,12 @@
 - **Objective:** Align Live Radar (`<= 3 km`), Nearby Profile, Filters (`max 3 km`), Empty State, and Session Ended (`1.028`–`1.032`).
 - **Stories:** `1.028`–`1.032` | **Dependencies:** Phase 6, `PD-024`.
 - **Checklist:**
-  - [ ] `7.1` **Frontend & Backend:** Update `ProximityRadarScreen.tsx` and `radar.service.ts` for `<= 3 km` coarse distance (`1.028`).
-  - [ ] `7.2` **Frontend:** Display R1 intentions on `NearbyProfileModal.tsx` (`1.029`).
-  - [ ] `7.3` **Frontend & Backend:** Wire `1.030` Filters (`max 3 km`) to Radar & Explore.
-  - [ ] `7.4` **Frontend:** Add `Adjust filters`, `local future plans`, `existing chats` to `1.031` No Nearby People; add `1.032` Live Session Ended screen.
-  - [ ] `7.5` **Frontend (`1.029`):** Add swipe/interest failure recovery (plain-English error and Retry without false match/like state) on `NearbyProfileModal.tsx` (`TC-1.029`).
-  - [ ] `7.6` **Frontend (`1.032`, `PD-025`):** Implement both `Restart Live` and `Remain Offline` actions on `1.032` Live Session Ended (`TC-1.032`, `TC-BND-022`).
+  - [x] `7.1` **Frontend & Backend:** Update `ProximityRadarScreen.tsx` and `radar.service.ts` for `<= 3 km` coarse distance (`1.028`).
+  - [x] `7.2` **Frontend:** Display R1 intentions on `NearbyProfileModal.tsx` (`1.029`).
+  - [x] `7.3` **Frontend & Backend:** Wire `1.030` Filters (`max 3 km`) to Radar & Explore.
+  - [x] `7.4` **Frontend:** Add `Adjust filters`, `local future plans`, `existing chats` to `1.031` No Nearby People; add `1.032` Live Session Ended screen.
+  - [x] `7.5` **Frontend (`1.029`):** Add swipe/interest failure recovery (plain-English error and Retry without false match/like state) on `NearbyProfileModal.tsx` (`TC-1.029`).
+  - [x] `7.6` **Frontend (`1.032`, `PD-025`):** Implement both `Restart Live` and `Remain Offline` actions on `1.032` Live Session Ended (`TC-1.032`, `TC-BND-022`).
 - **Exit Criteria:** Boundary tests at 2,999 m / 3,000 m / 3,001 m pass; paused/blocked users excluded.
 
 ---
@@ -172,11 +172,11 @@
 - **Objective:** Unhide free Likes, enforce 15-min Interest Sent with Withdraw, and Interest Expired (`1.033`–`1.035`).
 - **Stories:** `1.033`–`1.035` | **Dependencies:** Phase 7.
 - **Checklist:**
-  - [ ] `8.1` **Frontend & Backend:** Unhide `Likes` tab, remove `isPremium` blur gate, enforce mutual eligibility & `<= 3 km` (`1.033`).
-  - [ ] `8.2` **Backend & Frontend:** Add `POST /api/v1/interest/:id/withdraw` + 15-min pending countdown UI (`1.034`).
-  - [ ] `8.3` **Frontend:** Implement `1.035` Interest Expired recovery screen.
-  - [ ] `8.4` **Frontend (`1.034`):** Add user-facing `Withdraw` button and atomic withdrawal confirmation/retry interaction on `1.034` Interest Sent (`TC-1.034`, `TC-BND-020`).
-  - [ ] `8.5` **Frontend (`1.035`):** Add `Explore` recovery action on `1.035` Interest Expired (`TC-1.035`, `TC-BND-021`).
+  - [x] `8.1` **Frontend & Backend:** Unhide `Likes` tab, remove `isPremium` blur gate, enforce mutual eligibility & `<= 3 km` (`1.033`).
+  - [x] `8.2` **Backend & Frontend:** Add `POST /api/v1/interest/:id/withdraw` + 15-min pending countdown UI (`1.034`).
+  - [x] `8.3` **Frontend:** Implement `1.035` Interest Expired recovery screen.
+  - [x] `8.4` **Frontend (`1.034`):** Add user-facing `Withdraw` button and atomic withdrawal confirmation/retry interaction on `1.034` Interest Sent (`TC-1.034`, `TC-BND-020`).
+  - [x] `8.5` **Frontend (`1.035`):** Add `Explore` recovery action on `1.035` Interest Expired (`TC-1.035`, `TC-BND-021`).
 - **Exit Criteria:** Free Likes work; pending interest expires at 15 min; withdraw cancels cleanly.
 
 ---
@@ -185,10 +185,10 @@
 - **Objective:** Align Mutual Match, Chats List, persistent Conversation, and Chat Options (`1.036`–`1.039`).
 - **Stories:** `1.036`–`1.039` | **Dependencies:** Phase 8.
 - **Checklist:**
-  - [ ] `9.1` **Frontend:** Remove 15m/30m match countdowns from `ProximityMatchModal.tsx` & `MatchModal.tsx` (`1.036`).
-  - [ ] `9.2` **Frontend & Backend:** Remove `FIRST_MESSAGE_TIMEOUT` alerts in `chat/[matchId].tsx`; verify remote chat `> 3 km` (`1.038`).
-  - [ ] `9.3` **Backend & Frontend:** Add `Mute` conversation option and planned-dates filter (`1.037`, `1.039`).
-  - [ ] `9.4` **Frontend (`1.037`):** Add loading failure/Retry state and remove remaining `formatShortTimer(conv.remainingSeconds)` countdown UI from `ChatsListScreen.tsx` (`TC-1.037`).
+  - [x] `9.1` **Frontend:** Remove 15m/30m match countdowns from `ProximityMatchModal.tsx` & `MatchModal.tsx` (`1.036`).
+  - [x] `9.2` **Frontend & Backend:** Remove `FIRST_MESSAGE_TIMEOUT` alerts in `chat/[matchId].tsx`; verify remote chat `> 3 km` (`1.038`).
+  - [x] `9.3` **Backend & Frontend:** Add `Mute` conversation option and planned-dates filter (`1.037`, `1.039`).
+  - [x] `9.4` **Frontend (`1.037`):** Add loading failure/Retry state and remove remaining `formatShortTimer(conv.remainingSeconds)` countdown UI from `ChatsListScreen.tsx` (`TC-1.037`).
 - **Exit Criteria:** Matches never auto-expire; remote messaging works; mute persists.
 
 ---

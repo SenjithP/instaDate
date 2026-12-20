@@ -43,6 +43,7 @@ interface NearbyProfileModalProps {
   onClose: () => void;
   onSkip: (userId: string) => Promise<void>;
   onInterested: (userId: string) => Promise<void>;
+  onBlocked?: (userId: string) => void;
 }
 
 const SWIPE_THRESHOLD = 105;
@@ -60,12 +61,15 @@ export function NearbyProfileModal({
   onClose,
   onSkip,
   onInterested,
+  onBlocked,
 }: NearbyProfileModalProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [lastFailedAction, setLastFailedAction] = useState<'SKIP' | 'INTERESTED' | null>(null);
   const [zoomedPhotoUrl, setZoomedPhotoUrl] = useState<string | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
 
@@ -83,14 +87,21 @@ export function NearbyProfileModal({
   const scrollX = useSharedValue(screenWidth);
   const busyRef = useRef(false);
   const committedRef = useRef(false);
-  busyRef.current = busy;
+
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     if (visible) {
       committedRef.current = false;
-      setBusy(false);
-      setZoomedPhotoUrl(null);
-      scrollX.value = screenWidth;
+      scrollX.set(screenWidth);
+      setTimeout(() => {
+        setBusy(false);
+        setActionError(null);
+        setLastFailedAction(null);
+        setZoomedPhotoUrl(null);
+      }, 0);
       requestAnimationFrame(() => {
         pagerRef.current?.scrollTo({ x: screenWidth, animated: false });
         verticalScrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -103,15 +114,27 @@ export function NearbyProfileModal({
       if (!person || committedRef.current) return;
       committedRef.current = true;
       setBusy(true);
+      setActionError(null);
+      setLastFailedAction(null);
       void safeImpact(type === 'INTERESTED' ? 'medium' : 'light');
       const targetUserId = person.userId;
-      if (type === 'SKIP') {
-        void onSkip(targetUserId).catch(() => {});
-      } else {
-        void onInterested(targetUserId).catch(() => {});
-      }
+      const request =
+        type === 'SKIP' ? onSkip(targetUserId) : onInterested(targetUserId);
+      void request.catch((err) => {
+        committedRef.current = false;
+        setBusy(false);
+        setLastFailedAction(type);
+        setActionError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not complete your response. Please try again.'
+        );
+        requestAnimationFrame(() => {
+          pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
+        });
+      });
     },
-    [onInterested, onSkip, person]
+    [onInterested, onSkip, person, screenWidth]
   );
 
   const triggerSwipe = useCallback(
@@ -134,7 +157,7 @@ export function NearbyProfileModal({
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      scrollX.value = event.contentOffset.x;
+      scrollX.set(event.contentOffset.x);
     },
   });
 
@@ -252,16 +275,25 @@ export function NearbyProfileModal({
         : [];
 
   const handleBlock = async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
     try {
       await datingApi.reportAndBlock({
         targetUserId: person.userId,
         reason: 'Other',
         blockUser: true,
       });
-    } catch {
-      // Non-blocking fallback
-    } finally {
+      onBlocked?.(person.userId);
       onClose();
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not block user. Please try again.'
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -304,24 +336,56 @@ export function NearbyProfileModal({
             <Text style={styles.brandTitle}>MeetNow</Text>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close profile"
-            onPress={onClose}
-            style={({ pressed }) => [
-              styles.headerIconBtn,
-              pressed && styles.btnPressed,
-            ]}
-          >
-            <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-              <Path
-                d="M6 6l12 12M18 6L6 18"
-                stroke="#3B1D6A"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-              />
-            </Svg>
-          </Pressable>
+          <View style={styles.headerActionsRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Help"
+              onPress={() => {
+                onClose();
+                router.push('/help-center' as never);
+              }}
+              style={({ pressed }) => [
+                styles.headerPillBtn,
+                pressed && styles.btnPressed,
+              ]}
+              testID="nearby-profile-help-button"
+            >
+              <Text style={styles.headerPillBtnText}>Help</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Exit"
+              onPress={() => {
+                onClose();
+                router.replace('/(tabs)' as never);
+              }}
+              style={({ pressed }) => [
+                styles.headerPillBtn,
+                pressed && styles.btnPressed,
+              ]}
+              testID="nearby-profile-exit-button"
+            >
+              <Text style={styles.headerPillBtnText}>Exit</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close profile"
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.btnPressed,
+              ]}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M6 6l12 12M18 6L6 18"
+                  stroke="#3B1D6A"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </Pressable>
+          </View>
         </View>
 
         <View
@@ -541,13 +605,39 @@ export function NearbyProfileModal({
                   {/* Photo 1 */}
                   {photos[1] ? renderPhotoCard(photos[1], 'photo-1') : null}
 
+                  {/* Intentions & Availability */}
+                  {(person.intentions && person.intentions.length > 0) ||
+                  person.availabilityWindow ? (
+                    <View style={styles.sectionBlock}>
+                      <Text style={styles.sectionTitle}>Looking for</Text>
+                      <View style={styles.chipsWrap}>
+                        {(person.intentions ?? []).map((intent) => (
+                          <View key={`intent-${intent}`} style={styles.infoChip}>
+                            <Text style={styles.infoChipText}>{intent}</Text>
+                          </View>
+                        ))}
+                        {person.availabilityWindow ? (
+                          <View style={styles.infoChip}>
+                            <Text style={styles.infoChipText}>
+                              {person.availabilityWindow === 'NOW'
+                                ? 'Available now'
+                                : `Available in ${person.availabilityWindow.replace('M', ' min')}`}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  ) : null}
+
                   {/* About me */}
                   {person.about_me ? (
                     <View style={styles.sectionBlock}>
                       <Text style={styles.sectionTitle}>About me</Text>
-                      <Text style={styles.sectionValue}>
-                        {person.about_me.relationshipGoal}
-                      </Text>
+                      {person.about_me.relationshipGoal ? (
+                        <Text style={styles.sectionValue}>
+                          {person.about_me.relationshipGoal}
+                        </Text>
+                      ) : null}
                       <View style={styles.chipsWrap}>
                         {[
                           person.about_me.workout,
@@ -564,6 +654,20 @@ export function NearbyProfileModal({
                               <Text style={styles.infoChipText}>{chip}</Text>
                             </View>
                           ))}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* Shared interests */}
+                  {typeof person.sharedTopicsCount === 'number' && person.sharedTopicsCount > 0 ? (
+                    <View style={styles.sectionBlock}>
+                      <Text style={styles.sectionTitle}>Shared interests</Text>
+                      <View style={styles.chipsWrap}>
+                        <View style={styles.infoChip}>
+                          <Text style={styles.infoChipText}>
+                            {person.sharedTopicsCount} common interest{person.sharedTopicsCount !== 1 ? 's' : ''}
+                          </Text>
+                        </View>
                       </View>
                     </View>
                   ) : null}
@@ -654,11 +758,28 @@ export function NearbyProfileModal({
                     </View>
                   </Pressable>
 
+                  {actionError ? (
+                    <View style={styles.errorBox} testID="nearby-profile-action-error">
+                      <Text style={styles.errorBoxText}>{actionError}</Text>
+                      {lastFailedAction ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => triggerSwipe(lastFailedAction)}
+                          style={styles.retryActionBtn}
+                          testID="nearby-profile-retry-button"
+                        >
+                          <Text style={styles.retryActionBtnText}>Retry</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   {/* Skip (✕) & Interested (✓) Buttons Under Report */}
                   <View style={styles.endActionsRow}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Skip"
+                      testID="nearby-profile-skip-button"
                       disabled={busy}
                       onPress={() => triggerSwipe('SKIP')}
                       style={({ pressed }) => [
@@ -680,6 +801,7 @@ export function NearbyProfileModal({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Interested"
+                      testID="nearby-profile-interested-button"
                       disabled={busy}
                       onPress={() => triggerSwipe('INTERESTED')}
                       style={({ pressed }) => [
@@ -793,6 +915,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerPillBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(139, 92, 246, 0.10)',
+  },
+  headerPillBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.brandPrimary,
   },
   headerIconBtn: {
     width: 36,
@@ -1173,5 +1311,32 @@ const styles = StyleSheet.create({
   },
   bottomTabLabelActive: {
     color: colors.brandPrimary,
+  },
+  errorBox: {
+    marginTop: 14,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+    padding: 12,
+    alignItems: 'center',
+    gap: 8,
+  },
+  errorBoxText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: '#B91C1C',
+    textAlign: 'center',
+  },
+  retryActionBtn: {
+    backgroundColor: '#B91C1C',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  retryActionBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: '#FFFFFF',
   },
 });

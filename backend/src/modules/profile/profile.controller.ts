@@ -79,4 +79,90 @@ export const profileController = {
       },
     });
   },
+
+  async acceptCommunityRules(req: Request, res: Response): Promise<void> {
+    const data = await profileService.acceptCommunityRules(
+      req.auth!.userId,
+      req.body.accepted
+    );
+    res.status(200).json({ success: true, data });
+  },
+
+  async createKycSession(req: Request, res: Response): Promise<void> {
+    const session = await kycVerificationService.startAgeVerificationSession({
+      userId: req.auth!.userId,
+      docType: req.body.docType,
+      method: req.body.method,
+      consentAccepted: req.body.consentAccepted,
+    });
+    res.status(200).json({ success: true, data: session });
+  },
+
+  async handleDiditWebhook(req: Request, res: Response): Promise<void> {
+    const rawReq = req as Request & { rawBody?: Buffer };
+    kycVerificationService.verifyDiditWebhookSignature({
+      headers: req.headers,
+      ...(rawReq.rawBody ? { rawBody: rawReq.rawBody } : {}),
+      parsedBody: (req.body ?? {}) as Record<string, unknown>,
+    });
+    const result = await kycVerificationService.processDiditWebhook(
+      (req.body ?? {}) as Record<string, unknown>
+    );
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async getVerificationStatus(req: Request, res: Response): Promise<void> {
+    const status = await profileService.getVerificationStatus(req.auth!.userId);
+    res.status(200).json({ success: true, data: status });
+  },
+
+  async createAppealEvidenceSignature(req: Request, res: Response): Promise<void> {
+    const signature = await profileService.createAppealEvidenceUploadSignature(
+      req.auth!.userId,
+      req.body
+    );
+    res.status(200).json({ success: true, data: signature });
+  },
+
+  async submitVerificationAppeal(req: Request, res: Response): Promise<void> {
+    const result = await profileService.submitVerificationAppeal(
+      req.auth!.userId,
+      req.body
+    );
+    res.status(201).json({ success: true, data: result });
+  },
+
+  async reviewVerificationAppeal(req: Request, res: Response): Promise<void> {
+    const result = await profileService.reviewVerificationAppeal(
+      String(req.params.recordId),
+      req.body
+    );
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async completeVerifiedOnboarding(req: Request, res: Response): Promise<void> {
+    const result = await profileService.completeVerifiedOnboarding(
+      req.auth!.userId
+    );
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async updateIntentions(req: Request, res: Response): Promise<void> {
+    const user = await profileService.updateIntentions(
+      req.auth!.userId,
+      req.body
+    );
+    res.status(200).json({ success: true, data: { user } });
+  },
+
+  async updateRelationshipPreferences(
+    req: Request,
+    res: Response
+  ): Promise<void> {
+    const user = await profileService.updateRelationshipPreferences(
+      req.auth!.userId,
+      req.body
+    );
+    res.status(200).json({ success: true, data: { user } });
+  },
 };

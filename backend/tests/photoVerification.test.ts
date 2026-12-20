@@ -121,6 +121,13 @@ async function createOnboardedUser(withMedia = true): Promise<{
   });
   assert.equal(basicRes.status, 200);
 
+  const rulesRes = await requestJson('/api/v1/profile/community-rules', {
+    method: 'POST',
+    token,
+    body: { accepted: true },
+  });
+  assert.equal(rulesRes.status, 200);
+
   if (withMedia) {
     const mediaRes = await requestJson('/api/v1/profile/media-prompts', {
       method: 'PATCH',
@@ -191,7 +198,7 @@ describe('Live Photo Verification Suite', () => {
     assert.equal(err.code, 'MEDIA_REQUIRED');
   });
 
-  it('passes verification, updates isPhotoVerified & VERIFIED_COMPLETED, invalidates cache, and blocks replay attacks', async () => {
+  it('passes verification, updates isPhotoVerified & MEDIA_PROMPTS_COMPLETED, invalidates cache, and blocks replay attacks', async () => {
     const { token, userId } = await createOnboardedUser(true);
 
     const mockPassService: FaceVerificationService = {
@@ -239,14 +246,14 @@ describe('Live Photo Verification Suite', () => {
     };
     assert.equal(submitData.verified, true);
     assert.equal(submitData.confidenceScore, 0.92);
-    assert.equal(submitData.onboardingStep, 'VERIFIED_COMPLETED');
+    assert.equal(submitData.onboardingStep, 'MEDIA_PROMPTS_COMPLETED');
 
     // Profile API reflects verified status and never exposes selfie data
     const profileRes = await requestJson('/api/v1/profile', { token });
     assert.equal(profileRes.status, 200);
     const profileUser = (profileRes.json.data as { user: Record<string, unknown> }).user;
     assert.equal(profileUser.isPhotoVerified, true);
-    assert.equal(profileUser.onboardingStep, 'VERIFIED_COMPLETED');
+    assert.equal(profileUser.onboardingStep, 'MEDIA_PROMPTS_COMPLETED');
     assert.ok(profileUser.photoVerifiedAt);
     assert.equal(profileUser.selfieImageBase64, undefined);
 

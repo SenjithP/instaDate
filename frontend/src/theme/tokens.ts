@@ -102,6 +102,7 @@ export const colors = {
   error: '#D92D69',
   errorAuth: '#DC2626',
   success: '#15803D',
+  warning: '#F59E0B',
   whatsappGreen: '#25D366',
 
   // Background Decorations & SVG Stops

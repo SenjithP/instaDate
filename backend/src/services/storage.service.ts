@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import { ServiceUnavailableError } from '../utils/errors.js';
+import { BadRequestError, ServiceUnavailableError } from '../utils/errors.js';
 
 export type StorageResourceType = 'image' | 'video';
 
 export interface CreateSignedUploadInput {
+  authenticated?: boolean;
   folder: string;
   resourceType: StorageResourceType;
 }
@@ -40,6 +41,27 @@ function signCloudinaryParams(
     .digest('hex');
 }
 
+// Confirm the resource with Cloudinary rather than trusting a URL supplied by the client.
+export async function verifyPrivateEvidence(userId: string, url: string): Promise<void> {
+  const invalid = () => new BadRequestError('Invalid or unowned appeal evidence.', 'INVALID_EVIDENCE');
+  const cloud = env.CLOUDINARY_CLOUD_NAME;
+  const prefix = 'https://res.cloudinary.com/' + cloud + '/image/authenticated/';
+  if (!cloud || !url.startsWith(prefix)) throw invalid();
+  const match = /^v([0-9]+)\/(meetnow\/verification-appeals\/([a-zA-Z0-9_-]+)\/[a-zA-Z0-9_-]+)\.(jpg|jpeg|webp|png)$/.exec(url.slice(prefix.length));
+  if (!match || match[3] !== userId || !match[2]) throw invalid();
+  const auth = Buffer.from(env.CLOUDINARY_API_KEY + ':' + env.CLOUDINARY_API_SECRET).toString('base64');
+  const response = await fetch('https://api.cloudinary.com/v1_1/' + cloud +
+    '/resources/image/authenticated/' + encodeURIComponent(match[2]), {
+    headers: { Authorization: 'Basic ' + auth }, redirect: 'error', signal: AbortSignal.timeout(5000)
+  });
+  if (response.status === 404) throw invalid();
+  if (!response.ok) throw new ServiceUnavailableError('Cannot confirm private evidence.', 'EVIDENCE_UNAVAILABLE');
+  const data = await response.json() as Record<string, unknown>;
+  if (data.public_id !== match[2] || data.type !== 'authenticated' || data.resource_type !== 'image' ||
+      data.secure_url !== url || typeof data.bytes !== 'number' || data.bytes <= 0 ||
+      data.bytes > env.MEDIA_MAX_IMAGE_SIZE_MB * 1024 * 1024) throw invalid();
+}
+
 export class CloudinaryStorageService implements StorageService {
   isConfigured(): boolean {
     return env.hasCloudinary;
@@ -61,6 +83,7 @@ export class CloudinaryStorageService implements StorageService {
     const signature = signCloudinaryParams(
       {
         folder: input.folder,
+        ...(input.authenticated ? { type: 'authenticated' } : {}),
         timestamp,
       },
       apiSecret

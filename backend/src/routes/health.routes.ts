@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { cache } from '../config/cache.js';
 import { checkDatabaseHealth } from '../config/database.js';
 import { env } from '../config/env.js';
@@ -6,14 +6,16 @@ import { env } from '../config/env.js';
 export function createHealthRouter(): Router {
   const router = Router();
 
-  router.get('/live', (_req, res) => {
+  const healthResponse = (_req: Request, res: Response) => {
     res.status(200).json({
       status: 'ok',
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });
-  });
+  };
 
+  router.get('/', healthResponse);
+  router.get('/live', healthResponse);
   router.get('/ready', async (_req, res) => {
     const [dbStatus, cacheStatus] = await Promise.all([
       checkDatabaseHealth(),

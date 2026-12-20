@@ -7,6 +7,7 @@ export interface MessageRecord {
   matchId: string;
   senderId: string;
   text: string;
+  clientMessageId?: string;
   readBy: string[];
   safetyWarning: boolean;
   safetyReason?: string;
@@ -16,19 +17,64 @@ export interface MessageRecord {
 const mockMessages = new Map<string, MessageRecord[]>();
 
 export const chatRepository = {
+  async findByClientMessageId(
+    matchId: string,
+    senderId: string,
+    clientMessageId: string
+  ): Promise<MessageRecord | null> {
+    if (!clientMessageId) return null;
+    if (!isDatabaseEnabled()) {
+      const existing = mockMessages.get(matchId) ?? [];
+      return (
+        existing.find(
+          (m) => m.senderId === senderId && m.clientMessageId === clientMessageId
+        ) ?? null
+      );
+    }
+    const doc = await MessageModel.findOne({
+      matchId,
+      senderId,
+      clientMessageId,
+    }).lean();
+    if (!doc) return null;
+    return {
+      id: doc._id.toString(),
+      matchId: doc.matchId,
+      senderId: doc.senderId,
+      text: doc.text,
+      ...(doc.clientMessageId ? { clientMessageId: doc.clientMessageId } : {}),
+      readBy: doc.readBy,
+      safetyWarning: Boolean(doc.safetyWarning),
+      ...(doc.safetyReason ? { safetyReason: doc.safetyReason } : {}),
+      createdAt: doc.createdAt,
+    };
+  },
+
   async createMessage(input: {
     matchId: string;
     senderId: string;
     text: string;
+    clientMessageId?: string;
     safetyWarning?: boolean;
     safetyReason?: string;
-  }): Promise<MessageRecord> {
+  }): Promise<{ message: MessageRecord; created: boolean }> {
     if (!isDatabaseEnabled()) {
+      if (input.clientMessageId) {
+        const dup = await this.findByClientMessageId(
+          input.matchId,
+          input.senderId,
+          input.clientMessageId
+        );
+        if (dup) {
+          return { message: dup, created: false };
+        }
+      }
       const record: MessageRecord = {
         id: randomUUID(),
         matchId: input.matchId,
         senderId: input.senderId,
         text: input.text,
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
         readBy: [input.senderId],
         safetyWarning: Boolean(input.safetyWarning),
         ...(input.safetyReason ? { safetyReason: input.safetyReason } : {}),
@@ -36,27 +82,47 @@ export const chatRepository = {
       };
       const existing = mockMessages.get(input.matchId) ?? [];
       mockMessages.set(input.matchId, [...existing, record]);
-      return record;
+      return { message: record, created: true };
     }
 
-    const created = await MessageModel.create({
-      matchId: input.matchId,
-      senderId: input.senderId,
-      text: input.text,
-      readBy: [input.senderId],
-      safetyWarning: Boolean(input.safetyWarning),
-      ...(input.safetyReason ? { safetyReason: input.safetyReason } : {}),
-    });
-    return {
-      id: created._id.toString(),
-      matchId: created.matchId,
-      senderId: created.senderId,
-      text: created.text,
-      readBy: created.readBy,
-      safetyWarning: Boolean(created.safetyWarning),
-      ...(created.safetyReason ? { safetyReason: created.safetyReason } : {}),
-      createdAt: created.createdAt,
-    };
+    try {
+      const created = await MessageModel.create({
+        matchId: input.matchId,
+        senderId: input.senderId,
+        text: input.text,
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
+        readBy: [input.senderId],
+        safetyWarning: Boolean(input.safetyWarning),
+        ...(input.safetyReason ? { safetyReason: input.safetyReason } : {}),
+      });
+      return {
+        message: {
+          id: created._id.toString(),
+          matchId: created.matchId,
+          senderId: created.senderId,
+          text: created.text,
+          ...(created.clientMessageId ? { clientMessageId: created.clientMessageId } : {}),
+          readBy: created.readBy,
+          safetyWarning: Boolean(created.safetyWarning),
+          ...(created.safetyReason ? { safetyReason: created.safetyReason } : {}),
+          createdAt: created.createdAt,
+        },
+        created: true,
+      };
+    } catch (err: unknown) {
+      const mongoCode = (err as { code?: number })?.code;
+      if (mongoCode === 11000 && input.clientMessageId) {
+        const existing = await this.findByClientMessageId(
+          input.matchId,
+          input.senderId,
+          input.clientMessageId
+        );
+        if (existing) {
+          return { message: existing, created: false };
+        }
+      }
+      throw err;
+    }
   },
 
   async listMessages(

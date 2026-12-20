@@ -11,8 +11,8 @@
 | `PD-003` | `1.016`–`1.018` | **Accepted identity verification methods & appeal SLA:** What alternate methods & review turnaround apply? | Live gesture selfie only (`faceVerification.service.ts`) | A) Selfie + Gov ID fallback + manual review queue (24h SLA); B) Selfie-only | **A** — satisfies `1.017` `alternate approved method` & `1.018` appeal | Phase 4 | `PENDING` |
 | `PD-004` | `1.014` | **Liveness acceptance criteria:** Thresholds for passive/active liveness | Web MediaPipe 1.5s hold; backend `FACE_MATCH_THRESHOLD=0.75` | A) Keep 0.75 + explicit lighting/single-face rules; B) Stricter vendor liveness | **A** for R1 launch, configurable via env | Phase 4 | `PENDING` |
 | `PD-005` | `1.021`, `1.022`, `1.088` | **Location accuracy & freshness:** Max GPS age & accuracy meters before `1.022` triggers | `LOCATION_FRESHNESS_MS = 3 * 60_000` (3 min) in `radar.service.ts:18` | A) 3 min freshness & `<= 150 m` accuracy; B) 5 min freshness | **A (3 min / 150 m)** — preserves accurate 3 km boundary | Phase 5 | `PENDING` |
-| `PD-006` | `1.024`, `1.025` | **Intention compatibility:** Single vs multi-select; hard filter vs display-only | `AboutMeFlowModal` single `relationshipGoal` | A) Multi-select up to 3, display + optional filter; B) Hard compatibility match | **A** — avoids empty 3 km pools while surfacing intent | Phase 6 | `PENDING` |
-| `PD-007` | `1.026` | **Relationship structure & reciprocal prefs:** Exact enum & reciprocal matching rule | Not implemented | A) Monogamous / Non-monogamous / Open to either + reciprocal filter; B) Free text | **A** — structured reciprocal matching | Phase 6 | `PENDING` |
+| `PD-006` | `1.024`, `1.025` | **Intention compatibility:** Single vs multi-select; hard filter vs display-only | Pre-Live `1.024`/`1.025` multi-select (max 3 across all 12 R1 options); display + optional filter | A) Multi-select up to 3, display + optional filter; B) Hard compatibility match | **A** — avoids empty 3 km pools while surfacing intent | Phase 6 | `APPROVED` |
+| `PD-007` | `1.026` | **Relationship structure & reciprocal prefs:** Exact enum & reciprocal matching rule | Pre-Live `1.026` `Monogamous` / `Non-monogamous` / `Open to either` + mutual compatibility check | A) Monogamous / Non-monogamous / Open to either + reciprocal filter; B) Free text | **A** — structured reciprocal matching | Phase 6 | `APPROVED` |
 | `PD-008` | `1.042`, `1.045` | **Date invitation expiration duration:** How long before an unanswered invite expires? | No expiry on `DateInvite` / `Meetup` | A) 2 hours for "Meet now", 24 hours for "Later"; B) Fixed 24 hours | **A** — matches instant vs scheduled dating | Phase 10 | `PENDING` |
 | `PD-009` | `1.044` | **Counterproposal limitations:** Max revision rounds before decline/new plan | Unlimited `RESCHEDULE` in `dates` | A) Max 3 revisions per proposal; B) Unlimited | **A (Max 3)** — prevents infinite negotiation loops | Phase 10 | `PENDING` |
 | `PD-010` | `1.041` | **Venue provider selection:** Real public venue source (no fabricated venues) | Google Places if key set, else 4 hardcoded fallback venues | A) Google Places API (fail closed with error if unavailable); B) Foursquare + Places | **A (Google Places, no fake fallback)** — satisfies `1.041` | Phase 10 | `PENDING` |
@@ -29,8 +29,8 @@
 | `PD-021` | `1.083` | **Data retention policy:** Grace period & legal hold duration after account deletion | Immediate `softDeleteById` + Cloudinary delete | A) 30-day soft-delete grace + safety-record legal retention notice; B) Immediate purge | **A** — matches `1.083` `Explain retention` | Phase 16 | `PENDING` |
 | `PD-022` | `1.082` | **Data export format & delivery:** JSON/ZIP download vs emailed link & TTL | Not implemented | A) Async JSON+media ZIP link expiring in 7 days; B) Synchronous JSON download | **A** — handles media + profile cleanly | Phase 16 | `PENDING` |
 | `PD-023` | `1.087` | **Support-ticket lifecycle:** Categories, SLA, and notification channel | Not implemented | A) In-app ticket status (`OPEN`/`IN_PROGRESS`/`RESOLVED`) + email updates; B) Email-only | **A** — matches `1.087` `status` field | Phase 17 | `PENDING` |
-| `PD-024` | `1.028` | **Radar min/max radius display:** `200–500 m` vs `0–3,000 m` on Radar rings | `MIN_RADAR_METERS=0` (temp) / `500 m` max; UI rings 200m & 500m | A) Support `0–3,000 m` (rings at 500 m / 1.5 km / 3 km) with coarse distance; B) 200–500 m live + 3 km explore | **A** — satisfies strict 3 km R1 specification uniformly | Phase 7 | `PENDING` |
-| `PD-025` | `1.028`, `1.032` | **Live session extension:** Allow mid-session extend or restart-only after 90m expiry? | `POST /discovery/extend` exists in code | A) Restart-only after 90m expiry (matches R1 spec text); B) Keep optional mid-session extend | **A** — avoids unrequested drift; `extend` is not explicitly specified | Phase 7 | `PENDING` |
+| `PD-024` | `1.028` | **Radar min/max radius display:** `200–500 m` vs `0–3,000 m` on Radar rings | `MIN_RADAR_METERS=0` (temp) / `500 m` max; UI rings 200m & 500m | A) Support `0–3,000 m` (rings at 500 m / 1.5 km / 3 km) with coarse distance; B) 200–500 m live + 3 km explore | **A** — satisfies strict 3 km R1 specification uniformly | Phase 7 | `APPROVED` |
+| `PD-025` | `1.028`, `1.032` | **Live session extension:** Allow mid-session extend or restart-only after 90m expiry? | `POST /discovery/extend` **removed** | A) Restart-only after 90m expiry (matches R1 spec text); B) Keep optional mid-session extend | **A** — **IMPLEMENTED**: `extend` endpoint removed; users must restart after 90m expiry | Phase 7 | `IMPLEMENTED` |
 | `PD-026` | `1.057` | **Maximum trusted-contact count:** Should R1 cap trusted contacts (currently hardcoded at 3)? | `safety.service.ts:13` caps at `3` | A) Keep configurable limit of 3; B) Configurable limit of 5; C) Unlimited | **A** (configurable, not hardcoded as spec rule) | Phase 12 | `PENDING` |
 
 ---
@@ -44,8 +44,8 @@
 | `PD-003` | Alternate ID & appeal SLA | Phase 4 | `4.4` Appeal workflow | Soft | Yes (queue schema) | Phase 4 | `PENDING` |
 | `PD-004` | Liveness criteria | Phase 4 | `4.2` Threshold tuning | Soft | Yes (configurable env) | Phase 4 | `PENDING` |
 | `PD-005` | GPS freshness & accuracy | Phase 5 | `5.2` `1.022` stale-GPS gate | Soft (Phase 1 enforces 3 km cap independently) | **Yes for Phase 1** | Phase 5 | `PENDING` |
-| `PD-006` | Intention compatibility | Phase 6 | `6.1` Filter logic | Soft | Yes | Phase 6 | `PENDING` |
-| `PD-007` | Relationship structure | Phase 6 | `6.2` Reciprocal filter | Soft | Yes | Phase 6 | `PENDING` |
+| `PD-006` | Intention compatibility | Phase 6 | `6.1` Filter logic | Soft | Yes | Phase 6 | `APPROVED` |
+| `PD-007` | Relationship structure | Phase 6 | `6.2` Reciprocal filter | Soft | Yes | Phase 6 | `APPROVED` |
 | `PD-008` | Invite expiry duration | Phase 10 | `10.2` Expiry job | Soft | Yes (interface) | Phase 10 | `PENDING` |
 | `PD-009` | Counterproposal limit | Phase 10 | `10.2` Revision guard | Soft | Yes | Phase 10 | `PENDING` |
 | `PD-010` | Venue provider selection | Phase 10 | `10.1` Real venue lookup | Soft (Phase 1 designs provider interface & removes fake fallback) | **Yes for Phase 1** | Phase 10 | `PENDING` |
@@ -62,6 +62,6 @@
 | `PD-021` | Data retention policy | Phase 16 | `16.2` Delete notice | Soft | Yes (persist `exitReason`) | Phase 16 | `PENDING` |
 | `PD-022` | Export format & delivery | Phase 16 | `16.2` Export job | Soft | Yes | Phase 16 | `PENDING` |
 | `PD-023` | Support-ticket lifecycle | Phase 17 | `17.1` Ticket status | Soft | Yes | Phase 17 | `PENDING` |
-| `PD-024` | Radar min/max ring display | Phase 7 | `7.1` Radar UI rings | Soft | Yes (backend enforces `<=3km`) | Phase 7 | `PENDING` |
-| `PD-025` | Live session extension | Phase 7 | `7.4` Extend vs Restart | Soft | Yes | Phase 7 | `PENDING` |
+| `PD-024` | Radar min/max ring display | Phase 7 | `7.1` Radar UI rings | Soft | Yes (backend enforces `<=3km`) | Phase 7 | `APPROVED` |
+| `PD-025` | Live session extension | Phase 7 | `7.4` Extend vs Restart | Soft | Yes | Phase 7 | `APPROVED` |
 | `PD-026` | Trusted-contact max count | Phase 12 | `12.1` Contact cap | Soft | Yes | Phase 12 | `PENDING` |

@@ -11,6 +11,11 @@ import {
   emailVerifyOtpSchema,
   googleSignInSchema,
   logoutSchema,
+  passwordRequestResetSchema,
+  passwordResetSchema,
+  passwordResetValidateSchema,
+  phoneRequestOtpSchema,
+  phoneVerifyOtpSchema,
   refreshTokenSchema,
   whatsappRequestOtpSchema,
   whatsappVerifyOtpSchema,
@@ -49,6 +54,34 @@ export function createAuthRouter(): Router {
   );
 
   router.post(
+    '/password/forgot',
+    otpLimiter,
+    validate({ body: passwordRequestResetSchema }),
+    asyncHandler(authController.requestPasswordReset)
+  );
+
+  router.post(
+    '/password/request-reset',
+    otpLimiter,
+    validate({ body: passwordRequestResetSchema }),
+    asyncHandler(authController.requestPasswordReset)
+  );
+
+  router.post(
+    '/password/reset/validate',
+    authLimiter,
+    validate({ body: passwordResetValidateSchema }),
+    asyncHandler(authController.validatePasswordResetToken)
+  );
+
+  router.post(
+    '/password/reset',
+    authLimiter,
+    validate({ body: passwordResetSchema }),
+    asyncHandler(authController.resetPassword)
+  );
+
+  router.post(
     '/google',
     authLimiter,
     validate({ body: googleSignInSchema }),
@@ -70,6 +103,20 @@ export function createAuthRouter(): Router {
   );
 
   router.post(
+    '/phone/request-otp',
+    otpLimiter,
+    validate({ body: phoneRequestOtpSchema }),
+    asyncHandler(authController.requestPhoneOtp)
+  );
+
+  router.post(
+    '/phone/verify-otp',
+    authLimiter,
+    validate({ body: phoneVerifyOtpSchema }),
+    asyncHandler(authController.verifyPhoneOtp)
+  );
+
+  router.post(
     '/refresh',
     authLimiter,
     validate({ body: refreshTokenSchema }),
@@ -84,6 +131,20 @@ export function createAuthRouter(): Router {
   );
 
   router.get('/me', authGuard, asyncHandler(authController.me));
+
+  router.get('/sessions', authGuard, asyncHandler(authController.getSessions));
+
+  router.delete(
+    '/sessions',
+    authGuard,
+    asyncHandler(authController.revokeOtherSessions)
+  );
+
+  router.delete(
+    '/sessions/:sessionId',
+    authGuard,
+    asyncHandler(authController.revokeSession)
+  );
 
   return router;
 }

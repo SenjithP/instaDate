@@ -27,6 +27,7 @@ interface PrimaryGradientButtonProps {
   isDisabledStyle?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
+  testID?: string;
 }
 
 export function PrimaryGradientButton({
@@ -36,6 +37,7 @@ export function PrimaryGradientButton({
   isDisabledStyle = false,
   disabled = false,
   accessibilityLabel,
+  testID,
 }: PrimaryGradientButtonProps) {
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
@@ -108,6 +110,7 @@ export function PrimaryGradientButton({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ disabled: isActuallyDisabled, busy: isLoading }}
+        testID={testID}
         style={[styles.pressable, isMuted && styles.muted]}
       >
         <LinearGradient

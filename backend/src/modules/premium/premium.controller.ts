@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { GoneError } from '../../utils/errors.js';
 import { premiumService } from './premium.service.js';
 
 export const premiumController = {
@@ -12,13 +13,11 @@ export const premiumController = {
     res.status(200).json({ success: true, data });
   },
 
-  async subscribe(req: Request, res: Response): Promise<void> {
-    const data = await premiumService.subscribe(req.auth!.userId, req.body.plan);
-    res.status(200).json({ success: true, data });
+  async subscribe(_req: Request, _res: Response): Promise<void> {
+    throw new GoneError('Paid subscriptions are out of scope for Release 1', 'OUT_OF_SCOPE_R1');
   },
 
-  async activateBoost(req: Request, res: Response): Promise<void> {
-    const data = await premiumService.activateBoost(req.auth!.userId);
-    res.status(200).json({ success: true, data });
+  async activateBoost(_req: Request, _res: Response): Promise<void> {
+    throw new GoneError('Paid boosts are out of scope for Release 1', 'OUT_OF_SCOPE_R1');
   },
 };

@@ -7,6 +7,8 @@ export interface LiveLocationRecord {
   fuzzedLng: number;
   exactLat: number;
   exactLng: number;
+  accuracyMeters?: number;
+  capturedAt?: Date;
   geohash: string;
   updatedAt: Date;
 }
@@ -41,6 +43,10 @@ export const radarRepository = {
       fuzzedLng: doc.fuzzedLng,
       exactLat: doc.exactLat,
       exactLng: doc.exactLng,
+      ...(typeof doc.accuracyMeters === 'number'
+        ? { accuracyMeters: doc.accuracyMeters }
+        : {}),
+      ...(doc.capturedAt ? { capturedAt: doc.capturedAt } : {}),
       geohash: doc.geohash,
       updatedAt: doc.updatedAt,
     };
@@ -71,6 +77,10 @@ export const radarRepository = {
       fuzzedLng: d.fuzzedLng,
       exactLat: d.exactLat,
       exactLng: d.exactLng,
+      ...(typeof d.accuracyMeters === 'number'
+        ? { accuracyMeters: d.accuracyMeters }
+        : {}),
+      ...(d.capturedAt ? { capturedAt: d.capturedAt } : {}),
       geohash: d.geohash,
       updatedAt: d.updatedAt,
     }));

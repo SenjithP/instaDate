@@ -36,7 +36,7 @@ stateDiagram-v2
   - `SM11-T2` `ACTIVE` -> `WARNED_10M` | Trigger: Sweep detects `<= 10m` remaining -> emits `discovery_expiring_soon`.
   - `SM11-T3` `ACTIVE`/`WARNED_10M` -> `EXPIRED` | Trigger: `now >= expiresAt` -> `isActive=false`, emits `discovery_expired`.
   - `SM11-T4` `ACTIVE`/`WARNED_10M` -> `STOPPED` | Trigger: `POST /discovery/stop` -> immediate stop.
-- **Note:** Mid-session `extend` exists in current code (`POST /discovery/extend`) but is **not** explicitly approved in R1 (`PD-025`).
+- **Note:** Mid-session `extend` (`POST /discovery/extend`) is **no longer supported** per PD-025. Users must restart a new 90-min session after expiry.
 
 ## 12. Pending Interests (`1.029`, `1.033`–`1.035`)
 - **Owner:** `interests` service + `proximityJobs.ts` | **Initial:** `NONE` | **Permitted:** `NONE`, `PENDING`, `ACCEPTED`, `SKIPPED`, `WITHDRAWN`, `EXPIRED` | **Terminal:** `ACCEPTED`, `SKIPPED`, `WITHDRAWN`, `EXPIRED` | **Persistence:** `Interest`.

@@ -1,4 +1,4 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import {
@@ -9,10 +9,16 @@ import {
 } from '../../components/AppIcons';
 import { useAuth } from '../../context/AuthContext';
 import { datingApi } from '../../services/datingApi';
+import { proximityApi } from '../../services/proximityApi';
 import { colors, fonts, shadows } from '../../theme/tokens';
+import {
+  clearActiveInterestId,
+  getActiveInterestId,
+} from '../../utils/pendingInterestStorage';
 
 export default function TabsLayout() {
   const {
+    user,
     isAuthenticated,
     isOnboardingComplete,
     isPhotoVerified,
@@ -20,6 +26,43 @@ export default function TabsLayout() {
     isLoading,
   } = useAuth();
   const [unreadChats, setUnreadChats] = useState(0);
+
+  useEffect(() => {
+    if (
+      !user?.id ||
+      !isAuthenticated ||
+      (!isOnboardingComplete && onboardingStep !== 'ONBOARDING_COMPLETED')
+    ) {
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const savedInterestId = await getActiveInterestId(user.id);
+      if (!active || !savedInterestId) return;
+      try {
+        const res = await proximityApi.getInterestStatus(savedInterestId);
+        if (!active) return;
+        const status = res.interest.status;
+        if (status === 'PENDING' && new Date(res.interest.expiresAt).getTime() > Date.now()) {
+          router.push(`/interest-sent?interestId=${encodeURIComponent(savedInterestId)}` as never);
+          return;
+        }
+        if (status === 'ACCEPTED') {
+          router.push(`/interest-sent?interestId=${encodeURIComponent(savedInterestId)}` as never);
+          return;
+        }
+        await clearActiveInterestId(user.id);
+        if (status === 'EXPIRED') {
+          router.push('/interest-expired' as never);
+        }
+      } catch {
+        // Keep stored ID for retry on next focus/restart
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isOnboardingComplete, onboardingStep, user?.id]);
 
   useEffect(() => {
     if (!isAuthenticated || (!isOnboardingComplete && onboardingStep !== 'ONBOARDING_COMPLETED')) {
@@ -112,7 +155,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="likes"
         options={{
-          href: null,
+          title: 'Likes',
+          tabBarIcon: ({ color, focused }) => (
+            <LikesHeartIcon size={22} color={String(color)} filled={focused} />
+          ),
         }}
       />
       <Tabs.Screen

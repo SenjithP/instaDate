@@ -6,6 +6,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,17 +20,16 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../context/AuthContext';
 import { DateOfBirthField } from '../components/DateOfBirthField';
 import { PillSelectorGroup } from '../components/PillSelectorGroup';
 import { PillTextInput } from '../components/PillTextInput';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { ProfileBackground } from '../components/ProfileBackground';
 import { UserOutlineIcon } from '../components/ProfileFieldIcons';
-import { TempLogoutButton } from '../components/TempLogoutButton';
 import {
   GENDER_OPTIONS,
   INTERESTED_IN_OPTIONS,
-  SHOW_GENDER_OPTIONS,
   profileSetupSchema,
   toCompletedProfileData,
   type CompletedProfileData,
@@ -49,6 +49,7 @@ export interface ProfileSetupScreenProps {
     showGenderOnProfile?: boolean;
     interestedIn?: InterestedInOption;
   };
+  onBack?: () => void;
   onComplete: (profile: CompletedProfileData) => Promise<void> | void;
 }
 
@@ -61,11 +62,14 @@ function parseIsoDate(raw?: string): Date | undefined {
 export function ProfileSetupScreen({
   initialName,
   initialProfile,
+  onBack,
   onComplete,
 }: ProfileSetupScreenProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const { saveDraft, getDraft, logout } = useAuth();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,6 +77,7 @@ export function ProfileSetupScreen({
   const {
     control,
     handleSubmit,
+    reset,
     trigger,
     formState: { errors },
   } = useForm<ProfileSetupFormValues, unknown, ProfileSetupFormOutput>({
@@ -83,18 +88,58 @@ export function ProfileSetupScreen({
       name: initialProfile?.name ?? initialName ?? '',
       dateOfBirth: parseIsoDate(initialProfile?.dateOfBirth),
       gender: initialProfile?.gender,
-      showGender:
-        initialProfile?.showGenderOnProfile === undefined
-          ? undefined
-          : initialProfile.showGenderOnProfile
-            ? 'Yes'
-            : 'No',
       interestedIn: initialProfile?.interestedIn,
     },
   });
 
+  React.useEffect(() => {
+    let active = true;
+    void getDraft('profileSetup').then((rawDraft) => {
+      if (!active || !rawDraft || typeof rawDraft !== 'object') return;
+      const draft = rawDraft as Record<string, unknown>;
+      const draftName = typeof draft.name === 'string' ? draft.name : undefined;
+      const draftDob =
+        typeof draft.dateOfBirth === 'string'
+          ? parseIsoDate(draft.dateOfBirth)
+          : undefined;
+      const draftGender =
+        typeof draft.gender === 'string' &&
+        (GENDER_OPTIONS as readonly string[]).includes(draft.gender)
+          ? (draft.gender as GenderOption)
+          : undefined;
+      const draftInterestedIn =
+        typeof draft.interestedIn === 'string' &&
+        (INTERESTED_IN_OPTIONS as readonly string[]).includes(draft.interestedIn)
+          ? (draft.interestedIn as InterestedInOption)
+          : undefined;
+
+      if (draftName || draftDob || draftGender || draftInterestedIn) {
+        reset({
+          name: initialProfile?.name ?? draftName ?? initialName ?? '',
+          dateOfBirth: parseIsoDate(initialProfile?.dateOfBirth) ?? draftDob,
+          gender: initialProfile?.gender ?? draftGender,
+          interestedIn: initialProfile?.interestedIn ?? draftInterestedIn,
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [getDraft, initialName, initialProfile, reset]);
+
   const watchedValues = useWatch({ control });
   const isFormReady = profileSetupSchema.safeParse(watchedValues).success;
+
+  // Save draft on form changes
+  React.useEffect(() => {
+    const draftData = {
+      name: watchedValues.name,
+      dateOfBirth: watchedValues.dateOfBirth?.toISOString?.() ?? watchedValues.dateOfBirth,
+      gender: watchedValues.gender,
+      interestedIn: watchedValues.interestedIn,
+    };
+    void saveDraft('profileSetup', draftData);
+  }, [watchedValues, saveDraft]);
 
   const isCompactHeight = height < 700;
   const isWideScreen = width >= 600;
@@ -110,6 +155,8 @@ export function ProfileSetupScreen({
 
     try {
       await onComplete(toCompletedProfileData(data));
+      // Clear draft on successful completion
+      await saveDraft('profileSetup', {});
     } catch (error) {
       const message =
         error instanceof Error
@@ -129,7 +176,47 @@ export function ProfileSetupScreen({
       style={styles.root}
     >
       <ProfileBackground />
-      <TempLogoutButton />
+
+      <View
+        style={[
+          styles.topNavRow,
+          { paddingTop: insets.top + 10, paddingHorizontal: horizontalPadding },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => {
+            if (onBack) {
+              onBack();
+            } else {
+              void logout();
+            }
+          }}
+          disabled={isSubmitting || isLoggingOut}
+          style={styles.topNavButton}
+        >
+          <Text style={styles.topNavText}>Back</Text>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+          onPress={async () => {
+            if (isLoggingOut) return;
+            setIsLoggingOut(true);
+            try {
+              await logout();
+            } finally {
+              setIsLoggingOut(false);
+            }
+          }}
+          disabled={isSubmitting || isLoggingOut}
+          style={styles.topNavButton}
+        >
+          <Text style={styles.topNavText}>{isLoggingOut ? 'Logging out...' : 'Log out'}</Text>
+        </Pressable>
+      </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -140,7 +227,7 @@ export function ProfileSetupScreen({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: insets.top + (isCompactHeight ? 42 : 66),
+              paddingTop: isCompactHeight ? 18 : 28,
               paddingBottom: Math.max(insets.bottom, 16) + 24,
               paddingHorizontal: horizontalPadding,
             },
@@ -267,30 +354,6 @@ export function ProfileSetupScreen({
             >
               <Controller
                 control={control}
-                name="showGender"
-                render={({ field: { onChange, value } }) => (
-                  <PillSelectorGroup
-                    label="Show your gender on your profile?"
-                    helperText="Let others know or keep it private"
-                    options={SHOW_GENDER_OPTIONS}
-                    value={value}
-                    onChange={onChange}
-                    chipVariant="white"
-                    errorMessage={errors.showGender?.message}
-                  />
-                )}
-              />
-            </Animated.View>
-
-            <Animated.View
-              entering={
-                reducedMotion
-                  ? undefined
-                  : FadeInUp.delay(310).duration(340).easing(Easing.out(Easing.cubic))
-              }
-            >
-              <Controller
-                control={control}
                 name="interestedIn"
                 render={({ field: { onChange, value } }) => (
                   <PillSelectorGroup
@@ -340,6 +403,23 @@ export function ProfileSetupScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  topNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    zIndex: 10,
+  },
+  topNavButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+  },
+  topNavText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.brandPrimary,
   },
   flex: {
     flex: 1,

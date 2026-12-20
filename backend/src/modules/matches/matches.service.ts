@@ -1,11 +1,12 @@
 import { cache } from '../../config/cache.js';
 import { emitToMatch } from '../../realtime/socket.js';
+import { env } from '../../config/env.js';
 import {
   BadRequestError,
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
-import { getMatchExpiryCacheKey } from '../discover/discover.service.js';
+import { pendingOperationRepository } from '../dates/pendingOperation.model.js';
 import { computeAge } from '../profile/profile.service.js';
 import { radarRepository } from '../radar/radar.repository.js';
 import { calculateBearingDeg, haversineMeters } from '../radar/radar.service.js';
@@ -16,8 +17,8 @@ import { matchesRepository, type MatchRecord } from './matches.repository.js';
 export interface HydratedMatchItem {
   id: string;
   status: MatchRecord['status'];
-  expiresAt: string;
-  remainingSeconds: number;
+  expiresAt?: string;
+  remainingSeconds?: number;
   confirmedAt?: string;
   createdAt: string;
   peer: {
@@ -63,22 +64,7 @@ export async function ensureActiveMatch(
     );
   }
 
-  const nowMs = Date.now();
-  const unmessagedExpired =
-    !match.firstMessageSentAt &&
-    match.firstMessageExpiresAt &&
-    match.firstMessageExpiresAt.getTime() <= nowMs;
-
-  if (
-    unmessagedExpired ||
-    (match.status !== 'CONFIRMED' && match.expiresAt.getTime() <= nowMs)
-  ) {
-    await matchesRepository.updateStatus(match.id, 'EXPIRED');
-    await cache.del(getMatchExpiryCacheKey(match.id));
-    emitToMatch(match.id, 'match_expired', { matchId: match.id });
-    throw new BadRequestError('This match has expired', 'MATCH_EXPIRED');
-  }
-
+  // Release 1: Mutual matches remain persistent unless explicitly unmatched or expired.
   return match;
 }
 
@@ -87,6 +73,9 @@ function toCardinalDirection(deg: number): string {
   const idx = Math.round(((deg % 360) / 45)) % 8;
   return dirs[idx] ?? 'N';
 }
+
+// GPS freshness threshold - locations older than this are considered stale
+const GPS_FRESHNESS_THRESHOLD_MS = 60 * 1000; // 60 seconds
 
 export const matchesService = {
   async listMatches(userId: string): Promise<{
@@ -107,21 +96,6 @@ export const matchesService = {
       if (blockedSet.has(peerId)) continue;
 
       if (match.status === 'EXPIRED' || match.status === 'UNMATCHED') continue;
-
-      const unmessagedExpired =
-        !match.firstMessageSentAt &&
-        match.firstMessageExpiresAt &&
-        match.firstMessageExpiresAt.getTime() <= nowMs;
-
-      if (
-        unmessagedExpired ||
-        (match.status !== 'CONFIRMED' && match.expiresAt.getTime() <= nowMs)
-      ) {
-        await matchesRepository.updateStatus(match.id, 'EXPIRED');
-        await cache.del(getMatchExpiryCacheKey(match.id));
-        emitToMatch(match.id, 'match_expired', { matchId: match.id });
-        continue;
-      }
 
       validMatches.push(match);
     }
@@ -147,11 +121,6 @@ export const matchesService = {
       const item: HydratedMatchItem = {
         id: match.id,
         status: match.status,
-        expiresAt: match.expiresAt.toISOString(),
-        remainingSeconds:
-          match.status === 'CONFIRMED'
-            ? 0
-            : Math.max(0, Math.floor((match.expiresAt.getTime() - nowMs) / 1000)),
         ...(match.confirmedAt
           ? { confirmedAt: match.confirmedAt.toISOString() }
           : {}),
@@ -191,7 +160,7 @@ export const matchesService = {
     }
 
     await matchesRepository.unmatch(matchId, userId);
-    await cache.del(getMatchExpiryCacheKey(matchId));
+    await pendingOperationRepository.markReconciledByMatchId(matchId);
     emitToMatch(matchId, 'location_share_stopped', {
       matchId,
       stoppedBy: userId,
@@ -203,11 +172,19 @@ export const matchesService = {
   async updateLocationConsent(
     matchId: string,
     userId: string,
-    enabled: boolean
+    enabled: boolean,
+    durationMinutes?: number
   ) {
     const match = await ensureActiveMatch(matchId, userId);
     const peerId = match.users[0] === userId ? match.users[1] : match.users[0];
-    const shareExpiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
+    
+    // Enforce server-configured maximum duration
+    const maxDurationMinutes = env.COMPASS_SHARE_DURATION_MINUTES;
+    const shareDurationMinutes = Math.max(
+      1,
+      Math.min(durationMinutes ?? maxDurationMinutes, maxDurationMinutes)
+    );
+    const shareExpiresAt = new Date(Date.now() + shareDurationMinutes * 60 * 1000);
 
     const updated = await matchesRepository.updateLocationConsent(
       matchId,
@@ -216,18 +193,27 @@ export const matchesService = {
       shareExpiresAt
     );
 
+    // Re-check match status / blocks after update so concurrent block/unmatch cannot emit active consent
+    await ensureActiveMatch(matchId, userId);
+
     const consent = updated?.locationConsent ?? {};
     const myConsent = Boolean(consent[userId]);
     const peerConsent = Boolean(consent[peerId]);
     const bothEnabled = myConsent && peerConsent;
 
+    const expiresAtDate = updated?.locationShareExpiresAt;
+    const expiresAtMs =
+      expiresAtDate instanceof Date ? expiresAtDate.getTime() : NaN;
+    const effectiveActive =
+      bothEnabled && Number.isFinite(expiresAtMs) && expiresAtMs > Date.now();
+
     emitToMatch(matchId, 'location_consent_updated', {
       matchId,
       userId,
       enabled,
-      bothEnabled,
-      ...(bothEnabled && updated?.locationShareExpiresAt
-        ? { expiresAt: updated.locationShareExpiresAt.toISOString() }
+      bothEnabled: effectiveActive,
+      ...(effectiveActive && expiresAtDate
+        ? { expiresAt: expiresAtDate.toISOString() }
         : {}),
     });
 
@@ -238,7 +224,7 @@ export const matchesService = {
       });
     }
 
-    if (!bothEnabled) {
+    if (!effectiveActive) {
       return {
         active: false,
         myConsent,
@@ -247,10 +233,11 @@ export const matchesService = {
       };
     }
 
-    const [myLoc, peerLoc] = await Promise.all([
-      radarRepository.findByUserId(userId),
-      radarRepository.findByUserId(peerId),
-    ]);
+    // Validate GPS freshness - only use locations updated within the freshness threshold
+    const minUpdatedAt = new Date(Date.now() - GPS_FRESHNESS_THRESHOLD_MS);
+    const freshLocs = await radarRepository.findFreshLocations([userId, peerId], minUpdatedAt);
+    const myLoc = freshLocs.find((l) => l.userId === userId);
+    const peerLoc = freshLocs.find((l) => l.userId === peerId);
 
     const expiresAtIso =
       updated?.locationShareExpiresAt?.toISOString() ??
@@ -266,21 +253,13 @@ export const matchesService = {
       };
     }
 
-    // Both users mutually consented: compute accurate compass bearing & distance
+    // Both users mutually consented: compute accurate compass bearing (direction only, no distance)
     // server-side from exact coordinates without ever exposing raw lat/lng.
     const bearingDeg = calculateBearingDeg(
       myLoc.exactLat,
       myLoc.exactLng,
       peerLoc.exactLat,
       peerLoc.exactLng
-    );
-    const approximateDistanceMeters = Math.round(
-      haversineMeters(
-        myLoc.exactLat,
-        myLoc.exactLng,
-        peerLoc.exactLat,
-        peerLoc.exactLng
-      )
     );
 
     return {
@@ -290,7 +269,6 @@ export const matchesService = {
       peerConsent: true,
       expiresAt: expiresAtIso,
       bearingDeg,
-      approximateDistanceMeters,
       cardinalDirection: toCardinalDirection(bearingDeg),
     };
   },
@@ -312,11 +290,27 @@ export const matchesService = {
       };
     }
 
-    const [myLoc, peerLoc] = await Promise.all([
-      radarRepository.findByUserId(userId),
-      radarRepository.findByUserId(peerId),
-    ]);
-    const expiresAtIso = match.locationShareExpiresAt?.toISOString() ?? null;
+    const expiresAtDate = match.locationShareExpiresAt;
+    const expiresAtMs =
+      expiresAtDate instanceof Date ? expiresAtDate.getTime() : NaN;
+    const hasValidNonExpiredWindow =
+      Number.isFinite(expiresAtMs) && expiresAtMs > Date.now();
+
+    if (!hasValidNonExpiredWindow) {
+      return {
+        active: false,
+        myConsent: false,
+        peerConsent: false,
+        expiresAt: null,
+      };
+    }
+
+    // Validate GPS freshness - only use locations updated within the freshness threshold
+    const minUpdatedAt = new Date(Date.now() - GPS_FRESHNESS_THRESHOLD_MS);
+    const freshLocs = await radarRepository.findFreshLocations([userId, peerId], minUpdatedAt);
+    const myLoc = freshLocs.find((l) => l.userId === userId);
+    const peerLoc = freshLocs.find((l) => l.userId === peerId);
+    const expiresAtIso = expiresAtDate!.toISOString();
 
     if (!myLoc || !peerLoc) {
       return {
@@ -334,14 +328,6 @@ export const matchesService = {
       peerLoc.exactLat,
       peerLoc.exactLng
     );
-    const approximateDistanceMeters = Math.round(
-      haversineMeters(
-        myLoc.exactLat,
-        myLoc.exactLng,
-        peerLoc.exactLat,
-        peerLoc.exactLng
-      )
-    );
 
     return {
       active: true,
@@ -350,7 +336,6 @@ export const matchesService = {
       peerConsent: true,
       expiresAt: expiresAtIso,
       bearingDeg,
-      approximateDistanceMeters,
       cardinalDirection: toCardinalDirection(bearingDeg),
     };
   },
