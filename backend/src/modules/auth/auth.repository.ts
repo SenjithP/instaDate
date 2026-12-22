@@ -169,6 +169,21 @@ export const authRepository = {
     return Boolean(updated);
   },
 
+  async restoreConsumedSession(sessionId: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      const s = mockSessions.get(sessionId);
+      if (s) {
+        s.revoked = false;
+        delete s.revokedAt;
+      }
+      return;
+    }
+    await RefreshSessionModel.updateOne(
+      { _id: sessionId, revoked: true },
+      { $set: { revoked: false }, $unset: { revokedAt: 1 } }
+    );
+  },
+
   async revokeSessionById(sessionId: string): Promise<void> {
     const now = new Date();
     if (!isDatabaseEnabled()) {

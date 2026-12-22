@@ -15,6 +15,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { datingApi } from '../../services/datingApi';
 import { proximityApi } from '../../services/proximityApi';
+import {
+  acquireBoundedLocation,
+  generateClientOperationId,
+} from '../../services/safeLocation';
+import {
+  readUserLocalJson,
+  removeUserLocalItem,
+  writeUserLocalJson,
+} from '../../utils/localCache';
 import { queuePendingSosCancel } from '../../services/sosRevocation';
 import {
   readConfirmedContactsCache,
@@ -25,6 +34,7 @@ import {
   formatSosDeliveryFeedback,
   resolveEmergencyNumber,
   type SosDeliveryStatus,
+  isInactiveSosError,
 } from '../../utils/sosDeliveryStatus';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
@@ -105,19 +115,25 @@ export function QuickCheckInModal({
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
 
+  const pendingSosOpIdRef = useRef<string | null>(null);
+
   const captureOptionalCoords = async () => {
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== 'granted') return undefined;
-      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      return { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-    } catch {
-      return undefined;
-    }
+    const loc = await acquireBoundedLocation({
+      timeoutMs: 3000,
+      accuracy: Location.Accuracy.Balanced,
+    });
+    return loc ? { latitude: loc.latitude, longitude: loc.longitude } : undefined;
   };
 
   const executeSosTrigger = async () => {
     if (!dateId || submitting) return;
+    const sosOpCacheKey = `pending_sos_op_qc_${dateId}`;
+    if (!pendingSosOpIdRef.current) {
+      const persisted = await readUserLocalJson<string>(currentUserId, sosOpCacheKey).catch(() => null);
+      pendingSosOpIdRef.current = persisted || generateClientOperationId('sos_qc');
+      await writeUserLocalJson(currentUserId, sosOpCacheKey, pendingSosOpIdRef.current).catch(() => undefined);
+    }
+    const clientOperationId = pendingSosOpIdRef.current;
     setSubmitting(true);
     setSosHoldStep(false);
     setHoldingSos(false);
@@ -128,8 +144,11 @@ export function QuickCheckInModal({
       try {
         const res = await datingApi.triggerSos({
           dateId,
+          clientOperationId,
           ...(coords ? { coordinates: coords } : {}),
         });
+        pendingSosOpIdRef.current = null;
+        await removeUserLocalItem(currentUserId, sosOpCacheKey).catch(() => undefined);
         const sosId = (res as { sosEventId?: string; id?: string }).sosEventId ?? (res as { id?: string }).id;
         setSosResult({
           ...(sosId ? { sosId } : {}),
@@ -143,7 +162,13 @@ export function QuickCheckInModal({
           emergencyNumber: res.emergencyNumber,
         });
         return;
-      } catch {
+      } catch (error) {
+        if (isInactiveSosError(error)) {
+          pendingSosOpIdRef.current = null;
+          await removeUserLocalItem(currentUserId, sosOpCacheKey).catch(() => undefined);
+          Alert.alert('SOS no longer active', 'Start a new SOS if you need help.');
+          return;
+        }
         let recipient: string[] = [];
         try {
           const tcRes = await datingApi.getTrustedContacts();
@@ -361,7 +386,8 @@ export function QuickCheckInModal({
                         <Text selectable style={styles.optionSub}>{sosResult.trackingUrl}</Text>
                       ) : null}
                       {sosResult.sosId &&
-                      (sosResult.deliveryStatus === 'PROVIDER_FAILED' ||
+                      (sosResult.deliveryStatus === 'PENDING' ||
+                        sosResult.deliveryStatus === 'PROVIDER_FAILED' ||
                         sosResult.deliveryStatus === 'PARTIAL' ||
                         sosResult.deliveryStatus === 'PROVIDER_UNCONFIGURED') ? (
                         <Pressable
@@ -371,7 +397,7 @@ export function QuickCheckInModal({
                           testID="quickcheckin-sos-retry-btn"
                         >
                           <Text style={{ color: '#FFFFFF', fontFamily: fonts.bold, fontSize: 15 }}>
-                            {retryingSos ? 'Retrying...' : 'Retry Failed Recipients'}
+                            {retryingSos ? 'Retrying...' : sosResult.deliveryStatus === 'PENDING' ? 'Check Delivery' : 'Retry Failed Recipients'}
                           </Text>
                         </Pressable>
                       ) : null}

@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from '../utils/verifyAccessToken.js';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import { getRedisClient } from '../config/cache.js';
 import { env } from '../config/env.js';
@@ -109,13 +109,17 @@ export async function initSocketServer(
     },
   });
 
-  const redis = getRedisClient();
-  if (redis) {
+  let redisAdapterAttached = false;
+  const attachRedisAdapterIfReady = async () => {
+    if (redisAdapterAttached) return;
+    const redis = getRedisClient();
+    if (!redis) return;
     try {
       const pubClient = redis.duplicate();
       const subClient = redis.duplicate();
       await Promise.all([pubClient.connect(), subClient.connect()]);
       io.adapter(createAdapter(pubClient, subClient));
+      redisAdapterAttached = true;
       logger.info('Socket.IO Redis pub/sub adapter attached');
     } catch (err) {
       logger.warn(
@@ -123,7 +127,11 @@ export async function initSocketServer(
         'Failed to attach Socket.IO Redis adapter; using in-memory adapter'
       );
     }
-  }
+  };
+
+  await attachRedisAdapterIfReady();
+  const { registerRedisRecoveryHook } = await import('../config/redisLifecycle.js');
+  registerRedisRecoveryHook('socket.io-adapter', attachRedisAdapterIfReady);
 
   io.use(async (socket, next) => {
     try {
@@ -142,33 +150,9 @@ export async function initSocketServer(
         return next(new Error('Unauthorized'));
       }
 
-      const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
-        algorithms: ['HS256'],
-      }) as { sub?: string; sid?: string; type?: string };
-      if (!payload.sub || (payload.type && payload.type !== 'access')) {
-        return next(new Error('Unauthorized'));
-      }
-      if (payload.sid) {
-        const [{ authRepository }, { isSessionInvalidatedByPasswordReset }] =
-          await Promise.all([
-            import('../modules/auth/auth.repository.js'),
-            import('../modules/auth/sessionAuthz.js'),
-          ]);
-        const session = await authRepository.findSessionById(payload.sid);
-        if (
-          !session ||
-          session.revoked ||
-          session.userId !== payload.sub ||
-          session.expiresAt <= new Date() ||
-          (await isSessionInvalidatedByPasswordReset(payload.sub, session.createdAt))
-        ) {
-          return next(new Error('Unauthorized'));
-        }
-      }
-      (socket as AuthedSocket).data = {
-        userId: payload.sub,
-        ...(payload.sid ? { sessionId: payload.sid } : {}),
-      };
+      const { user, userId, sessionId } = await verifyAccessToken(token);
+      if (user.isUnderageBlocked) return next(new Error('Unauthorized'));
+      (socket as AuthedSocket).data = { userId, sessionId };
       return next();
     } catch {
       return next(new Error('Unauthorized'));

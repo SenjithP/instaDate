@@ -83,9 +83,9 @@ export function shouldDisplayLocalNotification(
 ): boolean {
   // Fail closed when verified notification preferences are unavailable
   if (!notifications) return false;
-  if (category === 'messages' && notifications.messages === false) return false;
-  if (category === 'matches' && notifications.matches === false) return false;
-  if (category === 'invites' && notifications.invites === false) return false;
+  if (category === 'messages' && notifications.messages !== true) return false;
+  if (category === 'matches' && notifications.matches !== true) return false;
+  if (category === 'invites' && notifications.invites !== true) return false;
   if (options?.matchId && notifications.mutedMatchIds?.includes(options.matchId)) {
     return false;
   }

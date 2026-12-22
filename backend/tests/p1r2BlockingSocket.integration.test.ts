@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { after, before, describe, it } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { authRepository } from '../src/modules/auth/auth.repository.js';
 import jwt from 'jsonwebtoken';
 import { io as ioClient, type Socket } from '../../frontend/node_modules/socket.io-client/build/esm/index.js';
 import { env } from '../src/config/env.js';
@@ -12,10 +14,13 @@ import { closeSocketServer, initSocketServer } from '../src/realtime/socket.js';
 let httpServer: Server;
 let baseUrl = '';
 
-function signToken(userId: string): string {
-  return jwt.sign({ sub: userId, type: 'access' }, env.JWT_ACCESS_SECRET, {
-    algorithm: 'HS256',
-    expiresIn: '15m',
+async function signToken(userId: string) {
+  const session = await authRepository.createSession({
+    userId, tokenHash: randomUUID(), familyId: randomUUID(),
+    expiresAt: new Date(Date.now() + 900000),
+  });
+  return jwt.sign({ sub: userId, sid: session.id, type: 'access' }, env.JWT_ACCESS_SECRET, {
+    algorithm: 'HS256', expiresIn: '15m',
   });
 }
 
@@ -46,8 +51,8 @@ describe('P1-R2 (1.11) — Real Socket.IO Blocking Enforcement', () => {
     const b = await userRepository.create({ email: `sockB-${Date.now()}@test.com`, displayName: 'SockB' });
     const match = await matchesRepository.createOrGetMatch(a.id, b.id);
 
-    const sockA: Socket = ioClient(baseUrl, { auth: { token: signToken(a.id) } });
-    const sockB: Socket = ioClient(baseUrl, { auth: { token: signToken(b.id) } });
+    const sockA: Socket = ioClient(baseUrl, { auth: { token: await signToken(a.id) } });
+    const sockB: Socket = ioClient(baseUrl, { auth: { token: await signToken(b.id) } });
 
     await Promise.all([
       new Promise<void>((resolve) => sockA.on('connect', () => resolve())),
@@ -85,7 +90,7 @@ describe('P1-R2 (1.11) — Real Socket.IO Blocking Enforcement', () => {
 
     // New socket connection for B cannot rejoin the match room
     sockB.disconnect();
-    const sockB2: Socket = ioClient(baseUrl, { auth: { token: signToken(b.id) } });
+    const sockB2: Socket = ioClient(baseUrl, { auth: { token: await signToken(b.id) } });
     await new Promise<void>((resolve) => sockB2.on('connect', () => resolve()));
     sockB2.emit('join_match', { matchId: match.id });
     const sendAck2 = await new Promise<Record<string, unknown>>((resolve) => {

@@ -1,9 +1,18 @@
 import { model, Schema } from 'mongoose';
+import { cache } from '../../config/cache.js';
 import { isDatabaseEnabled } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
 import { getStorageService } from '../../services/storage.service.js';
+import { authRepository } from '../auth/auth.repository.js';
+import { getFreeNowCacheKey } from '../discover/discover.service.js';
+import { discoveryRepository } from '../discovery/discovery.repository.js';
+import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
+import { getProfileCacheKey } from '../profile/profile.service.js';
 import { UserModel } from '../users/user.model.js';
-import { userRepository } from '../users/user.repository.js';
+import {
+  decodeMediaCleanupEntry,
+  userRepository,
+} from '../users/user.repository.js';
 
 interface WorkerCursorDoc {
   _id: string;
@@ -71,6 +80,7 @@ export async function processPendingAccountDeletions(
       {
         $or: [
           { 'accountDeletion.pendingMediaCleanup.0': { $exists: true } },
+          { 'accountDeletion.pendingCleanupTasks.0': { $exists: true } },
           { 'accountDeletion.purgeAfterAt': { $lte: now } },
         ],
       },
@@ -130,40 +140,75 @@ export async function processPendingAccountDeletions(
           ?.cleanupAttempts ?? 0);
       try {
         processed += 1;
+        const pendingTasks =
+          ((doc.accountDeletion as unknown as { pendingCleanupTasks?: string[] })
+            ?.pendingCleanupTasks ?? []);
+        const remainingTasks: string[] = [];
+        if (pendingTasks.length > 0) {
+          for (const task of pendingTasks) {
+            try {
+              if (task === 'REVOKE_SESSIONS') {
+                await authRepository.revokeAllUserSessions(userId);
+              } else if (task === 'STOP_DISCOVERY') {
+                await discoveryRepository.stopActiveSessions(userId);
+              } else if (task === 'CLEAR_CACHE') {
+                await Promise.all([
+                  cache.delStrict(getProfileCacheKey(userId)),
+                  cache.delStrict(getFreeNowCacheKey(userId)),
+                  cache.delStrict(getDiscoveryCacheKey(userId)),
+                ]);
+              }
+            } catch {
+              remainingTasks.push(task);
+            }
+          }
+          await UserModel.updateOne(
+            { _id: userId },
+            { $set: { 'accountDeletion.pendingCleanupTasks': remainingTasks } }
+          );
+        }
+
         const pendingMedia = doc.accountDeletion?.pendingMediaCleanup ?? [];
         const remaining: string[] = [];
 
         if (pendingMedia.length > 0) {
-          for (const publicId of pendingMedia) {
+          for (const entry of pendingMedia) {
+            const { publicId, resourceType } = decodeMediaCleanupEntry(entry);
             try {
-              const res = await storage.deleteAsset(publicId, 'image');
+              const res = await storage.deleteAsset(publicId, resourceType);
               if (res.status !== 'deleted' && res.status !== 'not_found') {
-                remaining.push(publicId);
+                remaining.push(entry);
               }
             } catch {
-              remaining.push(publicId);
+              remaining.push(entry);
             }
           }
           await userRepository.updatePendingMediaCleanup(userId, remaining);
-          if (remaining.length > 0) {
-            const nextAttempts = prevAttempts + 1;
-            await UserModel.updateOne(
-              { _id: userId },
-              {
-                $set: {
-                  'accountDeletion.cleanupAttempts': nextAttempts,
-                  'accountDeletion.nextCleanupAttemptAt': computeBackoffDate(
-                    nextAttempts,
-                    now
-                  ),
-                },
-              }
-            );
-          }
+        }
+
+        if (remaining.length > 0 || remainingTasks.length > 0) {
+          const nextAttempts = prevAttempts + 1;
+          await UserModel.updateOne(
+            { _id: userId },
+            {
+              $set: {
+                'accountDeletion.cleanupAttempts': nextAttempts,
+                'accountDeletion.nextCleanupAttemptAt': computeBackoffDate(
+                  nextAttempts,
+                  now
+                ),
+              },
+            }
+          );
         }
 
         const purgeAfterAt = doc.accountDeletion?.purgeAfterAt;
-        if (purgeAfterAt && purgeAfterAt <= now && remaining.length === 0) {
+        if (
+          purgeAfterAt &&
+          purgeAfterAt <= now &&
+          remaining.length === 0 &&
+          remainingTasks.length === 0
+        ) {
           const didPurge = await userRepository.purgeExpiredDeletedAccount(userId);
           if (didPurge) {
             purged += 1;

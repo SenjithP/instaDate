@@ -209,8 +209,8 @@ test.describe('Backend-Connected E2E — Session Expiry & Interrupted Draft Reco
     await page.goto('/');
     await page.evaluate(
       ({ accessToken, refreshToken }) => {
-        window.localStorage.setItem('meetnow_access_token', accessToken);
-        window.localStorage.setItem('meetnow_refresh_token', refreshToken);
+        window.sessionStorage.setItem('meetnow_access_token', accessToken);
+        window.sessionStorage.setItem('meetnow_refresh_token', refreshToken);
       },
       { accessToken: userA.accessToken, refreshToken: userA.refreshToken }
     );
@@ -437,8 +437,8 @@ test.describe('Backend-Connected E2E — Session Expiry & Interrupted Draft Reco
     await page.goto('/');
     await page.evaluate(
       ({ accessToken, refreshToken, userId }) => {
-        window.localStorage.setItem('meetnow_access_token', accessToken);
-        window.localStorage.setItem('meetnow_refresh_token', refreshToken);
+        window.sessionStorage.setItem('meetnow_access_token', accessToken);
+        window.sessionStorage.setItem('meetnow_refresh_token', refreshToken);
         window.sessionStorage.setItem(
           'meetnow_recovery_context',
           JSON.stringify({
@@ -470,8 +470,8 @@ test.describe('Backend-Connected E2E — Session Expiry & Interrupted Draft Reco
     // Reloading app after server-side logout clears stale tokens and routes to Session Expired
     await page.reload();
     await expect(page.getByText('Session Expired')).toBeVisible({ timeout: 10_000 });
-    expect(await page.evaluate(() => window.localStorage.getItem('meetnow_access_token'))).toBeNull();
-    expect(await page.evaluate(() => window.localStorage.getItem('meetnow_refresh_token'))).toBeNull();
+    expect(await page.evaluate(() => window.sessionStorage.getItem('meetnow_access_token'))).toBeNull();
+    expect(await page.evaluate(() => window.sessionStorage.getItem('meetnow_refresh_token'))).toBeNull();
 
     // User can proceed back to Email Sign In screen
     await expect(page.getByText('Sign in', { exact: true })).toBeVisible();

@@ -140,6 +140,17 @@ function mapDateDoc(doc: {
 }
 
 export const datesRepository = {
+  async deletePendingInviteById(id: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      const existing = mockDateInvites.get(id);
+      if (existing && existing.status === 'PENDING') {
+        mockDateInvites.delete(id);
+      }
+      return;
+    }
+    await DateInviteModel.deleteOne({ _id: id, status: 'PENDING' });
+  },
+
   async createInvite(input: {
     matchId: string;
     proposerId: string;

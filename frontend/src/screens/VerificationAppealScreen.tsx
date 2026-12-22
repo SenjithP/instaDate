@@ -2,7 +2,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { authApi } from '../services/authApi';
+import { uploadFileToCloudinary } from '../services/cloudinaryUpload';
 import { colors, fonts } from '../theme/tokens';
 
 interface VerificationAppealScreenProps {
@@ -56,36 +56,15 @@ export function VerificationAppealScreen({
         sizeBytes: asset.fileSize ?? 512_000,
       });
 
-      const formData = new FormData();
-      if (Platform.OS === 'web') {
-        const blobRes = await fetch(asset.uri);
-        const blob = await blobRes.blob();
-        formData.append('file', blob, 'appeal-evidence.jpg');
-      } else {
-        formData.append('file', {
-          uri: asset.uri,
-          name: 'appeal-evidence.jpg',
-          type: mimeType,
-        } as unknown as Blob);
-      }
-      formData.append('api_key', sig.apiKey);
-      formData.append('timestamp', String(sig.timestamp));
-      formData.append('signature', sig.signature);
-      formData.append('folder', sig.folder);
-      formData.append('type', 'authenticated');
-
-      const uploadRes = await fetch(sig.uploadUrl, {
-        method: 'POST',
-        body: formData,
+      const uploaded = await uploadFileToCloudinary({
+        fileUri: asset.uri,
+        fileName: 'appeal-evidence.jpg',
+        mimeType,
+        signaturePayload: sig,
+        uploadType: 'authenticated',
+        timeoutMs: 30_000,
       });
-      if (!uploadRes.ok) {
-        throw new Error('Failed to upload evidence image. Please try again.');
-      }
-      const uploadJson = (await uploadRes.json()) as { secure_url?: string };
-      if (!uploadJson.secure_url) {
-        throw new Error('Evidence upload did not return a secure URL.');
-      }
-      setEvidenceUrls((prev) => [...prev, uploadJson.secure_url!]);
+      setEvidenceUrls((prev) => [...prev, uploaded.url]);
     } catch (err) {
       setErrorMessage(
         err instanceof Error

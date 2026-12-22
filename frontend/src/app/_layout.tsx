@@ -27,6 +27,7 @@ import {
   type AppVersionPolicy,
 } from '../services/appVersionApi';
 import { flushAllPendingCompassStops } from '../services/compassRevocation';
+import { startRevocationRetryScheduler } from '../services/revocationRetryScheduler';
 import { datingApi } from '../services/datingApi';
 import { draftStorage, isAllowedRecoveryRoute } from '../services/draftStorage';
 import { proximityApi } from '../services/proximityApi';
@@ -107,8 +108,7 @@ function SessionRecoveryCoordinator() {
     if (!isAuthenticated || !user?.id) {
       return;
     }
-    void flushAllPendingCompassStops(user.id);
-    void flushPendingSosCancels(user.id);
+    const stopRevocationScheduler = startRevocationRetryScheduler(user.id);
     let active = true;
     void proximityApi
       .getActiveDateMode()
@@ -126,6 +126,7 @@ function SessionRecoveryCoordinator() {
       .catch(() => {});
     return () => {
       active = false;
+      stopRevocationScheduler();
     };
   }, [isAuthenticated, user?.id, pathname]);
 

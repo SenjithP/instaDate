@@ -28,7 +28,7 @@ import { EmergencyContactModel } from '../modules/emergencyContact/emergencyCont
 import { DataExportRequestModel } from '../modules/exports/export.model.js';
 import { KycVerificationModel } from '../modules/kyc/kyc.model.js';
 import { UserLiveLocationModel } from '../modules/radar/radar.model.js';
-import { SosEventModel } from '../modules/sos/sosEvent.model.js';
+import { SosDispatchReceiptModel, SosEventModel } from '../modules/sos/sosEvent.model.js';
 import { SupportTicketModel } from '../modules/support/supportTicket.model.js';
 import { UserModel } from '../modules/users/user.model.js';
 
@@ -37,6 +37,7 @@ export interface SyncIndexesVerificationResult {
   duplicatePendingKeys: number;
   meetupPartialUniqueIndexVerified: boolean;
   pendingOperationKeyUniqueIndexVerified: boolean;
+  sosDispatchReceiptUniqueIndexVerified: boolean;
 }
 
 const REQUIRED_ACTIVE_STATUSES = [
@@ -129,6 +130,7 @@ export async function syncAllPhase1Indexes(
     DataExportRequestModel.createIndexes(),
     UserLiveLocationModel.createIndexes(),
     SosEventModel.createIndexes(),
+    SosDispatchReceiptModel.createIndexes(),
     SupportTicketModel.createIndexes(),
   ]);
 
@@ -164,10 +166,26 @@ export async function syncAllPhase1Indexes(
     );
   }
 
+  const sosReceiptIndexes = await SosDispatchReceiptModel.collection.indexes();
+  const sosReceiptUniqueIdx = sosReceiptIndexes.find(
+    (idx) =>
+      idx.unique === true &&
+      idx.key?.sosEventId === 1 &&
+      idx.key?.recipientKey === 1
+  );
+  const sosDispatchReceiptUniqueIndexVerified = Boolean(sosReceiptUniqueIdx);
+
+  if (!sosDispatchReceiptUniqueIndexVerified) {
+    throw new Error(
+      'INDEX_VERIFICATION_FAILED: SosDispatchReceipt unique (sosEventId, recipientKey) index is missing'
+    );
+  }
+
   logger.info(
     {
       meetupPartialUniqueIndexVerified,
       pendingOperationKeyUniqueIndexVerified,
+      sosDispatchReceiptUniqueIndexVerified,
     },
     'MongoDB indexes synchronized and verified successfully'
   );
@@ -177,6 +195,7 @@ export async function syncAllPhase1Indexes(
     duplicatePendingKeys: 0,
     meetupPartialUniqueIndexVerified,
     pendingOperationKeyUniqueIndexVerified,
+    sosDispatchReceiptUniqueIndexVerified,
   };
 }
 

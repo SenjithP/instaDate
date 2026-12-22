@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { datingApi } from '../../services/datingApi';
+import { uploadFileToCloudinary } from '../../services/cloudinaryUpload';
 import { colors, fonts } from '../../theme/tokens';
 
 interface EvidenceUploaderProps {
@@ -71,37 +72,16 @@ export function EvidenceUploader({
     try {
       const sig = await datingApi.getEvidenceUploadSignature(category);
       if (activeContextRef.current !== uploadContext) return;
-      const formData = new FormData();
-      if (Platform.OS === 'web') {
-        const blob = await (await fetch(asset.uri)).blob();
-        formData.append('file', blob, asset.fileName);
-      } else {
-        formData.append('file', {
-          uri: asset.uri,
-          type: asset.mimeType,
-          name: asset.fileName,
-        } as unknown as Blob);
-      }
-      formData.append('api_key', sig.apiKey);
-      formData.append('timestamp', String(sig.timestamp));
-      formData.append('signature', sig.signature);
-      formData.append('folder', sig.folder);
-      formData.append('type', 'authenticated');
-
-      const res = await fetch(sig.uploadUrl, {
-        method: 'POST',
-        body: formData,
+      const uploaded = await uploadFileToCloudinary({
+        fileUri: asset.uri,
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        signaturePayload: sig,
+        uploadType: 'authenticated',
+        timeoutMs: 30_000,
       });
       if (activeContextRef.current !== uploadContext) return;
-      if (!res.ok) {
-        throw new Error('Upload failed. Please retry.');
-      }
-      const data = (await res.json()) as { secure_url?: string };
-      if (activeContextRef.current !== uploadContext) return;
-      if (!data.secure_url) {
-        throw new Error('Upload did not return a secure file URL.');
-      }
-      onChange([...evidenceUrls, data.secure_url]);
+      onChange([...evidenceUrls, uploaded.url]);
     } catch (err) {
       if (activeContextRef.current !== uploadContext) return;
       setFailedAsset(asset);

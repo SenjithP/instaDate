@@ -5,6 +5,7 @@ export const triggerSosSchema = z.object({
   lng: z.number().min(-180).max(180).optional(),
   locationUnavailable: z.boolean().optional(),
   meetupId: z.string().trim().min(1).optional(),
+  clientOperationId: z.string().trim().min(1).max(120).optional(),
 });
 
 export const updateSosLocationSchema = z.object({

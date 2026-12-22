@@ -70,7 +70,7 @@ export function validate(schemas: ValidationSchemas) {
         );
         return;
       }
-      req.params = parsed.data;
+      req.params = parsed.data as typeof req.params;
     }
 
     next();

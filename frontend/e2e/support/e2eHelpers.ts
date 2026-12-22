@@ -76,8 +76,8 @@ export async function seedBrowserTokens(
 ): Promise<void> {
   await page.addInitScript(
     ({ accessToken, refreshToken }) => {
-      window.localStorage.setItem('meetnow_access_token', accessToken);
-      window.localStorage.setItem('meetnow_refresh_token', refreshToken);
+      window.sessionStorage.setItem('meetnow_access_token', accessToken);
+      window.sessionStorage.setItem('meetnow_refresh_token', refreshToken);
     },
     tokens
   );
@@ -88,8 +88,8 @@ export async function readStoredTokens(page: Page): Promise<{
   refreshToken: string | null;
 }> {
   return page.evaluate(() => ({
-    accessToken: window.localStorage.getItem('meetnow_access_token'),
-    refreshToken: window.localStorage.getItem('meetnow_refresh_token'),
+    accessToken: window.sessionStorage.getItem('meetnow_access_token'),
+    refreshToken: window.sessionStorage.getItem('meetnow_refresh_token'),
   }));
 }
 

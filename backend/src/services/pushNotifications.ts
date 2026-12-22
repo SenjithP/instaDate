@@ -1,4 +1,6 @@
 import { logger } from '../config/logger.js';
+import { fetchWithDeadline } from '../utils/providerRequest.js';
+import { getRequestAbortSignal } from '../utils/requestDeadline.js';
 
 export type ExpoPushParams = {
   pushToken?: string | undefined;
@@ -59,25 +61,31 @@ export async function sendExpoPushNotification(params: ExpoPushParams): Promise<
   }
 
   try {
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
+    const { response: res, body: payload } = await fetchWithDeadline(
+      'ExpoPush',
+      'https://exp.host/--/api/v2/push/send',
+      {
+        method: 'POST',
+        signal: getRequestAbortSignal() ?? null,
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: token,
+          sound: 'default',
+          title: params.title,
+          body: params.body,
+          ...(params.data ? { data: params.data } : {}),
+        }),
       },
-      body: JSON.stringify({
-        to: token,
-        sound: 'default',
-        title: params.title,
-        body: params.body,
-        ...(params.data ? { data: params.data } : {}),
-      }),
-    });
+      5_000,
+      async (r) => (r.ok ? r.json().catch(() => null) : null)
+    );
     if (!res.ok) {
       logger.warn({ status: res.status }, 'Expo push notification HTTP request failed');
       return false;
     }
-    const payload = await res.json().catch(() => null);
     if (!isExpoPushResponseAccepted(payload)) {
       logger.warn({ payload }, 'Expo push notification ticket rejected or malformed');
       return false;

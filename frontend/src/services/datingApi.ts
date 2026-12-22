@@ -658,21 +658,6 @@ export const datingApi = {
     });
   },
 
-  async deleteAccount(reauthToken: string, exitReason?: string) {
-    return apiRequest<{
-      deleted: boolean;
-      gracePeriodDays?: number;
-      purgeAfterAt?: string;
-    }>('/api/v1/settings/account', {
-      method: 'DELETE',
-      authenticated: true,
-      body: {
-        reauthToken,
-        ...(exitReason ? { exitReason } : {}),
-      },
-    });
-  },
-
   async getTrustedContacts() {
     return apiRequest<{ contacts: TrustedContact[] }>(
       '/api/v1/safety/trusted-contacts',
@@ -785,6 +770,7 @@ export const datingApi = {
       expiryHours?: number;
       trustedContactsCount: number;
       deliveryStatus?:
+        | 'PENDING'
         | 'SENT'
         | 'PARTIAL'
         | 'DEV_LOGGED'
@@ -803,6 +789,7 @@ export const datingApi = {
 
   async triggerSos(input: {
     dateId?: string;
+    clientOperationId?: string;
     coordinates?: { latitude: number; longitude: number };
     notes?: string;
   }) {
@@ -813,6 +800,7 @@ export const datingApi = {
       liveTrackingUrl?: string;
       alertDispatched: boolean;
       deliveryStatus:
+        | 'PENDING'
         | 'SENT'
         | 'PARTIAL'
         | 'DEV_LOGGED'

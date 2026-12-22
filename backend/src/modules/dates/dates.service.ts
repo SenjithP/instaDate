@@ -4,6 +4,7 @@ import { logger, summarizeErrorForLog } from '../../config/logger.js';
 import { emitToMatchAndUsers } from '../../realtime/socket.js';
 import { shouldSendNotification } from '../../services/notificationPreferences.service.js';
 import { sendExpoPushNotification } from '../../services/pushNotifications.js';
+import { throwIfRequestAborted } from '../../utils/requestDeadline.js';
 import {
   AppError,
   BadRequestError,
@@ -46,6 +47,7 @@ import { datePlanRepository, type DatePlanRecord } from './datePlan.repository.j
 import { datesRepository, type CheckInStatus, type ArrivalStatus } from './dates.repository.js';
 import {
   pendingOperationRepository,
+  withDateCreateLock,
   type PendingOperationRecord,
 } from './pendingOperation.model.js';
 import { type Venue } from './datePlan.model.js';
@@ -197,15 +199,89 @@ export async function reconcilePendingDateOperation(
   }
 
   if (!matchCommitted && op.targetMatchStatus) {
-    await matchesRepository.updateStatusIfActive(
+    const updatedMatch = await matchesRepository.updateStatusIfActive(
       match.id,
       op.targetMatchStatus as any,
       op.targetMatchStatus === 'CONFIRMED' ? { confirmedAt: new Date() } : undefined
     );
+    if (!updatedMatch || updatedMatch.status !== op.targetMatchStatus) {
+      const currentMatch = await matchesRepository.findById(match.id).catch(() => null);
+      if (!currentMatch || currentMatch.status !== op.targetMatchStatus) {
+        return 'STILL_UNKNOWN';
+      }
+    }
   }
 
   await pendingOperationRepository.markReconciled(op.operationKey);
   return 'RECONCILED_FORWARD';
+}
+
+export async function reconcilePendingDateCreateOperation(
+  op: PendingOperationRecord
+): Promise<'RECONCILED_FORWARD' | 'RECONCILED_NONE' | 'STILL_UNKNOWN'> {
+  return withDateCreateLock(op, async (checkOwner) => {
+    const [invite, plan] = await Promise.all([
+      datesRepository.findById(op.entityId),
+      datePlanRepository.findByLegacySource('dateinvites', op.entityId),
+    ]);
+    await checkOwner();
+    // Recheck scan results under the same lease used by creation. A retry
+    // may have restored the invitation since the scan.
+    if (op.status === 'RECONCILED' && (invite || !plan)) return 'RECONCILED_NONE';
+    if (!invite && plan) {
+      // An interrupted legacy rollback may have removed the invite only.
+      // Retire only an untouched proposal. Never undo a confirmed or edited plan.
+      if (plan.matchId !== op.matchId || plan.proposerId !== op.actorId) return 'STILL_UNKNOWN';
+      if (op.status === 'RECONCILED') {
+        const reopened = await pendingOperationRepository.upsertPending({
+          operationKey: op.operationKey, operationType: 'DATE_CREATE', entityId: op.entityId,
+          matchId: op.matchId, actorId: op.actorId, expectedVersion: 0, targetVersion: 1,
+          targetMatchStatus: 'INVITE_SENT',
+        });
+        if (reopened.status !== 'PENDING') return 'STILL_UNKNOWN';
+      }
+      const cancelled = plan.status === 'CANCELLED' ? plan :
+        await datePlanRepository.transitionPlanAtomically({
+          planId: plan.id, expectedVersion: 1, allowedStatuses: ['PROPOSED'],
+          set: { status: 'CANCELLED', needsSync: true }, incrementVersion: true,
+        });
+      if (!cancelled) return 'STILL_UNKNOWN';
+      if (cancelled.needsSync) await reconcileTerminalPlan(cancelled);
+      const active = await datePlanRepository.findActiveByMatchId(op.matchId);
+      const match = await matchesRepository.findById(op.matchId);
+      if (!active && match?.status === 'INVITE_SENT') return 'STILL_UNKNOWN';
+    }
+    if (!invite) {
+      await pendingOperationRepository.markReconciled(op.operationKey);
+      return 'RECONCILED_NONE';
+    }
+    if (!plan) {
+      if (invite.status === 'PENDING') {
+        await datesRepository.deletePendingInviteById(invite.id);
+        const remaining = await datesRepository.findById(invite.id);
+        if (remaining) {
+          return 'STILL_UNKNOWN';
+        }
+        await pendingOperationRepository.markReconciled(op.operationKey);
+        return 'RECONCILED_NONE';
+      }
+      return 'STILL_UNKNOWN';
+    }
+    if (plan.status === 'PROPOSED' && op.targetMatchStatus) {
+      const updatedMatch = await matchesRepository.updateStatusIfActive(
+        op.matchId,
+        op.targetMatchStatus as any
+      );
+      if (!updatedMatch || updatedMatch.status !== op.targetMatchStatus) {
+        const currentMatch = await matchesRepository.findById(op.matchId).catch(() => null);
+        if (!currentMatch || currentMatch.status !== op.targetMatchStatus) {
+          return 'STILL_UNKNOWN';
+        }
+      }
+    }
+    await pendingOperationRepository.markReconciled(op.operationKey);
+    return 'RECONCILED_FORWARD';
+  });
 }
 
 export async function reconcilePendingDateOperations(): Promise<{
@@ -657,108 +733,218 @@ export const datesService = {
       verifiedPlace.lng
     );
 
-    const proposalId = createHash('sha256').update(JSON.stringify([
-      input.clientProposalId ?? randomUUID(), match.id, userId, verifiedPlace.placeId, scheduledFor.toISOString(), mode,
-      input.activity, input.budgetTier,
-    ])).digest('hex').slice(0, 24);
-    const invite = await datesRepository.createInvite({
+    const proposalId = input.clientProposalId
+      ? createHash('sha256')
+          .update(JSON.stringify([input.clientProposalId, match.id, userId]))
+          .digest('hex')
+          .slice(0, 24)
+      : createHash('sha256')
+          .update(
+            JSON.stringify([
+              randomUUID(),
+              match.id,
+              userId,
+              verifiedPlace.placeId,
+              scheduledFor.toISOString(),
+              mode,
+              input.activity,
+              input.budgetTier,
+            ])
+          )
+          .digest('hex')
+          .slice(0, 24);
+    throwIfRequestAborted();
+    const createOpKey = `date_create:${proposalId}`;
+    const operation = {
+      operationKey: createOpKey,
+      operationType: 'DATE_CREATE' as const,
+      entityId: proposalId,
       matchId: match.id,
-      proposerId: userId,
-      recipientId,
-      spotName: verifiedPlace.name,
-      spotCategory: authoritativeCategory,
-      distanceKm: authoritativeDistanceKm,
-      scheduledTime: input.scheduledTime,
-      scheduledFor,
-      expiresAt,
-      mode,
-      ...(input.activity ? { activity: input.activity } : {}),
-      ...(input.budgetTier ? { budgetTier: input.budgetTier } : {}),
-      ...(verifiedPlace.address ? { address: verifiedPlace.address } : {}),
-      ...(verifiedPlace.hours ? { hours: verifiedPlace.hours } : {}),
-      ...(verifiedPlace.accessibility ? { accessibility: verifiedPlace.accessibility } : {}),
-      ...(verifiedPlace.lat !== undefined ? { lat: verifiedPlace.lat } : {}),
-      ...(verifiedPlace.lng !== undefined ? { lng: verifiedPlace.lng } : {}),
-      provider: 'google_places',
-    }, proposalId);
-    if (invite.status !== 'PENDING' || invite.proposerId !== userId || invite.matchId !== match.id) {
-      throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
-    }
-
-    const createdPlan = await datePlanRepository.findByLegacySource('dateinvites', invite.id) ??
-      await datePlanRepository.createPlan({
-      matchId: match.id,
-      users: match.users,
-      proposerId: userId,
-      scheduledFor,
-      expiresAt,
-      activity: input.activity ?? authoritativeCategory,
-      ...(input.budgetTier ? { budgetTier: input.budgetTier } : {}),
-      venue: {
-        provider: 'google_places',
-        externalId: verifiedPlace.placeId,
-        name: verifiedPlace.name,
-        ...(verifiedPlace.address ? { address: verifiedPlace.address } : {}),
-        ...(verifiedPlace.hours ? { hours: verifiedPlace.hours } : {}),
-        ...(verifiedPlace.accessibility ? { accessibility: verifiedPlace.accessibility } : {}),
-        ...(verifiedPlace.lat !== undefined ? { lat: verifiedPlace.lat } : {}),
-        ...(verifiedPlace.lng !== undefined ? { lng: verifiedPlace.lng } : {}),
-      },
-      legacySource: 'dateinvites',
-      legacySourceId: invite.id,
-    }, true);
-    if (createdPlan.status !== 'PROPOSED' || createdPlan.proposerId !== userId ||
-        createdPlan.matchId !== match.id || createdPlan.version !== 1) {
-      throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
-    }
-    const updatedMatch = await matchesRepository.updateStatusIfActive(match.id, 'INVITE_SENT');
-    if (!updatedMatch) throw new ForbiddenError('Match unavailable', 'MATCH_UNAVAILABLE');
-
-    const authoritativeInvite = {
-      ...invite,
-      version: createdPlan.version,
-      revisionCount: createdPlan.revisionCount,
-      datePlanId: createdPlan.id,
-      expiresAt: (createdPlan.expiresAt ?? expiresAt).toISOString(),
-      scheduledFor: scheduledFor.toISOString(),
+      actorId: userId,
+      expectedVersion: 0,
+      targetVersion: 1,
+      targetMatchStatus: 'INVITE_SENT',
     };
-
-    emitToMatchAndUsers(match.id, match.users, 'date_invite_updated', {
-      matchId: match.id,
-      dateInvite: authoritativeInvite,
-      matchStatus: 'INVITE_SENT',
-    });
-
-    const peerId = match.users.find((id) => id !== userId);
-    if (peerId) {
-      void Promise.all([
-        userRepository.findById(userId),
-        userRepository.findById(peerId),
-      ])
-        .then(([proposerUser, peerUser]) => {
-          if (shouldSendNotification(peerUser, 'invites', { matchId: match.id })) {
-            return sendExpoPushNotification({
-              pushToken: peerUser!.pushToken!,
-              title: 'New Date Invitation',
-              body: `${proposerUser?.displayName ?? 'Your match'} invited you to ${authoritativeInvite.spotName}.`,
-              data: {
-                matchId: match.id,
-                datePlanId: createdPlan.id,
-                notificationType: 'DATE_INVITE',
-              },
-            });
+    return withDateCreateLock(operation, async (checkOwner) => {
+      // An acknowledged write may have lost its HTTP response. Replay the saved
+      // result without reopening recovery, changing the match or notifying again.
+      if (input.clientProposalId) {
+        const previous = await datesRepository.findById(proposalId);
+        if (previous) {
+          if (previous.status !== 'PENDING' || previous.matchId !== match.id ||
+              previous.proposerId !== userId) {
+            throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
           }
-          return false;
-        })
-        .catch((err) => {
-          logger.warn(
-            { ...summarizeErrorForLog(err), matchId: match.id },
-            'Failed to dispatch date invite push notification'
-          );
-        });
-    }
+          const plan = await datePlanRepository.findByLegacySource('dateinvites', proposalId);
+          if (plan && (plan.status !== 'PROPOSED' || plan.version !== 1 ||
+              plan.proposerId !== userId || plan.matchId !== match.id)) {
+            throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
+          }
+          if (plan && match.status === 'INVITE_SENT') {
+            return {
+              ...previous,
+              version: plan.version,
+              revisionCount: plan.revisionCount,
+              datePlanId: plan.id,
+              expiresAt: (plan.expiresAt ?? previous.expiresAt ?? expiresAt).toISOString(),
+              scheduledFor: plan.scheduledFor.toISOString(),
+            };
+          }
+        }
+      }
+      throwIfRequestAborted();
+      await checkOwner();
+      const recovery = await pendingOperationRepository.upsertPending(operation);
+      if (recovery.status !== 'PENDING') {
+        throw new AppError('Date creation needs review before retrying.', 409, 'DATE_CREATE_UNRESOLVED');
+      }
 
-    return authoritativeInvite;
+      let invite;
+      try {
+        invite = await datesRepository.createInvite({
+          matchId: match.id,
+          proposerId: userId,
+          recipientId,
+          spotName: verifiedPlace.name,
+          spotCategory: authoritativeCategory,
+          distanceKm: authoritativeDistanceKm,
+          scheduledTime: input.scheduledTime,
+          scheduledFor,
+          expiresAt,
+          mode,
+          ...(input.activity ? { activity: input.activity } : {}),
+          ...(input.budgetTier ? { budgetTier: input.budgetTier } : {}),
+          ...(verifiedPlace.address ? { address: verifiedPlace.address } : {}),
+          ...(verifiedPlace.hours ? { hours: verifiedPlace.hours } : {}),
+          ...(verifiedPlace.accessibility ? { accessibility: verifiedPlace.accessibility } : {}),
+          ...(verifiedPlace.lat !== undefined ? { lat: verifiedPlace.lat } : {}),
+          ...(verifiedPlace.lng !== undefined ? { lng: verifiedPlace.lng } : {}),
+          provider: 'google_places',
+        }, proposalId);
+      } catch (err) {
+        const existingInvite = await datesRepository.findById(proposalId).catch(() => 'unknown' as const);
+        if (existingInvite === null) {
+          await pendingOperationRepository.markReconciled(createOpKey).catch(() => undefined);
+        }
+        throw err;
+      }
+      if (invite.status !== 'PENDING' || invite.proposerId !== userId || invite.matchId !== match.id) {
+        throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
+      }
+
+      let createdPlan;
+      try {
+        throwIfRequestAborted();
+        await checkOwner();
+        createdPlan =
+          (await datePlanRepository.findByLegacySource('dateinvites', invite.id)) ??
+          (await datePlanRepository.createPlan(
+            {
+              matchId: match.id,
+              users: match.users,
+              proposerId: userId,
+              scheduledFor,
+              expiresAt,
+              activity: input.activity ?? authoritativeCategory,
+              ...(input.budgetTier ? { budgetTier: input.budgetTier } : {}),
+              venue: {
+                provider: 'google_places',
+                externalId: verifiedPlace.placeId,
+                name: verifiedPlace.name,
+                ...(verifiedPlace.address ? { address: verifiedPlace.address } : {}),
+                ...(verifiedPlace.hours ? { hours: verifiedPlace.hours } : {}),
+                ...(verifiedPlace.accessibility ? { accessibility: verifiedPlace.accessibility } : {}),
+                ...(verifiedPlace.lat !== undefined ? { lat: verifiedPlace.lat } : {}),
+                ...(verifiedPlace.lng !== undefined ? { lng: verifiedPlace.lng } : {}),
+              },
+              legacySource: 'dateinvites',
+              legacySourceId: invite.id,
+            },
+            true
+          ));
+      } catch (err) {
+        let hasPlan: boolean | 'unknown' = 'unknown';
+        try {
+          hasPlan = Boolean(await datePlanRepository.findByLegacySource('dateinvites', invite.id));
+        } catch {
+          hasPlan = 'unknown';
+        }
+        if (hasPlan === false) {
+          let rollbackConfirmed = false;
+          try {
+            await checkOwner();
+            await datesRepository.deletePendingInviteById(invite.id);
+            const remaining = await datesRepository.findById(invite.id);
+            rollbackConfirmed = !remaining;
+          } catch {
+            rollbackConfirmed = false;
+          }
+          if (rollbackConfirmed) {
+            await pendingOperationRepository.markReconciled(createOpKey).catch(() => undefined);
+          }
+        }
+        throw err;
+      }
+      if (createdPlan.status !== 'PROPOSED' || createdPlan.proposerId !== userId ||
+          createdPlan.matchId !== match.id || createdPlan.version !== 1) {
+        throw new AppError('This proposal was already handled. Refresh the chat.', 409, 'STALE_PLAN');
+      }
+      throwIfRequestAborted();
+      await checkOwner();
+      const updatedMatch = await matchesRepository.updateStatusIfActive(match.id, 'INVITE_SENT');
+      if (!updatedMatch || updatedMatch.status !== 'INVITE_SENT') {
+        throw new ForbiddenError('Match unavailable', 'MATCH_UNAVAILABLE');
+      }
+      const authoritativeInvite = {
+        ...invite,
+        version: createdPlan.version,
+        revisionCount: createdPlan.revisionCount,
+        datePlanId: createdPlan.id,
+        expiresAt: (createdPlan.expiresAt ?? expiresAt).toISOString(),
+        scheduledFor: createdPlan.scheduledFor.toISOString(),
+      };
+
+      await checkOwner();
+      if (!(await pendingOperationRepository.completeDateCreate(createOpKey))) {
+        return authoritativeInvite;
+      }
+      emitToMatchAndUsers(match.id, match.users, 'date_invite_updated', {
+        matchId: match.id,
+        dateInvite: authoritativeInvite,
+        matchStatus: 'INVITE_SENT',
+      });
+
+      const peerId = match.users.find((id) => id !== userId);
+      if (peerId) {
+        void Promise.all([
+          userRepository.findById(userId),
+          userRepository.findById(peerId),
+        ])
+          .then(([proposerUser, peerUser]) => {
+            if (shouldSendNotification(peerUser, 'invites', { matchId: match.id })) {
+              return sendExpoPushNotification({
+                pushToken: peerUser!.pushToken!,
+                title: 'New Date Invitation',
+                body: `${proposerUser?.displayName ?? 'Your match'} invited you to ${authoritativeInvite.spotName}.`,
+                data: {
+                  matchId: match.id,
+                  datePlanId: createdPlan.id,
+                  notificationType: 'DATE_INVITE',
+                },
+              });
+            }
+            return false;
+          })
+          .catch((err) => {
+            logger.warn(
+              { ...summarizeErrorForLog(err), matchId: match.id },
+              'Failed to dispatch date invite push notification'
+            );
+          });
+      }
+
+      return authoritativeInvite;
+    });
   },
 
   async respondToInvite(

@@ -28,9 +28,9 @@ export function shouldSendNotification(
   }
 
   const notif = user.settings?.notifications;
-  if (category === 'matches' && notif?.matches === false) return false;
-  if (category === 'invites' && notif?.invites === false) return false;
-  if (category === 'messages' && notif?.messages === false) return false;
+  if (category === 'matches' && notif?.matches !== true) return false;
+  if (category === 'invites' && notif?.invites !== true) return false;
+  if (category === 'messages' && notif?.messages !== true) return false;
   if (category === 'promotions' && notif?.promotions !== true) return false;
 
   if (

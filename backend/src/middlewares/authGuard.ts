@@ -1,9 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
-import { env } from '../config/env.js';
+import { verifyAccessToken } from '../utils/verifyAccessToken.js';
 import { authRepository } from '../modules/auth/auth.repository.js';
-import { isSessionInvalidatedByPasswordReset } from '../modules/auth/sessionAuthz.js';
-import { userRepository } from '../modules/users/user.repository.js';
 import { ForbiddenError, UnauthorizedError } from '../utils/errors.js';
 
 export interface AuthContext {
@@ -20,12 +17,6 @@ declare global {
   }
 }
 
-interface AccessTokenPayload extends jwt.JwtPayload {
-  sub: string;
-  sid: string;
-  providers?: string[];
-  type?: string;
-}
 
 export function authGuard(req: Request, _res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
@@ -40,42 +31,8 @@ export function authGuard(req: Request, _res: Response, next: NextFunction): voi
     return;
   }
 
-  let decoded: AccessTokenPayload;
-  try {
-    decoded = jwt.verify(token, env.JWT_ACCESS_SECRET) as AccessTokenPayload;
-    if (decoded.type !== 'access' || !decoded.sub || !decoded.sid) {
-      next(new UnauthorizedError('Invalid access token', 'INVALID_TOKEN'));
-      return;
-    }
-  } catch {
-    next(new UnauthorizedError('Access token expired or invalid', 'INVALID_TOKEN'));
-    return;
-  }
-
-  // Authoritative session check: reject revoked, expired, missing, mismatched, or pre-password-reset sessions
-  authRepository
-    .findSessionById(decoded.sid)
-    .then(async (session) => {
-      if (
-        !session ||
-        session.revoked ||
-        session.userId !== decoded.sub ||
-        session.expiresAt <= new Date()
-      ) {
-        next(new UnauthorizedError('Session has been revoked or expired', 'SESSION_REVOKED'));
-        return;
-      }
-
-      if (await isSessionInvalidatedByPasswordReset(decoded.sub, session.createdAt)) {
-        next(new UnauthorizedError('Session has been revoked or expired', 'SESSION_REVOKED'));
-        return;
-      }
-
-      const authUser = await userRepository.findById(decoded.sub);
-      if (!authUser || !authUser.isActive || authUser.deletedAt) {
-        next(new UnauthorizedError('Account has been deleted or disabled', 'ACCOUNT_DELETED'));
-        return;
-      }
+  void verifyAccessToken(token)
+    .then(({ user: authUser, sessionId, userId, providers }) => {
       if (authUser?.isUnderageBlocked) {
         const fullPath = `${req.baseUrl}${req.path}`;
         const isAllowedUnderageRoute =
@@ -97,16 +54,12 @@ export function authGuard(req: Request, _res: Response, next: NextFunction): voi
         }
       }
 
-      // Throttled truthful activity tracking; never blocks request or revives revoked sessions
-      void authRepository.touchSessionLastActive(session.id).catch(() => {});
-      req.auth = {
-        userId: decoded.sub,
-        sessionId: decoded.sid,
-        providers: decoded.providers ?? [],
-      };
+      void authRepository.touchSessionLastActive(sessionId).catch(() => {});
+      req.auth = { userId, sessionId, providers };
       next();
     })
-    .catch(() => {
-      next(new UnauthorizedError('Unable to verify session', 'SESSION_CHECK_FAILED'));
+    .catch((error: unknown) => {
+      next(error instanceof UnauthorizedError ? error :
+        new UnauthorizedError('Unable to verify session', 'SESSION_CHECK_FAILED'));
     });
 }

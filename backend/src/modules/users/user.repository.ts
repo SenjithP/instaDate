@@ -61,6 +61,7 @@ export interface AccountDeletionRecord {
   purgeAfterAt?: Date;
   exitReason?: string;
   pendingMediaCleanup?: string[];
+  pendingCleanupTasks?: string[];
 }
 
 export interface UserSettings {
@@ -85,6 +86,23 @@ export interface UserSettings {
   womenFirstOnly?: boolean;
 }
 export type MediaType = 'image' | 'video';
+
+export function encodeMediaCleanupEntry(publicId: string, type: MediaType = 'image'): string {
+  return type === 'video' ? `video:${publicId}` : publicId;
+}
+
+export function decodeMediaCleanupEntry(entry: string): {
+  publicId: string;
+  resourceType: MediaType;
+} {
+  if (entry.startsWith('video:')) {
+    return { publicId: entry.slice('video:'.length), resourceType: 'video' };
+  }
+  if (entry.startsWith('image:')) {
+    return { publicId: entry.slice('image:'.length), resourceType: 'image' };
+  }
+  return { publicId: entry, resourceType: 'image' };
+}
 
 export interface UserMediaItem {
   slotIndex: number;
@@ -546,9 +564,9 @@ function mapDoc(doc: {
       ? {
           settings: {
             notifications: {
-              matches: (doc.settings.notifications as any)?.matches ?? true,
-              invites: (doc.settings.notifications as any)?.invites ?? true,
-              messages: (doc.settings.notifications as any)?.messages ?? true,
+              matches: (doc.settings.notifications as any)?.matches === true,
+              invites: (doc.settings.notifications as any)?.invites === true,
+              messages: (doc.settings.notifications as any)?.messages === true,
               promotions: (doc.settings.notifications as any)?.promotions ?? false,
               mutedMatchIds: (doc.settings.notifications as any)?.mutedMatchIds ?? [],
               ...((doc.settings.notifications as any)?.quietHours
@@ -1090,6 +1108,7 @@ export const userRepository = {
       exitReason?: string;
       purgeAfterAt?: Date;
       pendingMediaCleanup?: string[];
+      pendingCleanupTasks?: string[];
     }
   ): Promise<boolean> {
     const now = new Date();
@@ -1103,6 +1122,9 @@ export const userRepository = {
       ...(options?.pendingMediaCleanup
         ? { pendingMediaCleanup: options.pendingMediaCleanup }
         : { pendingMediaCleanup: [] }),
+      ...(options?.pendingCleanupTasks
+        ? { pendingCleanupTasks: options.pendingCleanupTasks }
+        : { pendingCleanupTasks: [] }),
     };
 
     if (!isDatabaseEnabled()) {

@@ -1,3 +1,4 @@
+import { logger, summarizeErrorForLog } from '../config/logger.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { DiscoverySessionModel } from '../modules/discovery/discoverySession.model.js';
 import { EmergencyContactModel } from '../modules/emergencyContact/emergencyContact.model.js';
@@ -313,7 +314,7 @@ async function runSeed() {
 }
 
 void runSeed().catch(async (err) => {
-  console.error('Seed failed:', err);
+  logger.error(summarizeErrorForLog(err), 'Development seed failed');
   await disconnectDatabase();
   process.exit(1);
 });

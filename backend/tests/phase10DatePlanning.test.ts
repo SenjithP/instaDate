@@ -4,7 +4,9 @@ import { after, before, describe, it } from 'node:test';
 import { createDateInviteSchema, respondDateInviteSchema } from '../src/modules/dates/dates.schemas.js';
 import { initCache } from '../src/config/cache.js';
 import { datePlanRepository } from '../src/modules/dates/datePlan.repository.js';
+import { pendingOperationRepository } from '../src/modules/dates/pendingOperation.model.js';
 import {
+  reconcilePendingDateCreateOperation,
   expireStaleProposals,
   isTodayEveningAvailableServer,
 } from '../src/modules/dates/dates.service.js';
@@ -402,6 +404,46 @@ describe('Phase 10 — Date Planning (1.040–1.047)', () => {
     assert.equal(confirmed?.budgetTier, before.budgetTier);
   });
 
+  it('serializes competing proposal writes and safely retires an orphaned first version', async () => {
+    const a = await createEligibleUser('race-a', 'Man', 'Women');
+    const b = await createEligibleUser('race-b', 'Women', 'Men');
+    const match = await matchesRepository.createOrGetMatch(a.id, b.id);
+    const body = { clientProposalId: 'c9a77b5c-d671-47a9-a3a8-20d093a8b099', matchId: match.id,
+      placeId: 'gp-park-2', spotName: 'Park', scheduledTime: 'In 1 hour',
+      scheduledFor: new Date(Date.now() + 3600000).toISOString(), mode: 'NOW',
+      activity: 'Walk', budgetTier: 'Free', timezoneOffsetMinutes: 0 };
+    const send = () => requestJson('/api/v1/dates/invite', { method: 'POST', token: a.token, body });
+    const original = datePlanRepository.createPlan;
+    let calls = 0;
+    try {
+      datePlanRepository.createPlan = async (...args) => {
+        if (++calls > 1) throw new Error('competing write must never reach the repository');
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return original.apply(datePlanRepository, args);
+      };
+      assert.deepEqual((await Promise.all([send(), send()])).map(r => r.status), [201, 201]);
+    } finally {
+      datePlanRepository.createPlan = original;
+    }
+    assert.equal(calls, 1);
+    const plan = await datePlanRepository.findActiveByMatchId(match.id);
+    assert.ok(plan?.legacySourceId);
+    const entityId = plan.legacySourceId;
+    assert.ok(await datesRepository.findById(entityId));
+    await datesRepository.deletePendingInviteById(entityId);
+    const later = new Date(Date.now() + 180_000);
+    const op = (await pendingOperationRepository.listOrphanedDateCreates(later))
+      .find(item => item.entityId === entityId);
+    assert.ok(op);
+    assert.equal(op.status, 'RECONCILED');
+    assert.equal(await reconcilePendingDateCreateOperation(op), 'RECONCILED_NONE');
+    assert.equal((await datePlanRepository.findById(plan.id))?.status, 'CANCELLED');
+    assert.equal((await matchesRepository.findById(match.id))?.status, 'PENDING_DATE');
+    assert.equal((await pendingOperationRepository.listPending()).some(x => x.operationKey === op.operationKey), false);
+    assert.equal((await pendingOperationRepository.listOrphanedDateCreates(later))
+      .some(x => x.operationKey === op.operationKey), false);
+  });
+
   it('resumes a partial proposal write once and validates offsets at both ends', async () => {
     const a = await createEligibleUser('resume-a', 'Man', 'Women');
     const b = await createEligibleUser('resume-b', 'Women', 'Men');
@@ -424,6 +466,18 @@ describe('Phase 10 — Date Planning (1.040–1.047)', () => {
     } finally { datePlanRepository.createPlan = createPlan; }
     const retried = await Promise.all([send(), send()]);
     assert.deepEqual(retried.map(result => result.status), [201, 201]);
+    const updateMatch = matchesRepository.updateStatusIfActive;
+    let replayWrites = 0;
+    try {
+      matchesRepository.updateStatusIfActive = async (...args) => {
+        replayWrites++;
+        return updateMatch.apply(matchesRepository, args);
+      };
+      assert.equal((await send()).status, 201);
+      assert.equal(replayWrites, 0);
+    } finally {
+      matchesRepository.updateStatusIfActive = updateMatch;
+    }
     const plans = await datePlanRepository.findByMatchId(match.id);
     assert.equal(plans.length, 1);
     assert.equal(plans[0]?.approvals[a.id]?.approved, true);

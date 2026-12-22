@@ -14,6 +14,7 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     CORS_ORIGINS: z.string().default('*'),
+    MONITORING_TOKEN: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
     REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
 
     AUTH_MOCK_MODE: z

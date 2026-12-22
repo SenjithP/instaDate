@@ -21,6 +21,11 @@ import { SelectablePillChip } from '../components/aboutMe/SelectablePillChip';
 import { datingApi, type CuratedDateSpot, type DateInviteRecord, type MatchItem } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
 import { venueHours, computeScheduledForIso, isTodayEveningAvailable } from '../utils/dateScheduling';
+import {
+  readLocalJson,
+  removeLocalItem,
+  writeLocalJson,
+} from '../utils/localCache';
 
 const NOW_TIMES = ['In 15 min', 'In 30 min', 'In 1 hour'] as const;
 const LATER_TIMES = [
@@ -124,14 +129,42 @@ export default function PlanDateRoute() {
     };
   }, [loadSpotsOrMatches]);
 
-  const handleReviewProposal = () => {
+  const handleReviewProposal = async () => {
     if (!resolvedMatchId || !selectedSpot || !selectedTime || !activity || !budgetTier) {
       setError('Please select a time, activity, budget, and valid venue.');
       return;
     }
     try {
-      setReviewTime(computeScheduledForIso(selectedTime));
-      setClientProposalId(randomUUID());
+      const cacheKey = `pending_proposal_${resolvedMatchId}`;
+      const signature = JSON.stringify([
+        resolvedMatchId,
+        selectedSpot.id,
+        selectedTime,
+        mode,
+        activity,
+        budgetTier,
+      ]);
+      const cached = await readLocalJson<{
+        id: string;
+        signature: string;
+        scheduledFor?: string;
+      }>(cacheKey).catch(() => null);
+      const canReuseCached =
+        Boolean(cached) &&
+        cached!.signature === signature &&
+        typeof cached!.scheduledFor === 'string' &&
+        Date.parse(cached!.scheduledFor) > Date.now();
+      const scheduledIso = canReuseCached
+        ? cached!.scheduledFor!
+        : computeScheduledForIso(selectedTime);
+      const proposalId = canReuseCached ? cached!.id : randomUUID();
+      setReviewTime(scheduledIso);
+      setClientProposalId(proposalId);
+      await writeLocalJson(cacheKey, {
+        id: proposalId,
+        signature,
+        scheduledFor: scheduledIso,
+      }).catch(() => undefined);
     } catch (err) {
       if (laterTime.toLowerCase().includes('today evening')) {
         setLaterTime('Tomorrow afternoon');
@@ -179,6 +212,9 @@ export default function PlanDateRoute() {
         ...(selectedSpot.id ? { placeId: selectedSpot.id } : {}),
       });
       setSentInvite(res.dateInvite);
+      await removeLocalItem(`pending_proposal_${resolvedMatchId}`).catch(
+        () => undefined
+      );
       setStep('SENT');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send invite');

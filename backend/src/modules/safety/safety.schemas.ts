@@ -65,6 +65,7 @@ export const shareDateSchema = z.object({
 
 export const sosSchema = z.object({
   dateId: z.string().trim().optional(),
+  clientOperationId: z.string().trim().min(1).max(120).optional(),
   coordinates: z
     .object({
       latitude: z.number().min(-90).max(90),

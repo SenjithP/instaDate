@@ -560,6 +560,7 @@ export const proximityApi = {
         status: string;
         locationUnavailable: boolean;
         deliveryStatus?:
+          | 'PENDING'
           | 'SENT'
           | 'DEV_LOGGED'
           | 'PROVIDER_UNCONFIGURED'
@@ -585,12 +586,14 @@ export const proximityApi = {
     lng?: number;
     locationUnavailable?: boolean;
     meetupId?: string;
+    clientOperationId?: string;
   }) {
     return apiRequest<{
       sosEvent: SosEventRecord;
       liveTrackingUrl: string;
       alertDispatched: boolean;
       deliveryStatus:
+        | 'PENDING'
         | 'SENT'
         | 'PARTIAL'
         | 'DEV_LOGGED'
@@ -617,6 +620,7 @@ export const proximityApi = {
       liveTrackingUrl: string;
       alertDispatched: boolean;
       deliveryStatus:
+        | 'PENDING'
         | 'SENT'
         | 'PARTIAL'
         | 'DEV_LOGGED'

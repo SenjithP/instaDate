@@ -93,6 +93,7 @@ describe('Phase 20 — Production Index Coverage, Config Preflight & Readiness',
     const result = await syncAllPhase1Indexes({ runInterestMigration: false });
     assert.equal(result.meetupPartialUniqueIndexVerified, true);
     assert.equal(result.pendingOperationKeyUniqueIndexVerified, true);
+    assert.equal(result.sosDispatchReceiptUniqueIndexVerified, true);
 
     const [
       supportIdx,

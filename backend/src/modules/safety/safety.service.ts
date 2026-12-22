@@ -649,25 +649,19 @@ export const safetyService = {
     userId: string,
     input: {
       dateId?: string;
+      clientOperationId?: string;
       coordinates?: { latitude: number; longitude: number };
       notes?: string;
     }
   ) {
     const user = await userRepository.findById(userId);
-    const event = await safetyRepository.logSafetyEvent({
-      userId,
-      type: 'SOS',
-      ...(input.dateId ? { dateId: input.dateId } : {}),
-      ...(input.coordinates ? { coordinates: input.coordinates } : {}),
-      ...(input.notes ? { details: input.notes } : {}),
-    });
-
     const trackingToken = randomBytes(24).toString('hex');
     const hasCoords =
       input.coordinates?.latitude !== undefined &&
       input.coordinates?.longitude !== undefined;
-    const sosEvent = await sosRepository.createEvent({
+    const { event: sosEvent, created } = await sosRepository.createEvent({
       userId,
+      ...(input.clientOperationId ? { clientOperationId: input.clientOperationId } : {}),
       source: 'SAFETY_CENTER',
       trackingToken,
       ...(hasCoords
@@ -679,15 +673,57 @@ export const safetyService = {
       expiresAt: new Date(Date.now() + SOS_LINK_TTL_MS),
     });
 
-    const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
-    const liveTrackingUrl = `${baseUrl}/sos/live/${trackingToken}`;
+    if (sosEvent.status !== 'ACTIVE') {
+      throw new BadRequestError('SOS is no longer active.', 'SOS_INACTIVE');
+    }
+    const event = created
+      ? await safetyRepository.logSafetyEvent({
+          userId,
+          type: 'SOS',
+          ...(input.dateId ? { dateId: input.dateId } : {}),
+          ...(input.coordinates ? { coordinates: input.coordinates } : {}),
+          ...(input.notes ? { details: input.notes } : {}),
+        })
+      : { id: sosEvent.id };
 
-    const dispatchResult = await dispatchSosAlertsToConfirmedContacts({
-      sosEventId: sosEvent.id,
-      userId,
-      userName: user?.displayName ?? 'Your contact',
-      liveTrackingUrl,
-    });
+    const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
+    const liveTrackingUrl = `${baseUrl}/sos/live/${sosEvent.trackingToken}`;
+
+    const needsDispatch =
+      created ||
+      (sosEvent.status === 'ACTIVE' &&
+        (sosEvent.deliveryStatus === 'PENDING' ||
+          sosEvent.deliveryStatus === 'PARTIAL' ||
+          sosEvent.deliveryStatus === 'PROVIDER_FAILED' ||
+          sosEvent.deliveryStatus === 'PROVIDER_UNCONFIGURED'));
+
+    const dispatchResult = needsDispatch
+      ? await dispatchSosAlertsToConfirmedContacts({
+          sosEventId: sosEvent.id,
+          newlyCreated: created,
+          userId,
+          userName: user?.displayName ?? 'Your contact',
+          liveTrackingUrl,
+          existingRecipients: sosEvent.dispatchedRecipients ?? [],
+        })
+      : {
+          alertDispatched:
+            (sosEvent.dispatchedRecipients ?? []).some((r) => r.status === 'SENT') ||
+            sosEvent.deliveryStatus === 'DEV_LOGGED',
+          deliveryStatus: sosEvent.deliveryStatus ?? 'SENT',
+          ackAt: sosEvent.ackAt ? sosEvent.ackAt.toISOString() : null,
+          dispatchedCount: (sosEvent.dispatchedRecipients ?? []).filter((r) => r.status === 'SENT')
+            .length,
+          failedCount: (sosEvent.dispatchedRecipients ?? []).filter((r) => r.status === 'FAILED')
+            .length,
+          trustedContactsCount: (sosEvent.dispatchedRecipients ?? []).length,
+          succeededContacts: (sosEvent.dispatchedRecipients ?? [])
+            .filter((r) => r.status === 'SENT')
+            .map((r) => ({ contactId: r.contactId, name: r.name, phoneE164: r.phoneE164 })),
+          failedContacts: (sosEvent.dispatchedRecipients ?? [])
+            .filter((r) => r.status === 'FAILED')
+            .map((r) => ({ contactId: r.contactId, name: r.name, phoneE164: r.phoneE164 })),
+        };
 
     logger.error(
       {

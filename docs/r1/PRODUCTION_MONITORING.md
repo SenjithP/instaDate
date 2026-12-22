@@ -6,13 +6,15 @@
 ## 1. Health & Readiness Endpoints
 
 - **Liveness:** `GET /health/live` — returns HTTP `200` when the Node.js event loop is responsive.
-- **Readiness:** `GET /health/ready` — returns HTTP `200` (`status: "ready"`) when MongoDB is connected and Redis (if `REDIS_URL` is configured) reports `redis+l1`; returns HTTP `503` (`status: "degraded"`) when mandatory dependencies fail.
+- **Readiness:** `GET /health/ready` — returns HTTP `200` (`status: "ready"`) when MongoDB is connected and Redis (if `REDIS_URL` is configured) reports `redis+l1`; returns HTTP `503` (`status: "degraded"`) when mandatory dependencies fail. Includes per-job health summary in `jobs`.
+- **Background Jobs:** `GET /health/jobs` — returns per-job heartbeat, `lastSuccessAt`, `lastDurationMs`, `consecutiveFailures`, `totalTimeouts`, and `isOverdue` status (`200` when healthy, `503` when any job is overdue or has `>= 3` consecutive failures).
 
 ## 2. Mandatory Alert Thresholds
 
 | Signal | Threshold | Severity | Action |
 |---|---|---|---|
 | `/health/ready` returns `503` | >= 2 consecutive checks (60s) | **P0 Page** | Verify MongoDB/Redis connectivity; check outage banner routing on clients. |
+| `/health/jobs` returns `503` or `overdueJobs.length > 0` | Any job overdue (`> 2x` expected interval) or `consecutiveFailures >= 3` | **P1 Alert** | Inspect `job` and `timedOut` Pino logs; verify isolated job runner and database/provider latency. |
 | HTTP `5xx` rate | > 1% over 5 minutes | **P0 Page** | Inspect `requestId` logs in Pino; check provider dependencies (Didit, Places, SMTP). |
 | Background sweep failure (`proximityJobs`) | Any unhandled job sweep error | **P1 Alert** | Check job lock/in-flight recovery logs (`checkins`, `proposals`, `exports`, `account_deletions`). |
 | SOS delivery failure (`EMERGENCY SOS RECORDED` with `failedCount > 0`) | Any occurrence | **P1 Alert** | Verify Twilio/SMS gateway health and fallback SMS logs. |

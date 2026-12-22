@@ -1,3 +1,4 @@
+import { logger, summarizeErrorForLog } from '../config/logger.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { DiscoverySessionModel } from '../modules/discovery/discoverySession.model.js';
 import { EmergencyContactModel } from '../modules/emergencyContact/emergencyContact.model.js';
@@ -241,7 +242,7 @@ async function run() {
 }
 
 void run().catch(async (err) => {
-  console.error('Seed active females failed:', err);
+  logger.error(summarizeErrorForLog(err), 'Development seed failed');
   await disconnectDatabase();
   process.exit(1);
 });

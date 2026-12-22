@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { proximityApi } from '../services/proximityApi';
+import { acquireBoundedLocation, withLocationTimeout } from '../services/safeLocation';
 
 export const MAX_GPS_AGE_MS = 3 * 60_000;
 export const MAX_GPS_ACCURACY_METERS = 150;
@@ -49,14 +50,34 @@ export async function checkAndSyncPreciseLocation(options: {
   requestIfUndetermined?: boolean;
 } = {}): Promise<LocationGateResult> {
   try {
-    let fg = await Location.getForegroundPermissionsAsync();
+    let fg = await withLocationTimeout(Location.getForegroundPermissionsAsync(), 5_000);
+    if (!fg) {
+      return {
+        ok: false,
+        reason: 'unavailable',
+        canAskAgain: true,
+        message: 'Location permission check timed out. Tap Retry or open Settings.',
+      };
+    }
 
     if (fg.status !== 'granted') {
       if (
         options.requestIfUndetermined &&
         (fg.status === 'undetermined' || fg.canAskAgain)
       ) {
-        fg = await Location.requestForegroundPermissionsAsync();
+        const requested = await withLocationTimeout(
+          Location.requestForegroundPermissionsAsync(),
+          8_000
+        );
+        if (!requested) {
+          return {
+            ok: false,
+            reason: 'unavailable',
+            canAskAgain: true,
+            message: 'Location permission request timed out. Tap Retry or open Settings.',
+          };
+        }
+        fg = requested;
       }
     }
 
@@ -93,9 +114,19 @@ export async function checkAndSyncPreciseLocation(options: {
       };
     }
 
-    const pos = await Location.getCurrentPositionAsync({
+    const pos = await acquireBoundedLocation({
+      timeoutMs: 8_000,
       accuracy: Location.Accuracy.BestForNavigation,
+      requireForegroundPermission: false,
     });
+    if (!pos) {
+      return {
+        ok: false,
+        reason: 'unavailable',
+        canAskAgain: true,
+        message: 'GPS location timed out or is unavailable. Move to an open area and tap Retry.',
+      };
+    }
 
     const ageMs = Date.now() - pos.timestamp;
     if (!Number.isFinite(pos.timestamp) || ageMs > MAX_GPS_AGE_MS) {
@@ -108,7 +139,7 @@ export async function checkAndSyncPreciseLocation(options: {
       };
     }
 
-    const accuracy = pos.coords.accuracy;
+    const accuracy = pos.accuracy;
     if (typeof accuracy !== 'number' || !Number.isFinite(accuracy)) {
       return {
         ok: false,
@@ -128,16 +159,16 @@ export async function checkAndSyncPreciseLocation(options: {
 
     const capturedAt = new Date(pos.timestamp).toISOString();
     await proximityApi.updateLocation({
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
+      latitude: pos.latitude,
+      longitude: pos.longitude,
       accuracyMeters: accuracy,
       capturedAt,
     });
 
     return {
       ok: true,
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
+      latitude: pos.latitude,
+      longitude: pos.longitude,
       accuracyMeters: accuracy,
       capturedAt,
     };

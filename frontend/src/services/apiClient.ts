@@ -86,7 +86,21 @@ async function tryRefreshAccessToken(): Promise<RefreshOutcome> {
         (await authStorage.getTokens())?.refreshToken !== tokens.refreshToken;
       if (await sessionChanged()) throw new Error('Session changed');
       if (!res.ok) {
-        // Only clear credentials on terminal auth errors (401/403), NEVER on transient 5xx/network issues
+        const errJson = (await res.json().catch(() => null)) as
+          | { error?: { code?: string; message?: string } }
+          | null;
+        const errCode = errJson?.error?.code;
+        if (res.status === 409 || errCode === 'REFRESH_CONCURRENT') {
+          return {
+            status: 'TRANSIENT_ERROR',
+            error: new ApiError(
+              errJson?.error?.message ?? 'Session refresh in progress. Please try again.',
+              res.status,
+              'REFRESH_CONCURRENT'
+            ),
+          };
+        }
+        // Only clear credentials on terminal auth errors (401/403), NEVER on transient 5xx/409/network issues
         if (res.status === 401 || res.status === 403) {
           await authStorage.clearTokens();
           return { status: 'TERMINAL_EXPIRED' };

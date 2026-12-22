@@ -2,7 +2,8 @@ import type { Server } from 'node:http';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import { cache, initCache } from './config/cache.js';
+import { cache } from './config/cache.js';
+import { initializeRedisDependencies } from './config/redisLifecycle.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { httpLogger, logger, requestContext } from './config/logger.js';
@@ -14,7 +15,7 @@ import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createApiV1Router } from './routes/index.js';
 import { asyncHandler } from './utils/asyncHandler.js';
-import { ServiceUnavailableError } from './utils/errors.js';
+import { createRequestDeadlineMiddleware } from './utils/requestDeadline.js';
 
 export function createApp() {
   const app = express();
@@ -53,18 +54,8 @@ export function createApp() {
   );
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-  // Request timeout guard
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    const timer = setTimeout(() => {
-      if (!res.headersSent) {
-        next(new ServiceUnavailableError('Request timed out', 'REQUEST_TIMEOUT'));
-      }
-    }, env.REQUEST_TIMEOUT_MS);
-
-    res.on('finish', () => clearTimeout(timer));
-    res.on('close', () => clearTimeout(timer));
-    next();
-  });
+  // Request timeout guard with AbortSignal deadline propagation
+  app.use(createRequestDeadlineMiddleware(env.REQUEST_TIMEOUT_MS));
 
   app.use('/health', createHealthRouter());
   app.get('/sos/live/:token', asyncHandler(sosController.renderLiveTracking));
@@ -110,8 +101,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
-  initCache();
-  await connectDatabase();
+  await Promise.all([initializeRedisDependencies(), connectDatabase()]);
 
   const app = createApp();
   server = app.listen(env.PORT, () => {

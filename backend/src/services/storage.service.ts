@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { fetchWithDeadline } from '../utils/providerRequest.js';
+import { getRequestAbortSignal } from '../utils/requestDeadline.js';
 import { BadRequestError, ServiceUnavailableError } from '../utils/errors.js';
 
 export type StorageResourceType = 'image' | 'video';
@@ -142,13 +144,20 @@ export class CloudinaryStorageService implements StorageService {
         signature,
       });
 
-      const response = await fetch(
+      const { response, body: payload } = await fetchWithDeadline(
+        'CloudinaryDestroy',
         `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/destroy`,
         {
           method: 'POST',
+          signal: getRequestAbortSignal() ?? null,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: form.toString(),
-        }
+        },
+        8_000,
+        async (r) =>
+          (r.ok
+            ? ((await r.json().catch(() => ({}))) as { result?: string })
+            : {})
       );
 
       if (response.status === 404) {
@@ -163,9 +172,6 @@ export class CloudinaryStorageService implements StorageService {
         return { publicId, status: 'failed' };
       }
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        result?: string;
-      };
       if (payload.result === 'ok') {
         return { publicId, status: 'deleted' };
       }

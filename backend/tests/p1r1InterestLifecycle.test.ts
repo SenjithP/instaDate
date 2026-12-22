@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { describe, it } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { authRepository } from '../src/modules/auth/auth.repository.js';
 import jwt from 'jsonwebtoken';
 import { io as ioClient, type Socket } from '../../frontend/node_modules/socket.io-client/build/esm/index.js';
 import { env } from '../src/config/env.js';
@@ -77,13 +79,18 @@ describe('P1-R1 (1.5) — Interest Lifecycle, Expiry, Withdrawal & Mock Concurre
         resolve(`http://127.0.0.1:${addr.port}`);
       });
     });
-    const signToken = (uid: string) =>
-      jwt.sign({ sub: uid, type: 'access' }, env.JWT_ACCESS_SECRET, {
+    const signToken = async (uid: string) => {
+      const session = await authRepository.createSession({
+        userId: uid, tokenHash: randomUUID(), familyId: randomUUID(),
+        expiresAt: new Date(Date.now() + 900000),
+      });
+      return jwt.sign({ sub: uid, sid: session.id, type: 'access' }, env.JWT_ACCESS_SECRET, {
         algorithm: 'HS256',
         expiresIn: '15m',
       });
-    const sockC: Socket = ioClient(sockUrl, { auth: { token: signToken(c.id) } });
-    const sockD: Socket = ioClient(sockUrl, { auth: { token: signToken(d.id) } });
+    };
+    const sockC: Socket = ioClient(sockUrl, { auth: { token: await signToken(c.id) } });
+    const sockD: Socket = ioClient(sockUrl, { auth: { token: await signToken(d.id) } });
     try {
       await Promise.all([
         new Promise<void>((resolve, reject) => {

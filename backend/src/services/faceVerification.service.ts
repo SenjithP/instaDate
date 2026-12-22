@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { env } from '../config/env.js';
+import { fetchWithDeadline } from '../utils/providerRequest.js';
+import { getRequestAbortSignal, throwIfRequestAborted } from '../utils/requestDeadline.js';
 import { logger } from '../config/logger.js';
 import { BadRequestError, ServiceUnavailableError } from '../utils/errors.js';
 
@@ -306,15 +308,15 @@ async function fetchImageBuffer(url: string): Promise<Buffer | null> {
       return null;
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    const response = await fetch(parsed.toString(), {
-      signal: controller.signal,
-      redirect: 'error',
-    });
-    clearTimeout(timer);
-    if (!response.ok) return null;
-    const arrayBuf = await response.arrayBuffer();
+    throwIfRequestAborted();
+    const { response, body: arrayBuf } = await fetchWithDeadline(
+      'CloudinaryMediaFetch',
+      parsed.toString(),
+      { redirect: 'error', signal: getRequestAbortSignal() ?? null },
+      3_000,
+      async (r) => (r.ok ? r.arrayBuffer() : null)
+    );
+    if (!response.ok || !arrayBuf) return null;
     return Buffer.from(arrayBuf);
   } catch {
     return null;
@@ -489,13 +491,26 @@ export class FacePlusPlusVerificationProvider implements FaceVerificationService
       return_attributes: 'blur',
     });
 
-    const detectRes = await fetch(
+    throwIfRequestAborted();
+    const { response: detectRes, body: detectData } = await fetchWithDeadline(
+      'FacePlusPlus',
       'https://api-us.faceplusplus.com/facepp/v3/detect',
       {
         method: 'POST',
+        signal: getRequestAbortSignal() ?? null,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: detectForm.toString(),
-      }
+      },
+      8_000,
+      async (r) =>
+        (r.ok
+          ? ((await r.json().catch(() => ({}))) as {
+              faces?: Array<{
+                face_token: string;
+                attributes?: { blur?: { blurness?: { value?: number } } };
+              }>;
+            })
+          : {})
     );
 
     if (!detectRes.ok) {
@@ -504,13 +519,6 @@ export class FacePlusPlusVerificationProvider implements FaceVerificationService
         'FACE_VERIFICATION_UNAVAILABLE'
       );
     }
-
-    const detectData = (await detectRes.json()) as {
-      faces?: Array<{
-        face_token: string;
-        attributes?: { blur?: { blurness?: { value?: number } } };
-      }>;
-    };
 
     const faces = detectData.faces ?? [];
     if (faces.length === 0) {
@@ -546,20 +554,27 @@ export class FacePlusPlusVerificationProvider implements FaceVerificationService
         image_url2: imageUrl,
       });
 
-      const compareRes = await fetch(
+      throwIfRequestAborted();
+      const { response: compareRes, body: compareData } = await fetchWithDeadline(
+        'FacePlusPlusCompare',
         'https://api-us.faceplusplus.com/facepp/v3/compare',
         {
           method: 'POST',
+          signal: getRequestAbortSignal() ?? null,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: compareForm.toString(),
-        }
+        },
+        8_000,
+        async (r) =>
+          (r.ok
+            ? ((await r.json().catch(() => ({}))) as {
+                confidence?: number;
+                faces2?: unknown[];
+              })
+            : {})
       );
 
       if (!compareRes.ok) continue;
-      const compareData = (await compareRes.json()) as {
-        confidence?: number;
-        faces2?: unknown[];
-      };
       if ((compareData.faces2?.length ?? 0) !== 1) continue;
 
       const normalized = (compareData.confidence ?? 0) / 100;

@@ -188,6 +188,7 @@ const userSchema = new Schema(
           purgeAfterAt: { type: Date },
           exitReason: { type: String, trim: true },
           pendingMediaCleanup: { type: [String], default: [] },
+          pendingCleanupTasks: { type: [String], default: [] },
           cleanupAttempts: { type: Number, default: 0 },
           nextCleanupAttemptAt: { type: Date },
         },

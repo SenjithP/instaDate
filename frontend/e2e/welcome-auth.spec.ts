@@ -193,8 +193,8 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     });
 
     await page.addInitScript(() => {
-      window.localStorage.setItem('meetnow_access_token', 'stored-a');
-      window.localStorage.setItem('meetnow_refresh_token', 'stored-r');
+      window.sessionStorage.setItem('meetnow_access_token', 'stored-a');
+      window.sessionStorage.setItem('meetnow_refresh_token', 'stored-r');
     });
 
     await page.goto('/');
@@ -203,10 +203,10 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     // Tokens MUST still be preserved after startup HTTP 503
     const accessAfter503 = await page.evaluate(() =>
-      window.localStorage.getItem('meetnow_access_token')
+      window.sessionStorage.getItem('meetnow_access_token')
     );
     const refreshAfter503 = await page.evaluate(() =>
-      window.localStorage.getItem('meetnow_refresh_token')
+      window.sessionStorage.getItem('meetnow_refresh_token')
     );
     expect(accessAfter503).toBe('stored-a');
     expect(refreshAfter503).toBe('stored-r');
@@ -474,7 +474,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     await expect(page.getByText(/Google/i).first()).toBeVisible();
     const hasToken = await page.evaluate(() =>
-      Boolean(window.localStorage.getItem('meetnow_access_token'))
+      Boolean(window.sessionStorage.getItem('meetnow_access_token'))
     );
     expect(hasToken).toBe(false);
 
@@ -518,7 +518,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     // Verify no tokens created
     const hasToken = await page.evaluate(() =>
       Boolean(
-        window.localStorage.getItem('meetnow_access_token') ||
+        window.sessionStorage.getItem('meetnow_access_token') ||
         window.sessionStorage.getItem('meetnow_tokens')
       )
     );

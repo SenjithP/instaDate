@@ -5,6 +5,7 @@ import {
   disconnectAllUserSockets,
   disconnectSessionSockets,
 } from '../../realtime/socket.js';
+import { cache } from '../../config/cache.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import {
@@ -188,6 +189,12 @@ async function issueAuthSession(
       expiresIn: env.JWT_ACCESS_TTL,
     },
   };
+}
+
+const REFRESH_RECOVERY_TTL_SECONDS = 15;
+
+function getRefreshRecoveryCacheKey(tokenHash: string): string {
+  return `auth:refresh:recovery:${tokenHash}`;
 }
 
 export const authService = {
@@ -488,8 +495,36 @@ export const authService = {
       const revokedAgoMs = existing.revokedAt
         ? Date.now() - existing.revokedAt.getTime()
         : Infinity;
-      if (revokedAgoMs < 5_000) {
-        throw new UnauthorizedError(
+      if (revokedAgoMs < REFRESH_RECOVERY_TTL_SECONDS * 1000) {
+        const recovered = await cache
+          .get<AuthResponse>(getRefreshRecoveryCacheKey(tokenHash))
+          .catch(() => null);
+        if (recovered && recovered.user?.id === existing.userId) {
+          const [currentUser, pwdInvalidated, replacement] = await Promise.all([
+            userRepository.findById(existing.userId),
+            isSessionInvalidatedByPasswordReset(existing.userId, existing.createdAt),
+            authRepository.findSessionByTokenHash(sha256(recovered.tokens.refreshToken)),
+          ]);
+          const replacementValid =
+            Boolean(replacement) &&
+            !replacement!.revoked &&
+            replacement!.expiresAt > new Date();
+          if (currentUser && currentUser.isActive && !pwdInvalidated && replacementValid) {
+            return recovered;
+          }
+          await cache.del(getRefreshRecoveryCacheKey(tokenHash)).catch(() => {});
+          if (!currentUser || !currentUser.isActive) {
+            throw new UnauthorizedError('Account unavailable', 'ACCOUNT_UNAVAILABLE');
+          }
+          if (pwdInvalidated) {
+            throw new UnauthorizedError('Session has been revoked or expired', 'SESSION_REVOKED');
+          }
+          throw new UnauthorizedError(
+            'Refresh token reuse detected; session revoked',
+            'TOKEN_REUSE_DETECTED'
+          );
+        }
+        throw new ConflictError(
           'Refresh already in progress',
           'REFRESH_CONCURRENT'
         );
@@ -498,6 +533,7 @@ export const authService = {
         { userId: existing.userId, familyId: existing.familyId },
         'Refresh token reuse detected; revoking session family'
       );
+      await cache.del(getRefreshRecoveryCacheKey(tokenHash)).catch(() => {});
       await authRepository.revokeSessionFamily(existing.familyId);
       throw new UnauthorizedError(
         'Refresh token reuse detected; session revoked',
@@ -523,12 +559,21 @@ export const authService = {
 
     const consumed = await authRepository.consumeSessionIfActive(existing.id);
     if (!consumed) {
-      throw new UnauthorizedError(
+      throw new ConflictError(
         'Refresh already in progress',
         'REFRESH_CONCURRENT'
       );
     }
-    return issueAuthSession(user, meta, existing.familyId);
+    try {
+      const nextSession = await issueAuthSession(user, meta, existing.familyId);
+      await cache
+        .set(getRefreshRecoveryCacheKey(tokenHash), nextSession, REFRESH_RECOVERY_TTL_SECONDS)
+        .catch(() => {});
+      return nextSession;
+    } catch (err) {
+      await authRepository.restoreConsumedSession(existing.id).catch(() => {});
+      throw err;
+    }
   },
 
   async logout(
@@ -537,7 +582,9 @@ export const authService = {
     sessionId?: string
   ): Promise<void> {
     if (refreshToken) {
-      const existing = await authRepository.findSessionByTokenHash(sha256(refreshToken));
+      const tokenHash = sha256(refreshToken);
+      await cache.del(getRefreshRecoveryCacheKey(tokenHash)).catch(() => {});
+      const existing = await authRepository.findSessionByTokenHash(tokenHash);
       if (existing && existing.userId === userId) {
         await authRepository.revokeSessionById(existing.id);
         return;

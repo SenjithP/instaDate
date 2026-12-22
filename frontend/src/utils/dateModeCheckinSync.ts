@@ -328,20 +328,23 @@ export class DateModeCheckinSyncController {
       return { checkinRecorded: false, sosTriggered: false, duplicatePrevented: false };
     }
 
-    let checkinRecorded = false;
-    try {
-      const res = await this.deps.checkinMeetup(this.meetupId, 'NEED_HELP');
-      checkinRecorded = true;
-      if (res.meetup) {
-        this.applyAuthoritativeMeetup(res.meetup);
-      }
-    } catch {
-      // Do not block emergency assistance when ordinary check-in or refresh fails
+    if (this.activeSosId || this.sosInFlight) {
+      void this.deps.checkinMeetup(this.meetupId, 'NEED_HELP').catch(() => undefined);
+      return { checkinRecorded: false, sosTriggered: false, duplicatePrevented: true };
     }
 
-    if (this.activeSosId || this.sosInFlight) {
-      return { checkinRecorded, sosTriggered: false, duplicatePrevented: true };
-    }
+    let checkinRecorded = false;
+    const checkinPromise = this.deps
+      .checkinMeetup(this.meetupId, 'NEED_HELP')
+      .then((res) => {
+        checkinRecorded = true;
+        if (res.meetup) {
+          this.applyAuthoritativeMeetup(res.meetup);
+        }
+      })
+      .catch(() => {
+        // Do not block emergency assistance when ordinary check-in or refresh fails
+      });
 
     this.sosInFlight = true;
     this.emitState();
@@ -350,6 +353,7 @@ export class DateModeCheckinSyncController {
       if (sosRes && typeof sosRes.sosEventId === 'string') {
         this.activeSosId = sosRes.sosEventId;
       }
+      await checkinPromise;
       return { checkinRecorded, sosTriggered: true, duplicatePrevented: false };
     } finally {
       this.sosInFlight = false;

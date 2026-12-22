@@ -1,5 +1,6 @@
 import { cache } from '../../config/cache.js';
 import { logger } from '../../config/logger.js';
+import { UserModel } from '../users/user.model.js';
 import { DEFAULT_QUIET_HOURS } from '../../services/quietHours.service.js';
 import { verifyAndConsumeReauthToken } from '../../services/reauthentication.service.js';
 import { getStorageService } from '../../services/storage.service.js';
@@ -10,7 +11,11 @@ import { discoveryRepository } from '../discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { matchesRepository } from '../matches/matches.repository.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
-import { userRepository, type UserSettings } from '../users/user.repository.js';
+import {
+  encodeMediaCleanupEntry,
+  userRepository,
+  type UserSettings,
+} from '../users/user.repository.js';
 import type { UpdateSettingsInput } from './settings.schemas.js';
 
 export const settingsService = {
@@ -22,9 +27,9 @@ export const settingsService = {
 
     const settings: UserSettings = existing.settings ?? {
       notifications: {
-        matches: true,
-        invites: true,
-        messages: true,
+        matches: false,
+        invites: false,
+        messages: false,
         promotions: false,
         mutedMatchIds: [],
         quietHours: DEFAULT_QUIET_HOURS,
@@ -83,7 +88,7 @@ export const settingsService = {
     }
 
     const currentSettings: UserSettings = existing.settings ?? {
-      notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
+      notifications: { matches: false, invites: false, messages: false, mutedMatchIds: [] },
       privacy: { hideAge: false, hideDistance: false, incognito: false, visibility: 'public', showLastActive: false },
     };
 
@@ -267,48 +272,68 @@ export const settingsService = {
     );
 
     const mediaToClean = existing.media ?? [];
-    const initialPendingCleanup = mediaToClean.map((m) => m.publicId);
+    const initialPendingCleanup = mediaToClean.map((m) =>
+      encodeMediaCleanupEntry(m.publicId, m.type)
+    );
     const purgeAfterAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    // Commit durable soft-deletion & pending media cleanup BEFORE irreversible media deletion.
+    const initialCleanupTasks = ['REVOKE_SESSIONS', 'STOP_DISCOVERY', 'CLEAR_CACHE'] as const;
+
+    // Commit durable soft-deletion & ALL pending cleanup tasks atomically BEFORE executing cleanup.
     const deletedOk = await userRepository.softDeleteById(userId, {
       ...(exitReason ? { exitReason } : {}),
       purgeAfterAt,
       pendingMediaCleanup: initialPendingCleanup,
+      pendingCleanupTasks: [...initialCleanupTasks],
     });
     if (!deletedOk) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
     }
 
-    await Promise.all([
+    // Account is durably soft-deleted; remove each task only after confirmed success.
+    const cleanupResults = await Promise.allSettled([
       authRepository.revokeAllUserSessions(userId),
       discoveryRepository.stopActiveSessions(userId),
-      cache.del(getProfileCacheKey(userId)),
-      cache.del(getFreeNowCacheKey(userId)),
-      cache.del(getDiscoveryCacheKey(userId)),
+      Promise.all([
+        cache.delStrict(getProfileCacheKey(userId)),
+        cache.delStrict(getFreeNowCacheKey(userId)),
+        cache.delStrict(getDiscoveryCacheKey(userId)),
+      ]),
     ]);
+    const remainingTasks = initialCleanupTasks.filter(
+      (_key, idx) => cleanupResults[idx]?.status !== 'fulfilled'
+    );
+    await UserModel.updateOne(
+      { _id: userId },
+      { $set: { 'accountDeletion.pendingCleanupTasks': [...remainingTasks] } }
+    ).catch(() => undefined);
 
     const storage = getStorageService();
-    const pendingMediaCleanup: string[] = [];
+    const pendingMediaCleanup: string[] = [...initialPendingCleanup];
 
     if (mediaToClean.length > 0) {
-      const cleanupResults = await Promise.allSettled(
-        mediaToClean.map((m) => storage.deleteAsset(m.publicId, m.type))
-      );
-      cleanupResults.forEach((res, idx) => {
-        const asset = mediaToClean[idx]!;
-        if (
-          res.status !== 'fulfilled' ||
-          (res.value.status !== 'deleted' && res.value.status !== 'not_found')
-        ) {
-          pendingMediaCleanup.push(asset.publicId);
-        }
-      });
-      if (pendingMediaCleanup.length !== initialPendingCleanup.length) {
-        await userRepository.updatePendingMediaCleanup(
-          userId,
-          pendingMediaCleanup
+      try {
+        const remaining: string[] = [];
+        const cleanupResults = await Promise.allSettled(
+          mediaToClean.map((m) => storage.deleteAsset(m.publicId, m.type))
         );
+        cleanupResults.forEach((res, idx) => {
+          const asset = mediaToClean[idx]!;
+          if (
+            res.status !== 'fulfilled' ||
+            (res.value.status !== 'deleted' && res.value.status !== 'not_found')
+          ) {
+            remaining.push(encodeMediaCleanupEntry(asset.publicId, asset.type));
+          }
+        });
+        pendingMediaCleanup.splice(0, pendingMediaCleanup.length, ...remaining);
+        if (pendingMediaCleanup.length !== initialPendingCleanup.length) {
+          await userRepository
+            .updatePendingMediaCleanup(userId, pendingMediaCleanup)
+            .catch(() => undefined);
+        }
+      } catch {
+        // Remaining media stays queued in pendingMediaCleanup for background worker retry
       }
     }
 

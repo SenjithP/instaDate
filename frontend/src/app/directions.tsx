@@ -19,6 +19,7 @@ import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { datingApi } from '../services/datingApi';
+import { acquireBoundedLocation } from '../services/safeLocation';
 import { colors, fonts } from '../theme/tokens';
 import { readUserLocalJson, removeUserLocalItem, writeUserLocalJson } from '../utils/localCache';
 
@@ -161,13 +162,20 @@ export default function DirectionsScreen() {
         return;
       }
 
-      const loc = await Location.getCurrentPositionAsync({
+      const loc = await acquireBoundedLocation({
+        timeoutMs: 8_000,
         accuracy: Location.Accuracy.Balanced,
+        requireForegroundPermission: false,
       });
+      if (!loc) {
+        setError('Unable to determine your current GPS location in time. Tap Retry or Open Maps.');
+        setLoading(false);
+        return;
+      }
 
       const res = await datingApi.getDirections(dateId, {
-        originLat: loc.coords.latitude,
-        originLng: loc.coords.longitude,
+        originLat: loc.latitude,
+        originLng: loc.longitude,
       });
 
       setDirections(res);

@@ -5,7 +5,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +23,7 @@ import {
   validateLocalMediaAsset,
 } from '../schemas/mediaPromptsSchema';
 import { authApi } from '../services/authApi';
+import { uploadFileToCloudinary } from '../services/cloudinaryUpload';
 import { datingApi } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
 import { readLocalJson, writeLocalJson } from '../utils/localCache';
@@ -141,41 +141,18 @@ export default function ManagePhotosRoute() {
         sizeBytes: params.sizeBytes,
       });
 
-      const formData = new FormData();
-      if (Platform.OS === 'web') {
-        const blob = await (await fetch(params.uri)).blob();
-        formData.append('file', blob, params.fileName);
-      } else {
-        formData.append('file', {
-          uri: params.uri,
-          type: params.mimeType,
-          name: params.fileName,
-        } as unknown as Blob);
-      }
-      formData.append('api_key', sig.apiKey);
-      formData.append('timestamp', String(sig.timestamp));
-      formData.append('signature', sig.signature);
-      formData.append('folder', sig.folder);
-
-      const uploadRes = await fetch(sig.uploadUrl, {
-        method: 'POST',
-        body: formData,
+      const uploaded = await uploadFileToCloudinary({
+        fileUri: params.uri,
+        fileName: params.fileName,
+        mimeType: params.mimeType,
+        signaturePayload: sig,
+        timeoutMs: 30_000,
       });
-      if (!uploadRes.ok) {
-        throw new Error('Photo upload failed. Please retry.');
-      }
-      const uploaded = (await uploadRes.json()) as {
-        secure_url?: string;
-        public_id?: string;
-      };
-      if (!uploaded.secure_url) {
-        throw new Error('Upload did not return a secure photo URL.');
-      }
 
       const newItem: MediaItemPayload = {
         slotIndex: params.targetSlot as 0 | 1 | 2 | 3,
-        publicId: uploaded.public_id ?? `${sig.folder}/slot-${params.targetSlot}`,
-        url: uploaded.secure_url,
+        publicId: uploaded.publicId || `${sig.folder}/slot-${params.targetSlot}`,
+        url: uploaded.url,
         type: 'image',
         mimeType: params.mimeType as MediaItemPayload['mimeType'],
         sizeBytes: params.sizeBytes,

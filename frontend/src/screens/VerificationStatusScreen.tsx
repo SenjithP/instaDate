@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -34,77 +34,73 @@ export function VerificationStatusScreen({
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const statusReqSeqRef = useRef(0);
+  const statusInFlightRef = useRef(false);
+  const navigatedRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const loadStatus = useCallback(
     async (isManual = false) => {
+      if (statusInFlightRef.current) return;
+      if (navigatedRef.current) return;
+      statusInFlightRef.current = true;
+      const reqSeq = ++statusReqSeqRef.current;
       if (isManual) setChecking(true);
       setErrorMessage(null);
       try {
         const res = await authApi.fetchVerificationStatus();
+        if (!isMountedRef.current || reqSeq !== statusReqSeqRef.current || navigatedRef.current) {
+          return;
+        }
         setStatusData(res);
         if (res.isUnderageBlocked) {
-          onUnderageBlocked();
+          await onUnderageBlocked();
+          navigatedRef.current = true;
           return;
         }
         if (res.overallStatus === 'APPROVED') {
           await onApproved();
+          navigatedRef.current = true;
           return;
         }
         if (res.overallStatus === 'REJECTED') {
-          onRejected(res);
+          await onRejected(res);
+          navigatedRef.current = true;
           return;
         }
       } catch (err) {
+        if (!isMountedRef.current || reqSeq !== statusReqSeqRef.current) return;
         setErrorMessage(
           err instanceof Error
             ? err.message
             : 'Unable to check verification status right now.'
         );
       } finally {
-        setLoading(false);
-        setChecking(false);
+        statusInFlightRef.current = false;
+        if (isMountedRef.current) {
+          setLoading(false);
+          setChecking(false);
+        }
       }
     },
     [onApproved, onRejected, onUnderageBlocked]
   );
 
   useEffect(() => {
-    let active = true;
-    void authApi
-      .fetchVerificationStatus()
-      .then(async (res) => {
-        if (!active) return;
-        setStatusData(res);
-        if (res.isUnderageBlocked) {
-          onUnderageBlocked();
-          return;
-        }
-        if (res.overallStatus === 'APPROVED') {
-          await onApproved();
-          return;
-        }
-        if (res.overallStatus === 'REJECTED') {
-          onRejected(res);
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : 'Unable to check verification status right now.'
-        );
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-          setChecking(false);
-        }
-      });
+    const timer = setTimeout(() => {
+      void loadStatus(false);
+    }, 0);
     return () => {
-      active = false;
+      clearTimeout(timer);
     };
-  }, [onApproved, onRejected, onUnderageBlocked]);
+  }, [loadStatus]);
 
   useEffect(() => {
     if (

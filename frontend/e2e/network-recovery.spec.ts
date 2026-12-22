@@ -156,8 +156,8 @@ test.describe('Backend-Connected E2E — Startup Recovery & Provider Boundaries 
     await page.goto('/');
     await page.evaluate(
       ({ accessToken, refreshToken }) => {
-        window.localStorage.setItem('meetnow_access_token', accessToken);
-        window.localStorage.setItem('meetnow_refresh_token', refreshToken);
+        window.sessionStorage.setItem('meetnow_access_token', accessToken);
+        window.sessionStorage.setItem('meetnow_refresh_token', refreshToken);
       },
       { accessToken: user.accessToken, refreshToken: user.refreshToken }
     );

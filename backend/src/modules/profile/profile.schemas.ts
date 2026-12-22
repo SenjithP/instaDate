@@ -173,7 +173,7 @@ function parseStrictIsoDate(raw: string): Date | null {
 
 export const onboardingProfileSchema = z.object({
   name: z
-    .string({ required_error: 'Name is required' })
+    .string({ error: issue => issue.input === undefined ? 'Name is required' : undefined })
     .trim()
     .min(1, 'Name is required')
     .min(2, 'Name must be at least 2 characters')
@@ -184,7 +184,7 @@ export const onboardingProfileSchema = z.object({
     ),
 
   dateOfBirth: z
-    .string({ required_error: 'Date of birth is required' })
+    .string({ error: issue => issue.input === undefined ? 'Date of birth is required' : undefined })
     .trim()
     .min(1, 'Date of birth is required')
     .superRefine((val, ctx) => {
@@ -213,17 +213,15 @@ export const onboardingProfileSchema = z.object({
     .transform((val) => parseStrictIsoDate(val)!),
 
   gender: z.enum(GENDER_OPTIONS, {
-    required_error: 'Please select your gender',
-    invalid_type_error: 'Gender must be Man, Women, or Others',
+    error: issue => issue.input === undefined ? 'Please select your gender' : 'Gender must be Man, Women, or Others',
   }),
 
   showGenderOnProfile: z.boolean({
-    invalid_type_error: 'showGenderOnProfile must be a boolean',
+    error: 'showGenderOnProfile must be a boolean',
   }).optional().default(true),
 
   interestedIn: z.enum(INTERESTED_IN_OPTIONS, {
-    required_error: 'Please select who you are interested in',
-    invalid_type_error: 'Interested in must be Men, Women, or Everyone',
+    error: issue => issue.input === undefined ? 'Please select who you are interested in' : 'Interested in must be Men, Women, or Everyone',
   }),
 });
 
@@ -257,7 +255,7 @@ export function sanitizePromptText(raw: string): string {
 
 function sanitizedTextSchema(label: string, min: number, max: number) {
   return z
-    .string({ required_error: `${label} is required` })
+    .string({ error: issue => issue.input === undefined ? `${label} is required` : undefined })
     .transform((val) => sanitizePromptText(val))
     .pipe(
       z
@@ -306,49 +304,49 @@ function optionalSanitizedTextSchema(
 export const aboutMeDetailsSchema = z.object({
   relationshipGoal: z
     .enum(RELATIONSHIP_GOAL_OPTIONS, {
-      invalid_type_error: 'Invalid relationship goal option',
+      error: 'Invalid relationship goal option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   drinking: z
     .enum(DRINKING_OPTIONS, {
-      invalid_type_error: 'Invalid drinking option',
+      error: 'Invalid drinking option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   smoking: z
     .enum(SMOKING_OPTIONS, {
-      invalid_type_error: 'Invalid smoking option',
+      error: 'Invalid smoking option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   workout: z
     .enum(WORKOUT_OPTIONS, {
-      invalid_type_error: 'Invalid workout option',
+      error: 'Invalid workout option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   pets: z
     .enum(PETS_OPTIONS, {
-      invalid_type_error: 'Invalid pets option',
+      error: 'Invalid pets option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   diet: z
     .enum(DIET_OPTIONS, {
-      invalid_type_error: 'Invalid diet option',
+      error: 'Invalid diet option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   personalityType: z
     .enum(PERSONALITY_TYPE_OPTIONS, {
-      invalid_type_error: 'Invalid personality type option',
+      error: 'Invalid personality type option',
     })
     .optional()
     .nullable()
@@ -378,20 +376,18 @@ export const aboutMeDetailsSchema = z.object({
 export const mediaUploadSignatureSchema = z
   .object({
     slotIndex: z
-      .number({ required_error: 'slotIndex is required' })
+      .number({ error: issue => issue.input === undefined ? 'slotIndex is required' : undefined })
       .int('slotIndex must be an integer')
       .min(0, 'slotIndex must be between 0 and 3')
       .max(3, 'slotIndex must be between 0 and 3'),
     mediaType: z.literal('image', {
-      errorMap: () => ({ message: 'Only photos (image) are allowed' }),
+      error: () => ({ message: 'Only photos (image) are allowed' }),
     }),
     mimeType: z.enum(IMAGE_MIME_TYPES, {
-      required_error: 'mimeType is required',
-      invalid_type_error:
-        'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp',
+      error: issue => issue.input === undefined ? 'mimeType is required' : 'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp',
     }),
     sizeBytes: z
-      .number({ required_error: 'sizeBytes is required' })
+      .number({ error: issue => issue.input === undefined ? 'sizeBytes is required' : undefined })
       .int('sizeBytes must be an integer')
       .positive('sizeBytes must be greater than 0'),
   })
@@ -422,10 +418,10 @@ const mediaItemSchema = z
     publicId: z.string().trim().min(1, 'publicId is required').max(300),
     url: z.string().trim().url('url must be a valid URL'),
     type: z.literal('image', {
-      errorMap: () => ({ message: 'Only photos (image) are allowed' }),
+      error: () => ({ message: 'Only photos (image) are allowed' }),
     }),
     mimeType: z.enum(IMAGE_MIME_TYPES, {
-      invalid_type_error:
+      error:
         'Unsupported mimeType. Allowed: image/jpeg, image/png, image/webp',
     }),
     sizeBytes: z.number().int().positive(),
@@ -451,49 +447,49 @@ const mediaItemSchema = z
 export const dateVibesDetailsSchema = z.object({
   idealFirstDate: z
     .enum(IDEAL_FIRST_DATE_OPTIONS, {
-      invalid_type_error: 'Invalid ideal first date option',
+      error: 'Invalid ideal first date option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   bestTimeOfDay: z
     .enum(BEST_TIME_OF_DAY_OPTIONS, {
-      invalid_type_error: 'Invalid best time of day option',
+      error: 'Invalid best time of day option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   budgetVibe: z
     .enum(BUDGET_VIBE_OPTIONS, {
-      invalid_type_error: 'Invalid budget vibe option',
+      error: 'Invalid budget vibe option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   travelDistance: z
     .enum(TRAVEL_DISTANCE_OPTIONS, {
-      invalid_type_error: 'Invalid travel distance option',
+      error: 'Invalid travel distance option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   whoPays: z
     .enum(WHO_PAYS_OPTIONS, {
-      invalid_type_error: 'Invalid who pays option',
+      error: 'Invalid who pays option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   meetingPlace: z
     .enum(MEETING_PLACE_OPTIONS, {
-      invalid_type_error: 'Invalid meeting place option',
+      error: 'Invalid meeting place option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   readyWithin: z
     .enum(READY_WITHIN_OPTIONS, {
-      invalid_type_error: 'Invalid ready within option',
+      error: 'Invalid ready within option',
     })
     .optional()
     .nullable()
@@ -507,7 +503,7 @@ export const letsChatAboutDetailsSchema = z.object({
   topics: z
     .array(
       z.enum(CHAT_TOPIC_OPTIONS, {
-        invalid_type_error: 'Invalid chat topic',
+        error: 'Invalid chat topic',
       })
     )
     .max(5, 'You can select up to 5 topics')
@@ -524,21 +520,21 @@ export const letsChatAboutDetailsSchema = z.object({
     .transform((v) => (v === null ? undefined : v)),
   chatPreference: z
     .enum(CHAT_PREFERENCE_OPTIONS, {
-      invalid_type_error: 'Invalid chat preference option',
+      error: 'Invalid chat preference option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   replySpeed: z
     .enum(REPLY_SPEED_OPTIONS, {
-      invalid_type_error: 'Invalid reply speed option',
+      error: 'Invalid reply speed option',
     })
     .optional()
     .nullable()
     .transform((v) => (v === null ? undefined : v)),
   humor: z
     .enum(HUMOR_OPTIONS, {
-      invalid_type_error: 'Invalid humor option',
+      error: 'Invalid humor option',
     })
     .optional()
     .nullable()
@@ -550,7 +546,7 @@ export const letsChatAboutDetailsSchema = z.object({
 
 export const mediaPromptsSchema = z.object({
   media: z
-    .array(mediaItemSchema, { required_error: 'media is required' })
+    .array(mediaItemSchema, { error: issue => issue.input === undefined ? 'media is required' : undefined })
     .min(1, 'At least 1 media item is required')
     .max(4, 'At most 4 media items are allowed')
     .superRefine((items, ctx) => {
@@ -604,22 +600,22 @@ export type PhotoVerificationSubmitInput = z.infer<
 export const permissionsCompleteSchema = z.object({
   permissions: z.object(
     {
-      location: z.boolean({ required_error: 'location permission flag is required' }),
+      location: z.boolean({ error: issue => issue.input === undefined ? 'location permission flag is required' : undefined }),
       notifications: z.boolean({
-        required_error: 'notifications permission flag is required',
+        error: issue => issue.input === undefined ? 'notifications permission flag is required' : undefined,
       }),
-      camera: z.boolean({ required_error: 'camera permission flag is required' }),
+      camera: z.boolean({ error: issue => issue.input === undefined ? 'camera permission flag is required' : undefined }),
     },
-    { required_error: 'permissions object is required' }
+    { error: issue => issue.input === undefined ? 'permissions object is required' : undefined }
   ),
   coordinates: z
     .object({
       latitude: z
-        .number({ invalid_type_error: 'latitude must be a number' })
+        .number({ error: 'latitude must be a number' })
         .min(-90, 'latitude must be between -90 and 90')
         .max(90, 'latitude must be between -90 and 90'),
       longitude: z
-        .number({ invalid_type_error: 'longitude must be a number' })
+        .number({ error: 'longitude must be a number' })
         .min(-180, 'longitude must be between -180 and 180')
         .max(180, 'longitude must be between -180 and 180'),
     })
@@ -639,7 +635,7 @@ export const profileEditSchema = z
     gender: onboardingProfileSchema.shape.gender.optional(),
     showGenderOnProfile: z
       .boolean({
-        invalid_type_error: 'showGenderOnProfile must be a boolean',
+        error: 'showGenderOnProfile must be a boolean',
       })
       .optional(),
     interestedIn: onboardingProfileSchema.shape.interestedIn.optional(),
@@ -686,7 +682,7 @@ export const kycSessionSchema = z.object({
   docType: z.enum(['DRIVING_LICENCE', 'PASSPORT', 'GOVT_ID']).optional(),
   method: z.enum(['AGE_ESTIMATION', 'GOVT_ID']).optional(),
   consentAccepted: z.literal(true, {
-    errorMap: () => ({
+    error: () => ({
       message: 'Please accept the age verification privacy notice to continue.',
     }),
   }),
@@ -705,7 +701,7 @@ export const appealEvidenceUploadSignatureSchema = z.object({
 
 export const verificationAppealSchema = z.object({
   reason: z
-    .string({ required_error: 'Appeal reason is required' })
+    .string({ error: issue => issue.input === undefined ? 'Appeal reason is required' : undefined })
     .transform((v) => sanitizePromptText(v))
     .pipe(
       z
@@ -729,7 +725,7 @@ export const appealReviewSchema = z.object({
 export const intentionsUpdateSchema = z.object({
   intentions: z
     .array(z.enum(ALL_R1_INTENTIONS), {
-      required_error: 'Please select at least 1 intention',
+      error: issue => issue.input === undefined ? 'Please select at least 1 intention' : undefined,
     })
     .min(1, 'Please select at least 1 intention')
     .max(
@@ -743,12 +739,11 @@ export type IntentionsUpdateInput = z.infer<typeof intentionsUpdateSchema>;
 
 export const relationshipPreferencesSchema = z.object({
   relationshipStructure: z.enum(RELATIONSHIP_STRUCTURES, {
-    required_error: 'Please select your relationship preference',
-    invalid_type_error: 'Invalid relationship preference',
+    error: issue => issue.input === undefined ? 'Please select your relationship preference' : 'Invalid relationship preference',
   }),
   reciprocalPreferences: z
     .array(z.enum(RELATIONSHIP_STRUCTURES), {
-      required_error: 'Please select at least 1 reciprocal preference',
+      error: issue => issue.input === undefined ? 'Please select at least 1 reciprocal preference' : undefined,
     })
     .min(1, 'Please select at least 1 reciprocal preference')
     .transform((items) => [...new Set(items)]),

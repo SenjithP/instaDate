@@ -11,26 +11,57 @@ const l1Cache = new LRUCache<string, string>({
 
 let redisClient: Redis | null = null;
 let redisReady = false;
+const redisReadyListeners = new Set<(client: Redis) => void>();
+
+export function computeRedisRetryDelayMs(attempt: number): number {
+  const clamped = Math.max(1, Math.min(attempt, 8));
+  const exp = Math.min(250 * 2 ** (clamped - 1), 30_000);
+  const jitter = Math.floor(Math.random() * Math.min(500, exp * 0.25));
+  return exp + jitter;
+}
+
+export function onRedisReady(listener: (client: Redis) => void): () => void {
+  redisReadyListeners.add(listener);
+  if (redisReady && redisClient) {
+    try {
+      listener(redisClient);
+    } catch {
+      // ignore listener errors
+    }
+  }
+  return () => {
+    redisReadyListeners.delete(listener);
+  };
+}
 
 export function initCache(): void {
   if (!env.REDIS_URL) {
     logger.info('REDIS_URL not configured; using L1 LRU in-memory cache only');
     return;
   }
+  if (redisClient) return;
 
   redisClient = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: 2,
     enableReadyCheck: true,
     lazyConnect: true,
     retryStrategy(times) {
-      if (times > 5) return null;
-      return Math.min(times * 250, 2000);
+      return computeRedisRetryDelayMs(times);
     },
   });
 
   redisClient.on('ready', () => {
     redisReady = true;
     logger.info('Redis L2 cache ready');
+    if (redisClient) {
+      for (const listener of redisReadyListeners) {
+        try {
+          listener(redisClient);
+        } catch (err) {
+          logger.warn({ err }, 'Redis ready listener error');
+        }
+      }
+    }
   });
 
   redisClient.on('error', (err: Error) => {
@@ -44,7 +75,25 @@ export function initCache(): void {
 
   redisClient.connect().catch((err: Error) => {
     redisReady = false;
-    logger.warn({ err }, 'Redis L2 initial connect failed; using L1 fallback');
+    logger.warn({ err }, 'Redis L2 initial connect failed; continuing reconnect loop');
+  });
+}
+
+export async function initCacheAsync(connectWaitMs = 3_000): Promise<void> {
+  initCache();
+  if (!env.REDIS_URL || !redisClient || redisReady) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsub();
+      resolve();
+    };
+    const timer = setTimeout(done, connectWaitMs);
+    timer.unref?.();
+    const unsub = onRedisReady(() => done());
   });
 }
 
@@ -113,6 +162,16 @@ export const cache = {
       } catch (err) {
         logger.warn({ err, key }, 'Redis L2 del failed');
       }
+    }
+  },
+
+  async delStrict(key: string): Promise<void> {
+    l1Cache.delete(key);
+    if (env.REDIS_URL) {
+      if (!redisClient || !redisReady) {
+        throw new Error(`Redis unavailable for strict cache deletion of ${key}`);
+      }
+      await redisClient.del(key);
     }
   },
 

@@ -469,7 +469,7 @@ describe('Phase 1D — Per-Participant Check-Ins, Explicit Date Mode, and 410 Sa
     const match = await matchesRepository.createOrGetMatch(user.id, partner.id);
 
     // Expired SOS link -> 410 Gone
-    const expiredEvent = await sosRepository.createEvent({
+    const { event: expiredEvent } = await sosRepository.createEvent({
       userId: user.id,
       trackingToken: `exp-tok-${Date.now()}`,
       lat: 12.97,

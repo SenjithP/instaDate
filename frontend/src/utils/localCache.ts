@@ -132,13 +132,14 @@ async function withUserIndexLock<T>(
   const next = new Promise<void>((resolve) => {
     release = resolve;
   });
-  userIndexLocks.set(safeUserId, prev.then(() => next, () => next));
+  const chained = prev.then(() => next, () => next);
+  userIndexLocks.set(safeUserId, chained);
   await prev;
   try {
     return await task();
   } finally {
     release();
-    if (userIndexLocks.get(safeUserId) === next) {
+    if (userIndexLocks.get(safeUserId) === chained) {
       userIndexLocks.delete(safeUserId);
     }
   }

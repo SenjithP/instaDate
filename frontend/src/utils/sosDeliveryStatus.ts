@@ -1,3 +1,8 @@
+export function isInactiveSosError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null &&
+    'code' in error && error.code === 'SOS_INACTIVE';
+}
+
 export type SosDeliveryStatus =
   | 'PENDING'
   | 'SENT'
@@ -151,7 +156,7 @@ export function formatSosDeliveryFeedback(params: {
   if (deliveryStatus === 'PENDING') {
     return {
       title: 'SOS Alert Pending',
-      body: `Submitting your emergency alert... Call ${callLabel} directly if you need immediate help.`,
+      body: `Delivery is unconfirmed. Call ${callLabel} directly if you need immediate help. Retry to check the alert.`,
       contactNotified: false,
     };
   }

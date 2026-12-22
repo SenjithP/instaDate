@@ -20,6 +20,7 @@ import {
   type UserProfile,
 } from '../services/authApi';
 import { authStorage } from '../services/authStorage';
+import { disconnectSocket } from '../services/socketClient';
 import { draftStorage, type DraftData } from '../services/draftStorage';
 import { datingApi } from '../services/datingApi';
 import {
@@ -217,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     return onTerminalSessionExpiry(() => {
       authEpochRef.current += 1;
+      disconnectSocket();
       setUser(null);
       setProfileData(null);
       setAuthStatus('unauthenticated');
@@ -262,6 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             err.code === 'SESSION_REVOKED');
         if (active && authEpochRef.current === epoch) {
           if (isTerminal) {
+            disconnectSocket();
             await authStorage.clearTokens();
             setUser(null);
             setProfileData(null);
@@ -465,6 +468,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEpochRef.current += 1;
     bootstrapAutoRetryCountRef.current = 0;
     resetSessionExpiryGuard();
+    disconnectSocket();
 
     const legacyContextIds = outgoingUserId
       ? await syncLegacyContextIds(outgoingUserId)

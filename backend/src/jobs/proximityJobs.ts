@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { cache } from '../config/cache.js';
 import { logger, summarizeErrorForLog } from '../config/logger.js';
+import { defaultJobRunner, type IndependentJobDefinition } from './jobRunner.js';
+import { jobHealthRegistry } from './jobHealth.js';
 import { dateModeSessionRepository } from '../modules/dates/dateModeSession.repository.js';
 import { pendingOperationRepository } from '../modules/dates/pendingOperation.model.js';
 import { reconcilePendingMeetupOperation } from '../modules/meetups/meetups.service.js';
-import { reconcilePendingDateOperation, expireStaleProposals } from '../modules/dates/dates.service.js';
+import {
+  reconcilePendingDateCreateOperation,
+  reconcilePendingDateOperation,
+  expireStaleProposals,
+} from '../modules/dates/dates.service.js';
 import { discoveryRepository } from '../modules/discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../modules/discovery/discovery.service.js';
 import { interestsRepository } from '../modules/interests/interests.repository.js';
@@ -282,38 +288,53 @@ export async function runMeetupCheckinSweep(
   return { dueCount: advancedCount, reminderCount };
 }
 
-async function runSweep<T>(requestId: string, job: string, work: () => Promise<T>): Promise<T> {
-  const started = Date.now();
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const result = await work();
-      logger.debug({ requestId, job, attempt, elapsedMs: Date.now() - started }, 'Sweep completed');
-      return result;
-    } catch (error) {
-      const context = { requestId, job, attempt, ...summarizeErrorForLog(error) };
-      if (attempt === 3) {
-        logger.error(context, 'Sweep failed; next scheduled run will retry');
-        throw error;
-      }
-      logger.warn(context, 'Retrying background sweep');
-      await new Promise(resolve => setTimeout(resolve, 100 * 2 ** (attempt - 1)));
-    }
-  }
-}
-
 export async function recoverInterruptedOperations(now: Date, requestId: string) {
   const pending = await pendingOperationRepository.listPending();
+  const orphans = await pendingOperationRepository.listOrphanedDateCreates(now).catch(error => {
+    logger.error({ requestId, ...summarizeErrorForLog(error) }, 'Orphaned proposal scan failed');
+    return [];
+  });
+  pending.push(...orphans);
   let deferred = 0;
   for (const operation of pending) {
     // Leave recent writes to the request that initiated them.
     if (now.getTime() - operation.updatedAt.getTime() < 120000) continue;
+    if (operation.nextRetryAt && operation.nextRetryAt.getTime() > now.getTime()) continue;
     try {
-      const outcome = operation.operationType === 'DATE_RESPONSE'
-        ? await reconcilePendingDateOperation(operation)
-        : await reconcilePendingMeetupOperation(operation);
-      if (outcome === 'STILL_UNKNOWN') deferred++;
+      const outcome =
+        operation.operationType === 'DATE_RESPONSE'
+          ? await reconcilePendingDateOperation(operation)
+          : operation.operationType === 'DATE_CREATE'
+            ? await reconcilePendingDateCreateOperation(operation)
+            : await reconcilePendingMeetupOperation(operation);
+      if (outcome === 'STILL_UNKNOWN') {
+        const nextStatus = await pendingOperationRepository.recordRetryFailure(
+          operation.operationKey,
+          'RECONCILIATION_STILL_UNKNOWN',
+          now
+        );
+        if (nextStatus === 'MANUAL_REVIEW') {
+          logger.error(
+            { requestId, operationKey: operation.operationKey, job: operation.operationType },
+            'Interrupted operation exceeded max retries; escalated to MANUAL_REVIEW'
+          );
+        } else {
+          deferred++;
+        }
+      }
     } catch (error) {
-      deferred++;
+      const msg = error instanceof Error ? error.message : 'Unknown reconciliation error';
+      const nextStatus = await pendingOperationRepository
+        .recordRetryFailure(operation.operationKey, msg, now)
+        .catch(() => 'PENDING' as const);
+      if (nextStatus === 'MANUAL_REVIEW') {
+        logger.error(
+          { requestId, operationKey: operation.operationKey, job: operation.operationType },
+          'Interrupted operation exceeded max retries; escalated to MANUAL_REVIEW'
+        );
+      } else {
+        deferred++;
+      }
       logger.error({ requestId, job: operation.operationType, ...summarizeErrorForLog(error) },
         'Interrupted operation deferred');
     }
@@ -322,31 +343,102 @@ export async function recoverInterruptedOperations(now: Date, requestId: string)
   return deferred;
 }
 
+const DEFAULT_JOB_TIMEOUT_MS = 45_000;
+
+export function buildProximityJobDefinitions(
+  now = new Date(),
+  requestId = randomUUID(),
+  overrides?: {
+    timeoutMs?: number;
+    expectedIntervalMs?: number;
+    jobs?: Partial<Record<string, () => Promise<unknown>>>;
+  }
+): IndependentJobDefinition[] {
+  const timeoutMs = overrides?.timeoutMs ?? DEFAULT_JOB_TIMEOUT_MS;
+  const expectedIntervalMs = overrides?.expectedIntervalMs ?? 60_000;
+  const custom = overrides?.jobs ?? {};
+  return [
+    {
+      name: 'recovery',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.recovery ? custom.recovery() : recoverInterruptedOperations(now, requestId)),
+    },
+    {
+      name: 'discovery',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.discovery ? custom.discovery() : runDiscoveryExpirySweep(now)),
+    },
+    {
+      name: 'interests',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.interests ? custom.interests() : runInterestExpirySweep(now)),
+    },
+    {
+      name: 'location',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.location ? custom.location() : runLocationShareExpirySweep(now)),
+    },
+    {
+      name: 'checkins',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () =>
+        custom.checkins
+          ? custom.checkins()
+          : runMeetupCheckinSweep(now, { responseWindowMs: DEFAULT_CHECKIN_RESPONSE_WINDOW_MS }),
+    },
+    {
+      name: 'proposals',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.proposals ? custom.proposals() : expireStaleProposals(now)),
+    },
+    {
+      name: 'appeals',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.appeals ? custom.appeals() : appealService.reconcilePendingReportSync(now)),
+    },
+    {
+      name: 'exports',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () => (custom.exports ? custom.exports() : processPendingExports()),
+    },
+    {
+      name: 'account_deletions',
+      timeoutMs,
+      expectedIntervalMs,
+      work: () =>
+        custom.account_deletions ? custom.account_deletions() : processPendingAccountDeletions(now),
+    },
+  ];
+}
+
 export async function runAllProximityJobs(now = new Date()) {
   const id = randomUUID();
-  const tasks = [
-    runSweep(id, 'recovery', () => recoverInterruptedOperations(now, id)),
-    runSweep(id, 'discovery', () => runDiscoveryExpirySweep(now)),
-    runSweep(id, 'interests', () => runInterestExpirySweep(now)),
-    runSweep(id, 'location', () => runLocationShareExpirySweep(now)),
-    runSweep(id, 'checkins', () =>
-      runMeetupCheckinSweep(now, { responseWindowMs: DEFAULT_CHECKIN_RESPONSE_WINDOW_MS })
-    ),
-    runSweep(id, 'proposals', () => expireStaleProposals(now)),
-    runSweep(id, 'appeals', () => appealService.reconcilePendingReportSync(now)),
-    runSweep(id, 'exports', () => processPendingExports()),
-    runSweep(id, 'account_deletions', () => processPendingAccountDeletions(now)),
-  ] as const;
-  await Promise.allSettled(tasks);
-  const [, discovery, interests, locationShares, checkins, expiredProposals] = await Promise.all(tasks);
+  const defs = buildProximityJobDefinitions(now, id);
+  const outcomes = (await defaultJobRunner.runBatch(defs, now, id)) as Record<
+    string,
+    { status: 'fulfilled'; value: unknown } | { status: 'skipped' } | { status: 'rejected'; reason: unknown }
+  >;
+
+  const unwrap = <T>(name: string, fallback: T): T => {
+    const out = outcomes[name];
+    return out && out.status === 'fulfilled' ? (out.value as T) : fallback;
+  };
 
   return {
-    discovery,
-    interests,
+    discovery: unwrap('discovery', { expiredCount: 0 }),
+    interests: unwrap('interests', { expiredCount: 0 }),
     matches: { expiredCount: 0 },
-    locationShares,
-    checkins,
-    expiredProposals,
+    locationShares: unwrap('location', { expiredCount: 0 }),
+    checkins: unwrap('checkins', { dueCount: 0, reminderCount: 0 }),
+    expiredProposals: unwrap('proposals', { expiredCount: 0 }),
   };
 }
 
@@ -354,13 +446,21 @@ let jobTimer: NodeJS.Timeout | null = null;
 
 export function startProximityJobs(intervalMs = 60_000): void {
   if (jobTimer) return;
-  let running = false;
+  const defs = buildProximityJobDefinitions(new Date(), undefined, { expectedIntervalMs: intervalMs });
+  for (const def of defs) {
+    jobHealthRegistry.register(def.name, intervalMs);
+  }
   jobTimer = setInterval(() => {
-    if (running) return;
-    running = true;
-    void runAllProximityJobs().finally(() => { running = false; }).catch((err) => {
-      logger.error({ err }, 'Proximity background job sweep failed');
+    const tickNow = new Date();
+    const tickId = randomUUID();
+    const tickDefs = buildProximityJobDefinitions(tickNow, tickId, {
+      expectedIntervalMs: intervalMs,
     });
+    for (const job of tickDefs) {
+      void defaultJobRunner.runJob(job, tickNow, tickId).catch((err) => {
+        logger.error({ err, job: job.name }, 'Proximity background job sweep failed');
+      });
+    }
   }, intervalMs);
   jobTimer.unref();
 }

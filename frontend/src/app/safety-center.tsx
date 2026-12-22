@@ -29,6 +29,15 @@ import {
 } from '../services/datingApi';
 import { proximityApi } from '../services/proximityApi';
 import {
+  acquireBoundedLocation,
+  generateClientOperationId,
+} from '../services/safeLocation';
+import {
+  readUserLocalJson,
+  removeUserLocalItem,
+  writeUserLocalJson,
+} from '../utils/localCache';
+import {
   clearPendingSosCancel,
   hasPendingSosCancel,
   queuePendingSosCancel,
@@ -41,6 +50,7 @@ import {
   selectFallbackRecipientPhones,
   type SosDeliveryStatus,
   type SosFailedRecipientRef,
+  isInactiveSosError,
 } from '../utils/sosDeliveryStatus';
 
 const HOLD_DURATION_MS = 2500;
@@ -366,22 +376,26 @@ export default function SafetyCenterRoute() {
     }
   };
 
+  const pendingSosOpIdRef = useRef<string | null>(null);
+  const sosOpCacheKey = 'pending_sos_op_safety_center';
+
   const captureCoords = async (): Promise<{ latitude: number; longitude: number } | undefined> => {
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== 'granted') return undefined;
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      return { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-    } catch {
-      return undefined;
-    }
+    const loc = await acquireBoundedLocation({
+      timeoutMs: 3000,
+      accuracy: Location.Accuracy.Balanced,
+    });
+    return loc ? { latitude: loc.latitude, longitude: loc.longitude } : undefined;
   };
 
   const executeSosTrigger = async () => {
     if (sosInFlightRef.current || activeSosId) return;
     sosInFlightRef.current = true;
+    if (!pendingSosOpIdRef.current) {
+      const persistedOpId = await readUserLocalJson<string>(userId, sosOpCacheKey).catch(() => null);
+      pendingSosOpIdRef.current = persistedOpId || generateClientOperationId('sos_sc');
+      await writeUserLocalJson(userId, sosOpCacheKey, pendingSosOpIdRef.current).catch(() => undefined);
+    }
+    const clientOperationId = pendingSosOpIdRef.current;
     setHoldingSos(false);
     setHoldPercent(0);
     setSosSubmitting(true);
@@ -389,10 +403,26 @@ export default function SafetyCenterRoute() {
     try {
       const coords = await captureCoords();
       const res = await datingApi.triggerSos({
+        clientOperationId,
         ...(coords ? { coordinates: coords } : {}),
       });
+      pendingSosOpIdRef.current = null;
+      await removeUserLocalItem(userId, sosOpCacheKey).catch(() => undefined);
       if (res.sosEventId) {
         setActiveSosId(res.sosEventId);
+        if (!coords) {
+          void acquireBoundedLocation({
+            timeoutMs: 8000,
+            accuracy: Location.Accuracy.Balanced,
+          }).then((late) => {
+            if (late && res.sosEventId) {
+              return proximityApi.updateSosLocation(res.sosEventId, {
+                lat: late.latitude,
+                lng: late.longitude,
+              });
+            }
+          }).catch(() => undefined);
+        }
       }
       setSosServerFailure(null);
       setSosStatus({
@@ -407,6 +437,12 @@ export default function SafetyCenterRoute() {
         emergencyNumber: res.emergencyNumber,
       });
     } catch (err) {
+      if (isInactiveSosError(err)) {
+        pendingSosOpIdRef.current = null;
+        await removeUserLocalItem(userId, sosOpCacheKey).catch(() => undefined);
+        Alert.alert('SOS no longer active', 'Start a new SOS if you need help.');
+        return;
+      }
       const msg =
         err instanceof Error
           ? err.message
@@ -1030,7 +1066,8 @@ export default function SafetyCenterRoute() {
             {sosStatus?.trackingUrl ? (
               <Text selectable style={styles.itemSub}>{sosStatus.trackingUrl}</Text>
             ) : null}
-            {(sosStatus?.deliveryStatus === 'PROVIDER_FAILED' ||
+            {(sosStatus?.deliveryStatus === 'PENDING' ||
+              sosStatus?.deliveryStatus === 'PROVIDER_FAILED' ||
               sosStatus?.deliveryStatus === 'PARTIAL' ||
               sosStatus?.deliveryStatus === 'PROVIDER_UNCONFIGURED') && (
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -1041,7 +1078,7 @@ export default function SafetyCenterRoute() {
                   testID="safety-sos-retry-btn"
                 >
                   <Text style={styles.smallPrimaryText}>
-                    {retryingSos ? 'Retrying...' : 'Retry Failed Recipients'}
+                    {retryingSos ? 'Retrying...' : sosStatus.deliveryStatus === 'PENDING' ? 'Check Delivery' : 'Retry Failed Recipients'}
                   </Text>
                 </Pressable>
                 <Pressable

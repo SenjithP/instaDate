@@ -32,6 +32,15 @@ import { useAuth } from '../../context/AuthContext';
 import { useDiscovery } from '../../context/DiscoveryContext';
 import { datingApi } from '../../services/datingApi';
 import { proximityApi } from '../../services/proximityApi';
+import {
+  acquireBoundedLocation,
+  generateClientOperationId,
+} from '../../services/safeLocation';
+import {
+  readUserLocalJson,
+  removeUserLocalItem,
+  writeUserLocalJson,
+} from '../../utils/localCache';
 import { getConnectedSocket } from '../../services/socketClient';
 import {
   clearPendingSosCancel,
@@ -54,6 +63,7 @@ import {
   resolveEmergencyNumber,
   selectFallbackRecipientPhones,
   type SosDeliveryStatus,
+  isInactiveSosError,
   type SosFailedRecipientRef,
 } from '../../utils/sosDeliveryStatus';
 
@@ -171,27 +181,18 @@ export default function ActiveDateModeRoute() {
     strokeDashoffset: SOS_CIRCUMFERENCE * (1 - holdProgress.value),
   }));
 
+  const pendingSosOpIdRef = useRef<string | null>(null);
+  const sosLocationInFlightRef = useRef(false);
+
   const getCoords = useCallback(async (): Promise<{ lat: number; lng: number } | null> => {
-    try {
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-      // Validate accuracy before returning
-      const accuracy = pos.coords.accuracy;
-      if (typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy > 150) {
-        // Per Task 2: Never return stale/fallback coords after GPS failure
-        return null;
-      }
-      const timestamp = pos.timestamp;
-      if (!Number.isFinite(timestamp) || Date.now() - timestamp > 3 * 60_000) {
-        return null;
-      }
-      return { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    } catch {
-      // Per Task 2: Never return lastKnownCoords after GPS failure
-      // Clear cached coordinates to prevent stale data reuse
-      return null;
-    }
+    const loc = await acquireBoundedLocation({
+      timeoutMs: 3000,
+      accuracy: Location.Accuracy.High,
+      maxAccuracyMeters: 150,
+      maxAgeMs: 3 * 60_000,
+      requireForegroundPermission: false,
+    });
+    return loc ? { lat: loc.latitude, lng: loc.longitude } : null;
   }, []);
 
   const startSosLocationTimer = useCallback(
@@ -199,12 +200,17 @@ export default function ActiveDateModeRoute() {
       if (sosLocationTimerRef.current) clearInterval(sosLocationTimerRef.current);
       sosLocationTimerRef.current = setInterval(() => {
         if (!activeSosIdRef.current || activeSosIdRef.current !== sosId) return;
+        if (sosLocationInFlightRef.current) return;
+        sosLocationInFlightRef.current = true;
         void getCoords()
           .then((c) => {
             if (!c || activeSosIdRef.current !== sosId) return;
             return proximityApi.updateSosLocation(sosId, c);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            sosLocationInFlightRef.current = false;
+          });
       }, 30_000);
     },
     [getCoords]
@@ -218,6 +224,13 @@ export default function ActiveDateModeRoute() {
     }
     sosInFlightRef.current = true;
     setSosSubmitting(true);
+    const sosOpCacheKey = `pending_sos_op_dm_${meetupId ?? 'global'}`;
+    if (!pendingSosOpIdRef.current) {
+      const persisted = await readUserLocalJson<string>(currentUserId, sosOpCacheKey).catch(() => null);
+      pendingSosOpIdRef.current = persisted || generateClientOperationId('sos_dm');
+      await writeUserLocalJson(currentUserId, sosOpCacheKey, pendingSosOpIdRef.current).catch(() => undefined);
+    }
+    const clientOperationId = pendingSosOpIdRef.current;
     try {
       await safeNotification('error');
       const coords = await getCoords();
@@ -225,9 +238,12 @@ export default function ActiveDateModeRoute() {
       try {
         setSosOfflineFailed(null);
         const res = await proximityApi.triggerSos({
+          clientOperationId,
           ...(coords ? { lat: coords.lat, lng: coords.lng } : { locationUnavailable: true }),
           ...(meetupId ? { meetupId } : {}),
         });
+        pendingSosOpIdRef.current = null;
+        await removeUserLocalItem(currentUserId, sosOpCacheKey).catch(() => undefined);
         activeSosIdRef.current = res.sosEvent.id;
         setActiveSosId(res.sosEvent.id);
         syncControllerRef.current?.setActiveSosId(res.sosEvent.id);
@@ -243,11 +259,15 @@ export default function ActiveDateModeRoute() {
           emergencyNumber: res.emergencyNumber,
         });
 
-        if (coords) {
-          startSosLocationTimer(res.sosEvent.id);
-        }
+        startSosLocationTimer(res.sosEvent.id);
         return { sosEventId: res.sosEvent.id };
-      } catch {
+      } catch (error) {
+        if (isInactiveSosError(error)) {
+          pendingSosOpIdRef.current = null;
+          await removeUserLocalItem(currentUserId, sosOpCacheKey).catch(() => undefined);
+          Alert.alert('SOS no longer active', 'Start a new SOS if you need help.');
+          return {};
+        }
         // Offline SMS Fallback — use unified confirmed trusted contacts cache only
         let recipient: string[] = [];
         try {
@@ -993,7 +1013,8 @@ export default function ActiveDateModeRoute() {
                   <Text style={styles.trackingUrl}>{sosTrackingUrl}</Text>
                 ) : null}
 
-                {(sosDeliveryState?.deliveryStatus === 'PROVIDER_FAILED' ||
+                {(sosDeliveryState?.deliveryStatus === 'PENDING' ||
+                  sosDeliveryState?.deliveryStatus === 'PROVIDER_FAILED' ||
                   sosDeliveryState?.deliveryStatus === 'PARTIAL' ||
                   sosDeliveryState?.deliveryStatus === 'PROVIDER_UNCONFIGURED') && (
                   <>
@@ -1004,7 +1025,7 @@ export default function ActiveDateModeRoute() {
                       testID="datemode-sos-retry-btn"
                     >
                       <Text style={styles.call112Text}>
-                        {retryingSos ? 'Retrying...' : 'Retry Failed Recipients'}
+                        {retryingSos ? 'Retrying...' : sosDeliveryState.deliveryStatus === 'PENDING' ? 'Check Delivery' : 'Retry Failed Recipients'}
                       </Text>
                     </Pressable>
                     <Pressable

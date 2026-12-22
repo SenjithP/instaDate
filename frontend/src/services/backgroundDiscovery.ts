@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 import { proximityApi } from './proximityApi';
+import { acquireBoundedLocation, withLocationTimeout } from './safeLocation';
 import { isApproximatePermission } from '../utils/locationGate';
 
 export const DISCOVERY_LOCATION_TASK = 'MEETNOW_DISCOVERY_LOCATION_TASK';
@@ -18,7 +19,9 @@ function getTaskManager(): TaskManagerModule | null {
 
 let foregroundPollTimer: ReturnType<typeof setInterval> | null = null;
 let lastKnownCoords: { latitude: number; longitude: number } | null = null;
+let pushLocationInFlight: Promise<{ latitude: number; longitude: number } | null> | null = null;
 let isActiveDiscovery = false;
+let discoverySessionEpoch = 0;
 const invalidLocationListeners = new Set<() => void>();
 
 export function onBackgroundLocationInvalidated(listener: () => void): () => void {
@@ -43,7 +46,13 @@ export function stopCachedCoords() {
 }
 
 export function setIsActiveDiscovery(active: boolean) {
+  if (isActiveDiscovery !== active || !active) {
+    discoverySessionEpoch += 1;
+  }
   isActiveDiscovery = active;
+  if (!active) {
+    pushLocationInFlight = null;
+  }
 }
 
 export function isDiscoveryActive(): boolean {
@@ -99,15 +108,19 @@ export async function handleBackgroundLocationTask({
     return;
   }
   if (!isActiveDiscovery) return;
+  const epoch = discoverySessionEpoch;
 
   try {
-    const fg = await Location.getForegroundPermissionsAsync();
-    if (fg.status !== 'granted' || isApproximatePermission(fg)) {
+    const fg = await withLocationTimeout(Location.getForegroundPermissionsAsync(), 5_000);
+    if (epoch !== discoverySessionEpoch || !isActiveDiscovery) return;
+    if (!fg || fg.status !== 'granted' || isApproximatePermission(fg)) {
       await invalidateAndStopDiscovery();
       return;
     }
   } catch {
-    await invalidateAndStopDiscovery();
+    if (epoch === discoverySessionEpoch) {
+      await invalidateAndStopDiscovery();
+    }
     return;
   }
 
@@ -135,6 +148,8 @@ export async function handleBackgroundLocationTask({
     return;
   }
 
+  if (epoch !== discoverySessionEpoch || !isActiveDiscovery) return;
+
   const bgCapturedAt = new Date(latest.timestamp).toISOString();
   try {
     await proximityApi.updateLocation({
@@ -143,7 +158,7 @@ export async function handleBackgroundLocationTask({
       accuracyMeters: bgAccuracy,
       capturedAt: bgCapturedAt,
     });
-    if (isActiveDiscovery) {
+    if (isActiveDiscovery && epoch === discoverySessionEpoch) {
       lastKnownCoords = {
         latitude: latest.coords.latitude,
         longitude: latest.coords.longitude,
@@ -179,63 +194,107 @@ export async function pushCurrentLocationOnce(
   latitude: number;
   longitude: number;
 } | null> {
-  try {
-    const fg = await Location.getForegroundPermissionsAsync();
-    if (fg.status !== 'granted' || isApproximatePermission(fg)) {
-      await invalidateAndStopDiscovery();
-      return null;
-    }
-
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: highAccuracy
-        ? Location.Accuracy.BestForNavigation
-        : Location.Accuracy.High,
-    });
-    const accuracy = pos.coords.accuracy;
-    // TASK 1: accuracyMeters and coordinates mandatory - reject if invalid, negative, or >150m
-    if (
-      !isValidCoordinatePair(pos.coords.latitude, pos.coords.longitude) ||
-      !isValidClientAccuracy(accuracy)
-    ) {
-      await invalidateAndStopDiscovery();
-      return null;
-    }
-    // Check timestamp freshness (> 3 min)
-    if (Date.now() - pos.timestamp > 3 * 60_000) {
-      await invalidateAndStopDiscovery();
-      return null;
-    }
-    lastKnownCoords = {
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-    };
-    const capturedAt = new Date(pos.timestamp).toISOString();
-    await proximityApi.updateLocation({
-      latitude: pos.coords.latitude,
-      longitude: pos.coords.longitude,
-      accuracyMeters: accuracy,
-      capturedAt,
-    });
-    return lastKnownCoords;
-  } catch {
-    await invalidateAndStopDiscovery();
-    return null;
+  if (pushLocationInFlight) {
+    return pushLocationInFlight;
   }
+
+  const epoch = discoverySessionEpoch;
+  let run!: Promise<{ latitude: number; longitude: number } | null>;
+  run = (async () => {
+    try {
+      const fg = await withLocationTimeout(Location.getForegroundPermissionsAsync(), 5_000);
+      if (epoch !== discoverySessionEpoch) return null;
+      if (!fg || fg.status !== 'granted' || isApproximatePermission(fg)) {
+        await invalidateAndStopDiscovery();
+        return null;
+      }
+
+      const pos = await acquireBoundedLocation({
+        timeoutMs: 8_000,
+        accuracy: highAccuracy
+          ? Location.Accuracy.BestForNavigation
+          : Location.Accuracy.High,
+        requireForegroundPermission: false,
+      });
+      if (epoch !== discoverySessionEpoch) return null;
+      if (!pos) {
+        await invalidateAndStopDiscovery();
+        return null;
+      }
+      const accuracy = pos.accuracy;
+      // TASK 1: accuracyMeters and coordinates mandatory - reject if invalid, negative, or >150m
+      if (
+        !isValidCoordinatePair(pos.latitude, pos.longitude) ||
+        !isValidClientAccuracy(accuracy)
+      ) {
+        await invalidateAndStopDiscovery();
+        return null;
+      }
+      // Check timestamp freshness (> 3 min)
+      if (Date.now() - pos.timestamp > 3 * 60_000) {
+        await invalidateAndStopDiscovery();
+        return null;
+      }
+
+      // Recheck permission and active session before submitting coordinates
+      const fgRecheck = await withLocationTimeout(Location.getForegroundPermissionsAsync(), 3_000);
+      if (
+        epoch !== discoverySessionEpoch ||
+        !fgRecheck ||
+        fgRecheck.status !== 'granted' ||
+        isApproximatePermission(fgRecheck)
+      ) {
+        return null;
+      }
+
+      lastKnownCoords = {
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      };
+      const capturedAt = new Date(pos.timestamp).toISOString();
+      await proximityApi.updateLocation({
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        accuracyMeters: accuracy,
+        capturedAt,
+      });
+      return lastKnownCoords;
+    } catch {
+      if (epoch === discoverySessionEpoch) {
+        await invalidateAndStopDiscovery();
+      }
+      return null;
+    } finally {
+      if (pushLocationInFlight === run) {
+        pushLocationInFlight = null;
+      }
+    }
+  })();
+
+  pushLocationInFlight = run;
+  return run;
 }
 
 export async function startBackgroundDiscoveryLocation(): Promise<void> {
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (fg.status !== 'granted' || isApproximatePermission(fg)) {
+  const startEpoch = discoverySessionEpoch;
+  const fg = await withLocationTimeout(Location.requestForegroundPermissionsAsync(), 8_000);
+  if (!fg || fg.status !== 'granted' || isApproximatePermission(fg)) {
     throw new Error('Precise location permission is required to turn Discovery ON.');
   }
 
-  const pos = await Location.getCurrentPositionAsync({
+  const pos = await acquireBoundedLocation({
+    timeoutMs: 8_000,
     accuracy: Location.Accuracy.BestForNavigation,
+    requireForegroundPermission: false,
   });
+  if (startEpoch !== discoverySessionEpoch) return;
+  if (!pos) {
+    throw new Error('GPS location timed out or is unavailable. Move to an open area and try again.');
+  }
 
-  const accuracy = pos.coords.accuracy;
+  const accuracy = pos.accuracy;
   if (
-    !isValidCoordinatePair(pos.coords.latitude, pos.coords.longitude) ||
+    !isValidCoordinatePair(pos.latitude, pos.longitude) ||
     !isValidClientAccuracy(accuracy)
   ) {
     throw new Error('GPS accuracy unavailable or exceeds 150m limit. Move to an open area.');
@@ -245,19 +304,22 @@ export async function startBackgroundDiscoveryLocation(): Promise<void> {
     throw new Error('GPS fix is stale (older than 3 minutes). Refresh location.');
   }
 
+  if (startEpoch !== discoverySessionEpoch) return;
   lastKnownCoords = {
-    latitude: pos.coords.latitude,
-    longitude: pos.coords.longitude,
+    latitude: pos.latitude,
+    longitude: pos.longitude,
   };
   const capturedAt = new Date(pos.timestamp).toISOString();
   await proximityApi.updateLocation({
-    latitude: pos.coords.latitude,
-    longitude: pos.coords.longitude,
+    latitude: pos.latitude,
+    longitude: pos.longitude,
     accuracyMeters: accuracy,
     capturedAt,
   });
 
+  if (startEpoch !== discoverySessionEpoch) return;
   setIsActiveDiscovery(true);
+  const activeEpoch = discoverySessionEpoch;
 
   // Foreground interval keeps updates reliable across Android/iOS/Web
   if (!foregroundPollTimer) {
@@ -269,13 +331,17 @@ export async function startBackgroundDiscoveryLocation(): Promise<void> {
   if (Platform.OS === 'web') return;
 
   try {
-    const bg = await Location.requestBackgroundPermissionsAsync();
-    if (bg.status !== 'granted') return;
+    const bg = await withLocationTimeout(Location.requestBackgroundPermissionsAsync(), 8_000);
+    if (!bg || bg.status !== 'granted' || !isActiveDiscovery || activeEpoch !== discoverySessionEpoch) {
+      return;
+    }
 
-    const started = await Location.hasStartedLocationUpdatesAsync(
-      DISCOVERY_LOCATION_TASK
+    const started = await withLocationTimeout(
+      Location.hasStartedLocationUpdatesAsync(DISCOVERY_LOCATION_TASK),
+      5_000
     );
-    if (!started) {
+    if (!isActiveDiscovery || activeEpoch !== discoverySessionEpoch) return;
+    if (started === false) {
       await Location.startLocationUpdatesAsync(DISCOVERY_LOCATION_TASK, {
         accuracy: Location.Accuracy.Balanced,
         timeInterval: 20_000,
@@ -287,6 +353,11 @@ export async function startBackgroundDiscoveryLocation(): Promise<void> {
           notificationColor: '#55109B',
         },
       });
+      // If Discovery was stopped while native startup was awaiting, stop it immediately
+      // without disrupting a newer active session.
+      if (!isActiveDiscovery) {
+        await Location.stopLocationUpdatesAsync(DISCOVERY_LOCATION_TASK).catch(() => {});
+      }
     }
   } catch {
     // Background task optional in Expo Go / simulator; foreground timer handles updates

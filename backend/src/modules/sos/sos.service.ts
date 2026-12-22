@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { iso1A2Code } from '@rapideditor/country-coder';
+import { cache } from '../../config/cache.js';
 import { env } from '../../config/env.js';
 import { logger, summarizeErrorForLog } from '../../config/logger.js';
+import { throwIfRequestAborted } from '../../utils/requestDeadline.js';
 import {
   BadRequestError,
   ForbiddenError,
   NotFoundError,
+  ServiceUnavailableError,
 } from '../../utils/errors.js';
 import { emergencyContactRepository } from '../emergencyContact/emergencyContact.repository.js';
 import { meetupsRepository } from '../meetups/meetups.repository.js';
@@ -38,7 +41,15 @@ export interface AlertDispatcher {
     contactName: string;
     userName: string;
     liveTrackingUrl: string;
+    idempotencyKey?: string;
   }): Promise<AlertDeliveryResult | void>;
+  reconcileSosAlert?(params: {
+    liveTrackingUrl: string;
+    sosEventId: string;
+    recipientKey: string;
+    toPhone: string;
+    idempotencyKey: string;
+  }): Promise<'SENT' | 'FAILED' | 'UNKNOWN'>;
   sendSosCancelled(params: {
     toPhone: string;
     contactName: string;
@@ -218,6 +229,37 @@ export function resolveEffectiveSosExpiresAt(event: {
 }
 
 class TwilioAlertDispatcher implements AlertDispatcher {
+  async reconcileSosAlert({ toPhone, liveTrackingUrl }: {
+    toPhone: string;
+    liveTrackingUrl: string;
+  }): Promise<'SENT' | 'FAILED' | 'UNKNOWN'> {
+    const { TWILIO_ACCOUNT_SID: account, TWILIO_AUTH_TOKEN: token,
+      TWILIO_MESSAGING_SERVICE_SID: service } = env;
+    if (!account || !token || !service || !liveTrackingUrl) return 'UNKNOWN';
+    // The event-specific link distinguishes this alert from other texts to the same number.
+    const url = new URL(`https://api.twilio.com/2010-04-01/Accounts/${account}/Messages.json`);
+    url.searchParams.set('To', toPhone);
+    url.searchParams.set('PageSize', '50');
+    const response = await fetch(url, {
+      headers: { Authorization: 'Basic ' + Buffer.from(account + ':' + token).toString('base64') },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
+    });
+    if (!response.ok) return 'UNKNOWN';
+    const data = await response.json() as { messages?: Array<{
+      to: string; messaging_service_sid: string; body?: string; status: string; sid?: string;
+    }> };
+    const matches = data.messages?.filter(m => m.to === toPhone &&
+      m.messaging_service_sid === service && m.sid &&
+      m.body?.endsWith('Track live location: ' + liveTrackingUrl)) ?? [];
+    if (matches.some(m => ['accepted', 'queued', 'sending', 'sent', 'delivered', 'read'].includes(m.status))) {
+      return 'SENT';
+    }
+    // Missing or redacted history is not proof of failure.
+    return matches.length === 1 && ['failed', 'undelivered', 'canceled'].includes(matches[0]!.status)
+      ? 'FAILED' : 'UNKNOWN';
+  }
+
   private async sendSms(toPhone: string, body: string): Promise<AlertDeliveryResult> {
     if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_MESSAGING_SERVICE_SID) {
       throw new Error('SMS_PROVIDER_NOT_CONFIGURED');
@@ -365,13 +407,54 @@ function escapeHtml(value: string): string {
 
 export async function dispatchSosAlertsToConfirmedContacts(params: {
   sosEventId: string;
+  newlyCreated?: boolean;
   userId: string;
   userName: string;
   liveTrackingUrl: string;
   existingRecipients?: SosDispatchedRecipient[];
 }) {
   const { sosEventId, userId, userName, liveTrackingUrl, existingRecipients = [] } = params;
-  const trustedContacts = await safetyRepository.listTrustedContacts(userId);
+  const lock = await sosRepository.claimDispatchLock(sosEventId);
+  if (!lock.claimed || !lock.claimToken) {
+    const latest = await sosRepository.findById(sosEventId);
+    if (latest && latest.status !== 'ACTIVE') {
+      throw new BadRequestError('SOS is no longer active.', 'SOS_INACTIVE');
+    }
+    const currentRecipients = latest?.dispatchedRecipients ?? existingRecipients;
+    const sent = currentRecipients.filter((r) => r.status === 'SENT');
+    const failed = currentRecipients.filter((r) => r.status !== 'SENT');
+    return {
+      sosEvent: latest,
+      alertDispatched: sent.length > 0 || latest?.deliveryStatus === 'DEV_LOGGED',
+      deliveryStatus: latest?.deliveryStatus ?? 'PENDING',
+      ackAt: latest?.ackAt ? latest.ackAt.toISOString() : null,
+      dispatchedCount: sent.length,
+      failedCount: failed.length,
+      trustedContactsCount: currentRecipients.length,
+      succeededContacts: sent,
+      failedContacts: failed,
+    };
+  }
+
+  try {
+    let receiptsUnavailable = false;
+    const [freshEvent, durableReceipts, trustedContacts] = await Promise.all([
+      sosRepository.findById(sosEventId),
+      sosRepository.findRecipientReceipts(sosEventId).catch((err) => {
+        receiptsUnavailable = true;
+        logger.warn(
+          { ...summarizeErrorForLog(err), sosEventId, userId },
+          'Failed to read durable SOS recipient receipts; treating unconfirmed recipients as uncertain'
+        );
+        return new Map<string, SosDispatchedRecipient>();
+      }),
+      safetyRepository.listTrustedContacts(userId),
+    ]);
+    const authoritativeExisting = freshEvent?.dispatchedRecipients ?? existingRecipients;
+    // Only the creator can establish that there is no earlier dispatch to reconcile.
+    // Re-read under the claim because another request may have won the lock first.
+    const firstDispatch = params.newlyCreated === true && freshEvent?.status === 'ACTIVE' &&
+      authoritativeExisting.length === 0 && !freshEvent.ackAt;
   let confirmedContacts: Array<{
     id: string;
     name: string;
@@ -404,9 +487,22 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
   }
 
   const alreadySentByKey = new Map<string, SosDispatchedRecipient>();
-  for (const r of existingRecipients) {
+  const priorPendingKeys = new Set<string>();
+  for (const r of authoritativeExisting) {
     if (r.status === 'SENT') {
       alreadySentByKey.set(r.contactId ?? r.phoneE164, r);
+    } else if (r.status === 'PENDING') {
+      if (r.contactId) priorPendingKeys.add(r.contactId);
+      priorPendingKeys.add(r.phoneE164);
+    }
+  }
+  for (const [k, r] of durableReceipts.entries()) {
+    if (r.status === 'SENT' && !alreadySentByKey.has(k)) {
+      alreadySentByKey.set(k, r);
+    } else if (r.status === 'PENDING') {
+      priorPendingKeys.add(k);
+      if (r.contactId) priorPendingKeys.add(r.contactId);
+      priorPendingKeys.add(r.phoneE164);
     }
   }
 
@@ -439,20 +535,187 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
         });
       }
     } else if (pendingToDispatch.length > 0) {
-      const results = await Promise.allSettled(
-        pendingToDispatch.map(async (c) => {
-          const res = await alertDispatcher.sendSosAlert({
-            toPhone: c.phoneE164,
-            contactName: c.name,
-            userName,
-            liveTrackingUrl,
+      const dispatchCacheKey = (c: { id: string; phoneE164: string }) =>
+        `sos:dispatch:${sosEventId}:${c.id || c.phoneE164}`;
+
+      const actuallyPending: typeof pendingToDispatch = [];
+      for (const c of pendingToDispatch) {
+        const recipientKey = c.id || c.phoneE164;
+        const idempotencyKey = `${sosEventId}:${recipientKey}`;
+        const cachedSent = await cache
+          .get<SosDispatchedRecipient & { ackAt?: string | Date }>(dispatchCacheKey(c))
+          .catch(() => null);
+        if (cachedSent && cachedSent.status === 'SENT') {
+          const parsedAck =
+            typeof cachedSent.ackAt === 'string'
+              ? new Date(cachedSent.ackAt)
+              : cachedSent.ackAt instanceof Date
+                ? cachedSent.ackAt
+                : undefined;
+          updatedRecipients.push({
+            ...cachedSent,
+            ...(parsedAck && Number.isFinite(parsedAck.getTime()) ? { ackAt: parsedAck } : {}),
           });
-          return { contact: c, res };
-        })
-      );
-      for (let i = 0; i < pendingToDispatch.length; i += 1) {
+          if (parsedAck && (!latestAckAt || parsedAck > latestAckAt)) {
+            latestAckAt = parsedAck;
+          }
+          continue;
+        }
+
+        const hasPriorPendingAttempt =
+          priorPendingKeys.has(c.id) || priorPendingKeys.has(c.phoneE164);
+        if (receiptsUnavailable && !firstDispatch && !hasPriorPendingAttempt) {
+          // No provider call was attempted on this pass. Do not manufacture an
+          // ambiguous PENDING attempt that blocks retry when storage recovers.
+          updatedRecipients.push({
+            contactId: c.id, name: c.name, phoneE164: c.phoneE164, source: c.source,
+            status: 'FAILED', errorCode: 'RECEIPT_STORAGE_UNAVAILABLE',
+          });
+          continue;
+        }
+        if (hasPriorPendingAttempt) {
+          let reconciled: 'SENT' | 'FAILED' | 'UNKNOWN' = 'UNKNOWN';
+          if (typeof alertDispatcher.reconcileSosAlert === 'function') {
+            reconciled = await alertDispatcher
+              .reconcileSosAlert({
+                liveTrackingUrl,
+                sosEventId,
+                recipientKey,
+                toPhone: c.phoneE164,
+                idempotencyKey,
+              })
+              .catch(() => 'UNKNOWN' as const);
+          }
+
+          if (reconciled === 'SENT') {
+            const ackDate = new Date();
+            const sentReceipt: SosDispatchedRecipient = {
+              contactId: c.id,
+              name: c.name,
+              phoneE164: c.phoneE164,
+              source: c.source,
+              status: 'SENT',
+              ackAt: ackDate,
+            };
+            await Promise.allSettled([
+              sosRepository.upsertRecipientReceipt(sosEventId, recipientKey, sentReceipt),
+              cache.set(
+                dispatchCacheKey(c),
+                { ...sentReceipt, ackAt: ackDate.toISOString() },
+                3600
+              ),
+            ]);
+            updatedRecipients.push(sentReceipt);
+            if (!latestAckAt || ackDate > latestAckAt) {
+              latestAckAt = ackDate;
+            }
+          } else if (reconciled === 'FAILED') {
+            actuallyPending.push(c);
+          } else {
+            logger.warn(
+              { userId, contactId: c.id, sosEventId, receiptsUnavailable, hasPriorPendingAttempt },
+              'Skipping SOS resend because prior delivery status is uncertain'
+            );
+            updatedRecipients.push({
+              contactId: c.id,
+              name: c.name,
+              phoneE164: c.phoneE164,
+              source: c.source,
+              status: 'PENDING',
+              errorCode: receiptsUnavailable ? 'RECEIPT_STORAGE_UNAVAILABLE' : 'DELIVERY_UNCERTAIN',
+            });
+          }
+          continue;
+        }
+
+        actuallyPending.push(c);
+      }
+
+      if (actuallyPending.length > 0) {
+        const registered = await sosRepository
+          .setDispatchedRecipients(
+            sosEventId,
+            [
+              ...updatedRecipients,
+              ...actuallyPending.map((c) => ({
+                contactId: c.id,
+                name: c.name,
+                phoneE164: c.phoneE164,
+                source: c.source,
+                status: 'PENDING' as const,
+              })),
+            ],
+            undefined,
+            undefined,
+            lock.claimToken
+          )
+          .catch(() => null);
+        if (!registered) {
+          const current = await sosRepository.findById(sosEventId).catch(() => null);
+          if (current && current.status !== 'ACTIVE') {
+            throw new BadRequestError('SOS is no longer active.', 'SOS_INACTIVE');
+          }
+          throw new ServiceUnavailableError('SOS delivery could not be registered. Retry or call emergency services.', 'SOS_REGISTRATION_FAILED');
+        }
+
+      const renewTimer = setInterval(() => {
+        void sosRepository.renewDispatchLock(sosEventId, lock.claimToken!).catch(() => undefined);
+      }, 10_000);
+      (renewTimer as { unref?: () => void }).unref?.();
+      try {
+        const results = await Promise.allSettled(
+          actuallyPending.map(async (c) => {
+            const recipientKey = c.id || c.phoneE164;
+            // Cancellation revokes this token atomically. Do not submit a stale batch.
+            if (!(await sosRepository.renewDispatchLock(sosEventId, lock.claimToken!))) {
+              throw new BadRequestError('SOS dispatch is no longer active.', 'SOS_INACTIVE');
+            }
+            const res = await alertDispatcher.sendSosAlert({
+              toPhone: c.phoneE164,
+              contactName: c.name,
+              userName,
+              liveTrackingUrl,
+              idempotencyKey: `${sosEventId}:${recipientKey}`,
+            });
+            const isTwilio = alertDispatcher instanceof TwilioAlertDispatcher;
+            const isVoidDevOrStub = !isTwilio && res === undefined;
+            const ackMs =
+              typeof res?.ackAt === 'string' ? Date.parse(res.ackAt) : Number.NaN;
+            const hasValidAck = isVoidDevOrStub || Number.isFinite(ackMs);
+            const hasMessageId =
+              typeof res?.providerMessageId === 'string' &&
+              res.providerMessageId.trim().length > 0;
+            const requiresMessageId =
+              isTwilio || (res !== undefined && !(alertDispatcher instanceof DevLogAlertDispatcher));
+            if (hasValidAck && (!requiresMessageId || hasMessageId)) {
+              const ackDate = Number.isFinite(ackMs) ? new Date(ackMs) : new Date();
+              const sentReceipt: SosDispatchedRecipient = {
+                contactId: c.id,
+                name: c.name,
+                phoneE164: c.phoneE164,
+                source: c.source,
+                status: 'SENT',
+                ...(res?.providerMessageId ? { providerMessageId: res.providerMessageId } : {}),
+                ackAt: ackDate,
+              };
+              await Promise.allSettled([
+                sosRepository.upsertRecipientReceipt(sosEventId, c.id || c.phoneE164, sentReceipt),
+                cache.set(
+                  dispatchCacheKey(c),
+                  {
+                    ...sentReceipt,
+                    ackAt: ackDate.toISOString(),
+                  },
+                  3600
+                ),
+              ]);
+            }
+            return { contact: c, res };
+          })
+        );
+        for (let i = 0; i < actuallyPending.length; i += 1) {
         const r = results[i]!;
-        const c = pendingToDispatch[i]!;
+        const c = actuallyPending[i]!;
         if (r.status === 'fulfilled') {
           const res = r.value.res;
           const isTwilio = alertDispatcher instanceof TwilioAlertDispatcher;
@@ -498,25 +761,34 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
             { ...summarizeErrorForLog(r.reason), userId, contactId: c.id, sosEventId },
             'SOS alert provider dispatch failed'
           );
+          const uncertain = alertDispatcher instanceof TwilioAlertDispatcher &&
+            !(r.reason instanceof Error && /^TWILIO_SMS_FAILED_4\d\d$/.test(r.reason.message));
           updatedRecipients.push({
             contactId: c.id,
             name: c.name,
             phoneE164: c.phoneE164,
             source: c.source,
-            status: 'FAILED',
-            errorCode: r.reason instanceof Error ? r.reason.message : 'PROVIDER_FAILED',
+            status: uncertain ? 'PENDING' : 'FAILED',
+            errorCode: uncertain ? 'DELIVERY_UNCERTAIN' : 'PROVIDER_FAILED',
           });
         }
+      }
+      } finally {
+        clearInterval(renewTimer);
+      }
       }
     }
 
     const sentCount = updatedRecipients.filter((r) => r.status === 'SENT').length;
     const failedCount = updatedRecipients.filter((r) => r.status === 'FAILED').length;
+    const pendingCount = updatedRecipients.filter((r) => r.status === 'PENDING').length;
     if (deliveryStatus !== 'PROVIDER_UNCONFIGURED') {
-      if (sentCount > 0 && failedCount > 0) {
+      if (sentCount > 0 && (failedCount > 0 || pendingCount > 0)) {
         deliveryStatus = 'PARTIAL';
       } else if (sentCount > 0) {
         deliveryStatus = isDevLogAlertDispatcher() ? 'DEV_LOGGED' : 'SENT';
+      } else if (pendingCount > 0) {
+        deliveryStatus = 'PENDING';
       } else {
         deliveryStatus = 'PROVIDER_FAILED';
       }
@@ -527,8 +799,31 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
     sosEventId,
     updatedRecipients,
     deliveryStatus,
-    latestAckAt
+    latestAckAt,
+    lock.claimToken
   );
+
+  if (!updatedEvent) {
+    // Lock ownership was lost to a newer dispatcher; return the authoritative newer state.
+    const latest = await sosRepository.findById(sosEventId);
+    if (latest && latest.status !== 'ACTIVE') {
+      throw new BadRequestError('SOS is no longer active.', 'SOS_INACTIVE');
+    }
+    const currentRecipients = latest?.dispatchedRecipients ?? updatedRecipients;
+    const sent = currentRecipients.filter((r) => r.status === 'SENT');
+    const failed = currentRecipients.filter((r) => r.status !== 'SENT');
+    return {
+      sosEvent: latest,
+      alertDispatched: sent.length > 0 || latest?.deliveryStatus === 'DEV_LOGGED',
+      deliveryStatus: latest?.deliveryStatus ?? deliveryStatus,
+      ackAt: latest?.ackAt ? latest.ackAt.toISOString() : null,
+      dispatchedCount: sent.length,
+      failedCount: failed.length,
+      trustedContactsCount: currentRecipients.length,
+      succeededContacts: sent,
+      failedContacts: failed,
+    };
+  }
 
   const sentRecipients = updatedRecipients.filter((r) => r.status === 'SENT');
   const failedRecipients = updatedRecipients.filter((r) => r.status === 'FAILED');
@@ -545,10 +840,14 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
     succeededContacts: sentRecipients,
     failedContacts: failedRecipients,
   };
+  } finally {
+    await sosRepository.releaseDispatchLock(sosEventId, lock.claimToken).catch(() => undefined);
+  }
 }
 
 export const sosService = {
   async trigger(userId: string, input: TriggerSosInput) {
+    throwIfRequestAborted();
     const [user, meetup] = await Promise.all([
       userRepository.findById(userId),
       input.meetupId
@@ -568,8 +867,9 @@ export const sosService = {
 
     const trackingToken = randomBytes(24).toString('hex');
     const hasCoords = input.lat !== undefined && input.lng !== undefined;
-    const event = await sosRepository.createEvent({
+    const { event, created } = await sosRepository.createEvent({
       userId,
+      ...(input.clientOperationId ? { clientOperationId: input.clientOperationId } : {}),
       source: 'DATE_MODE',
       ...(meetup ? { meetupId: meetup.id } : {}),
       ...(partnerUserId ? { partnerUserId } : {}),
@@ -581,13 +881,53 @@ export const sosService = {
     });
 
     const baseUrl = env.SOS_TRACKING_BASE_URL.replace(/\/+$/, '');
-    const liveTrackingUrl = `${baseUrl}/sos/live/${trackingToken}`;
+    if (event.status !== 'ACTIVE') {
+      throw new BadRequestError('SOS is no longer active.', 'SOS_INACTIVE');
+    }
+    const liveTrackingUrl = `${baseUrl}/sos/live/${event.trackingToken}`;
+
+    const needsDispatch =
+      created ||
+      (event.status === 'ACTIVE' &&
+        (event.deliveryStatus === 'PENDING' ||
+          event.deliveryStatus === 'PARTIAL' ||
+          event.deliveryStatus === 'PROVIDER_FAILED' ||
+          event.deliveryStatus === 'PROVIDER_UNCONFIGURED'));
+
+    if (!needsDispatch) {
+      const existingRecipients = event.dispatchedRecipients ?? [];
+      const sentCount = existingRecipients.filter((r) => r.status === 'SENT').length;
+      const failedList = existingRecipients.filter((r) => r.status === 'FAILED');
+      return {
+        sosEvent: event,
+        liveTrackingUrl,
+        alertDispatched: sentCount > 0 || event.deliveryStatus === 'DEV_LOGGED',
+        deliveryStatus: event.deliveryStatus ?? 'SENT',
+        ackAt: event.ackAt ? event.ackAt.toISOString() : null,
+        dispatchedCount: sentCount,
+        failedCount: failedList.length,
+        trustedContactsCount: existingRecipients.length,
+        failedRecipients: failedList.map((c) => ({
+          id: c.contactId ?? '',
+          name: c.name,
+          phone: c.phoneE164,
+        })),
+        emergencyNumber: resolveEmergencyNumber(
+          undefined,
+          event.latestLat != null && event.latestLng != null
+            ? { lat: event.latestLat, lng: event.latestLng }
+            : null
+        ),
+      };
+    }
 
     const dispatchResult = await dispatchSosAlertsToConfirmedContacts({
       sosEventId: event.id,
+      newlyCreated: created,
       userId,
       userName: user.displayName ?? 'Your contact',
       liveTrackingUrl,
+      existingRecipients: event.dispatchedRecipients ?? [],
     });
 
     return {

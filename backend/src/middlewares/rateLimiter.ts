@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
-import rateLimit, { type RateLimitRequestHandler } from 'express-rate-limit';
+import rateLimit, {
+  MemoryStore,
+  type ClientRateLimitInfo,
+  type Options as RateLimitOptions,
+  type RateLimitRequestHandler,
+  type Store,
+} from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import { getRedisClient } from '../config/cache.js';
+import { registerRedisRecoveryHook } from '../config/redisLifecycle.js';
 import { env } from '../config/env.js';
 
 interface LimiterOptions {
@@ -12,6 +19,75 @@ interface LimiterOptions {
   keyGenerator?: (req: Parameters<RateLimitRequestHandler>[0]) => string;
 }
 
+class DynamicRedisRateLimitStore implements Store {
+  private readonly fallback = new MemoryStore();
+  private redisStore: RedisStore | null = null;
+  private initOptions: RateLimitOptions | null = null;
+  readonly prefix: string;
+
+  constructor(prefix: string) {
+    this.prefix = prefix;
+    this.tryAttachRedis();
+    registerRedisRecoveryHook(`rate-limit:${prefix}`, () => {
+      this.tryAttachRedis();
+    });
+  }
+
+  private tryAttachRedis(): void {
+    const redis = getRedisClient();
+    if (!redis || this.redisStore) return;
+    const store = new RedisStore({
+      prefix: this.prefix,
+      sendCommand: (...args: string[]) =>
+        redis.call(args[0]!, ...args.slice(1)) as Promise<never>,
+    });
+    if (this.initOptions) {
+      store.init?.(this.initOptions);
+    }
+    this.redisStore = store;
+  }
+
+  init(options: RateLimitOptions): void {
+    this.initOptions = options;
+    this.fallback.init(options);
+    this.redisStore?.init?.(options);
+  }
+
+  async increment(key: string): Promise<ClientRateLimitInfo> {
+    if (getRedisClient() && this.redisStore) {
+      try {
+        return await this.redisStore.increment(key);
+      } catch {
+        // Fallback to in-memory store on transient Redis failure
+      }
+    }
+    return this.fallback.increment(key);
+  }
+
+  async decrement(key: string): Promise<void> {
+    if (getRedisClient() && this.redisStore) {
+      try {
+        await this.redisStore.decrement(key);
+        return;
+      } catch {
+        // ignore
+      }
+    }
+    await this.fallback.decrement(key);
+  }
+
+  async resetKey(key: string): Promise<void> {
+    if (getRedisClient() && this.redisStore) {
+      try {
+        await this.redisStore.resetKey(key);
+      } catch {
+        // ignore
+      }
+    }
+    await this.fallback.resetKey(key);
+  }
+}
+
 function createLimiter({
   windowMs,
   max,
@@ -19,23 +95,13 @@ function createLimiter({
   message,
   keyGenerator,
 }: LimiterOptions): RateLimitRequestHandler {
-  const redis = getRedisClient();
-
   return rateLimit({
     windowMs,
     limit: max,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     ...(keyGenerator ? { keyGenerator } : {}),
-    ...(redis
-      ? {
-          store: new RedisStore({
-            prefix,
-            sendCommand: (...args: string[]) =>
-              redis.call(args[0]!, ...args.slice(1)) as Promise<never>,
-          }),
-        }
-      : {}),
+    store: new DynamicRedisRateLimitStore(prefix),
     handler: (_req, res) => {
       res.status(429).json({
         success: false,

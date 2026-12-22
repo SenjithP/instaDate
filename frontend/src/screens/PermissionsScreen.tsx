@@ -137,7 +137,18 @@ async function requestOsPermission(
       return { granted: true, canAskAgain: true, moduleAvailable: false };
     }
     try {
-      const res = await Location.requestForegroundPermissionsAsync();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const res = await Promise.race([
+        Location.requestForegroundPermissionsAsync(),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 8_000);
+        }),
+      ]).finally(() => {
+        if (timer !== undefined) clearTimeout(timer);
+      });
+      if (!res) {
+        return { granted: false, canAskAgain: true, moduleAvailable: true };
+      }
       return {
         granted: res.granted,
         canAskAgain: res.canAskAgain,
@@ -244,9 +255,16 @@ async function fetchCoordinatesSafely(): Promise<
   try {
     const Location = getLocationModule();
     if (!Location) return undefined;
-    const pos = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 4_000);
+      }),
+    ]).finally(() => {
+      if (timer !== undefined) clearTimeout(timer);
     });
+    if (!pos) return undefined;
     return {
       latitude: pos.coords.latitude,
       longitude: pos.coords.longitude,

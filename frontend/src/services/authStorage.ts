@@ -78,39 +78,19 @@ async function deleteSessionItem(key: string): Promise<void> {
   await SecureStore.deleteItemAsync(key);
 }
 
-async function setItem(key: string, value: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    const ls = getWebStorage();
-    if (ls) {
-      ls.setItem(key, value);
-      return;
-    }
-    memoryFallback.set(key, value);
-    return;
+// Browser credentials and cached profile are tab-scoped. Remove old persistent
+// entries rather than silently restoring a session after a browser restart.
+function clearLegacyWebAuth(): void {
+  if (Platform.OS !== 'web') return;
+  const legacy = getWebStorage();
+  if (!legacy) return;
+  legacy.removeItem(ACCESS_TOKEN_KEY);
+  legacy.removeItem(REFRESH_TOKEN_KEY);
+  legacy.removeItem(LAST_PROFILE_USER_KEY);
+  for (let i = legacy.length - 1; i >= 0; i--) {
+    const key = legacy.key(i);
+    if (key?.startsWith(PROFILE_KEY_PREFIX)) legacy.removeItem(key);
   }
-  await SecureStore.setItemAsync(key, value);
-}
-
-async function getItem(key: string): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    const ls = getWebStorage();
-    if (ls) return ls.getItem(key);
-    return memoryFallback.get(key) ?? null;
-  }
-  return SecureStore.getItemAsync(key);
-}
-
-async function deleteItem(key: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    const ls = getWebStorage();
-    if (ls) {
-      ls.removeItem(key);
-      return;
-    }
-    memoryFallback.delete(key);
-    return;
-  }
-  await SecureStore.deleteItemAsync(key);
 }
 
 export interface StoredTokens {
@@ -120,40 +100,43 @@ export interface StoredTokens {
 
 export const authStorage = {
   async saveTokens(tokens: StoredTokens): Promise<void> {
+    clearLegacyWebAuth();
     await Promise.all([
-      setItem(ACCESS_TOKEN_KEY, tokens.accessToken),
-      setItem(REFRESH_TOKEN_KEY, tokens.refreshToken),
+      setSessionItem(ACCESS_TOKEN_KEY, tokens.accessToken),
+      setSessionItem(REFRESH_TOKEN_KEY, tokens.refreshToken),
     ]);
   },
 
   async getTokens(): Promise<StoredTokens | null> {
+    clearLegacyWebAuth();
     const [accessToken, refreshToken] = await Promise.all([
-      getItem(ACCESS_TOKEN_KEY),
-      getItem(REFRESH_TOKEN_KEY),
+      getSessionItem(ACCESS_TOKEN_KEY),
+      getSessionItem(REFRESH_TOKEN_KEY),
     ]);
     if (!accessToken || !refreshToken) return null;
     return { accessToken, refreshToken };
   },
 
   async clearTokens(): Promise<void> {
-    const lastUserId = await getItem(LAST_PROFILE_USER_KEY);
+    clearLegacyWebAuth();
+    const lastUserId = await getSessionItem(LAST_PROFILE_USER_KEY);
     await Promise.all([
-      deleteItem(ACCESS_TOKEN_KEY),
-      deleteItem(REFRESH_TOKEN_KEY),
-      deleteItem(LAST_PROFILE_USER_KEY),
-      ...(lastUserId ? [deleteItem(`${PROFILE_KEY_PREFIX}${lastUserId}`)] : []),
+      deleteSessionItem(ACCESS_TOKEN_KEY),
+      deleteSessionItem(REFRESH_TOKEN_KEY),
+      deleteSessionItem(LAST_PROFILE_USER_KEY),
+      ...(lastUserId ? [deleteSessionItem(`${PROFILE_KEY_PREFIX}${lastUserId}`)] : []),
     ]);
   },
 
   async saveProfile(userId: string, profile: CompletedProfileData): Promise<void> {
     await Promise.all([
-      setItem(LAST_PROFILE_USER_KEY, userId),
-      setItem(`${PROFILE_KEY_PREFIX}${userId}`, JSON.stringify(profile)),
+      setSessionItem(LAST_PROFILE_USER_KEY, userId),
+      setSessionItem(`${PROFILE_KEY_PREFIX}${userId}`, JSON.stringify(profile)),
     ]);
   },
 
   async getProfile(userId: string): Promise<CompletedProfileData | null> {
-    const raw = await getItem(`${PROFILE_KEY_PREFIX}${userId}`);
+    const raw = await getSessionItem(`${PROFILE_KEY_PREFIX}${userId}`);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as CompletedProfileData;
