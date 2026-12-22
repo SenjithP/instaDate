@@ -47,7 +47,7 @@ export interface NearbyRadarUser {
   availabilityWindow?: AvailabilityWindowOption;
   intentions?: R1IntentionOption[];
   relationshipStructure?: RelationshipStructureOption;
-  distanceBand: string;
+  distanceBand: string | null;
   approximateDistanceMeters?: number;
   approximateAngleDeg: number;
   sharedTopicsCount: number;
@@ -125,19 +125,49 @@ export interface SosEventRecord {
   latestLng: number;
 }
 
+export interface QuietHoursConfig {
+  enabled: boolean;
+  startHour: number;
+  startMinute: number;
+  endHour: number;
+  endMinute: number;
+  timezone: string;
+}
+
+export interface AccessibilityConfig {
+  reducedMotion: boolean;
+  textSize: 'small' | 'medium' | 'large';
+  highContrast: boolean;
+  hapticsEnabled: boolean;
+}
+
+export interface DataExportStatus {
+  exportId: string;
+  status: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED';
+  expiresAt: string;
+  createdAt: string;
+  errorMessage?: string;
+}
+
 export interface UserSettingsPayload {
   settings: {
     notifications: {
       matches: boolean;
       invites: boolean;
       messages: boolean;
+      promotions?: boolean;
       mutedMatchIds: string[];
+      quietHours?: QuietHoursConfig;
     };
     privacy: {
       hideAge: boolean;
       hideDistance: boolean;
       incognito: boolean;
+      invisibleMode?: boolean;
+      visibility: 'public' | 'contacts-only' | 'hidden';
+      showLastActive: boolean;
     };
+    accessibility?: AccessibilityConfig;
     verifiedOnly: boolean;
     womenFirstOnly: boolean;
   };
@@ -375,10 +405,15 @@ export const proximityApi = {
   },
 
   // Match Unmatch & Mutual Location Consent
-  unmatch(matchId: string) {
-    return apiRequest<{ unmatched: boolean; matchId: string }>(
+  unmatch(matchId: string, reason?: string) {
+    return apiRequest<{
+      unmatched: boolean;
+      matchId: string;
+      peerUserId?: string;
+      reason?: string;
+    }>(
       `/api/v1/matches/${matchId}/unmatch`,
-      { method: 'POST', authenticated: true, body: {} }
+      { method: 'POST', authenticated: true, body: reason ? { reason } : {} }
     );
   },
 
@@ -633,12 +668,18 @@ export const proximityApi = {
       matches: boolean;
       invites: boolean;
       messages: boolean;
+      promotions: boolean;
+      quietHours: QuietHoursConfig;
     }>;
     privacy?: Partial<{
       hideAge: boolean;
       hideDistance: boolean;
       incognito: boolean;
+      invisibleMode: boolean;
+      visibility: 'public' | 'contacts-only' | 'hidden';
+      showLastActive: boolean;
     }>;
+    accessibility?: Partial<AccessibilityConfig>;
     isPaused?: boolean;
     verifiedOnly?: boolean;
     womenFirstOnly?: boolean;
@@ -653,11 +694,43 @@ export const proximityApi = {
     });
   },
 
-  deleteAccount(exitReason?: string) {
-    return apiRequest<{ deleted: boolean }>('/api/v1/settings/account', {
+  deleteAccount(reauthToken: string, exitReason?: string) {
+    return apiRequest<{
+      deleted: boolean;
+      gracePeriodDays?: number;
+      purgeAfterAt?: string;
+    }>('/api/v1/settings/account', {
       method: 'DELETE',
       authenticated: true,
-      body: exitReason ? { exitReason } : {},
+      body: {
+        reauthToken,
+        ...(exitReason ? { exitReason } : {}),
+      },
     });
+  },
+
+  requestDataExport(reauthToken: string) {
+    return apiRequest<DataExportStatus>('/api/v1/exports', {
+      method: 'POST',
+      authenticated: true,
+      body: { reauthToken },
+    });
+  },
+
+  getDataExportStatus(exportId: string) {
+    return apiRequest<DataExportStatus>(`/api/v1/exports/${exportId}`, {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  downloadDataExport(exportId: string) {
+    return apiRequest<Record<string, unknown>>(
+      `/api/v1/exports/${exportId}/download`,
+      {
+        method: 'GET',
+        authenticated: true,
+      }
+    );
   },
 };

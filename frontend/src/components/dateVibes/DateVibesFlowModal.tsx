@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -26,7 +27,7 @@ import {
   type DateVibesDetails,
   type DateVibesDraft,
 } from '../../schemas/mediaPromptsSchema';
-import { colors } from '../../theme/tokens';
+import { colors, fonts } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
 import { BackArrowIcon } from '../aboutMe/AboutMeIcons';
@@ -103,15 +104,8 @@ export function DateVibesFlowModal({
     });
   };
 
-  const isStep1Valid = Boolean(
-    draft.idealFirstDate && draft.bestTimeOfDay && draft.budgetVibe
-  );
-  const isStep2Valid = Boolean(
-    draft.travelDistance &&
-      draft.whoPays &&
-      draft.meetingPlace &&
-      draft.readyWithin
-  );
+  const isStep1Valid = true;
+  const isStep2Valid = true;
   const isStep3Valid = useMemo(
     () => dateVibesDetailsSchema.safeParse(draft).success,
     [draft]
@@ -268,6 +262,15 @@ export function DateVibesFlowModal({
                 isDisabledStyle={!isCurrentStepValid}
                 disabled={!isCurrentStepValid}
               />
+              <Pressable
+                onPress={onClose}
+                testID="date-vibes-skip-btn"
+                style={{ alignItems: 'center', paddingVertical: 10 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 13, color: colors.brandPrimary }}>
+                  Skip
+                </Text>
+              </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

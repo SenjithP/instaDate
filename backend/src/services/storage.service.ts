@@ -22,10 +22,18 @@ export interface SignedUploadResult {
   expiresAt: number;
 }
 
+export interface AssetDeletionResult {
+  publicId: string;
+  status: 'deleted' | 'not_found' | 'skipped_unconfigured' | 'failed';
+}
+
 export interface StorageService {
   isConfigured(): boolean;
   createSignedUpload(input: CreateSignedUploadInput): SignedUploadResult;
-  deleteAsset(publicId: string, resourceType: StorageResourceType): Promise<void>;
+  deleteAsset(
+    publicId: string,
+    resourceType: StorageResourceType
+  ): Promise<AssetDeletionResult>;
 }
 
 function signCloudinaryParams(
@@ -104,13 +112,13 @@ export class CloudinaryStorageService implements StorageService {
   async deleteAsset(
     publicId: string,
     resourceType: StorageResourceType
-  ): Promise<void> {
+  ): Promise<AssetDeletionResult> {
     if (!this.isConfigured()) {
       logger.debug(
         { publicId, resourceType },
         'Skipping Cloudinary asset cleanup because credentials are not configured'
       );
-      return;
+      return { publicId, status: 'skipped_unconfigured' };
     }
 
     const cloudName = env.CLOUDINARY_CLOUD_NAME!;
@@ -143,17 +151,39 @@ export class CloudinaryStorageService implements StorageService {
         }
       );
 
+      if (response.status === 404) {
+        return { publicId, status: 'not_found' };
+      }
+
       if (!response.ok) {
         logger.warn(
           { publicId, resourceType, status: response.status },
           'Cloudinary asset cleanup returned non-OK status'
         );
+        return { publicId, status: 'failed' };
       }
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        result?: string;
+      };
+      if (payload.result === 'ok') {
+        return { publicId, status: 'deleted' };
+      }
+      if (payload.result === 'not found') {
+        return { publicId, status: 'not_found' };
+      }
+
+      logger.warn(
+        { publicId, resourceType, result: payload.result },
+        'Cloudinary asset cleanup returned unexpected result'
+      );
+      return { publicId, status: 'failed' };
     } catch (err) {
       logger.warn(
         { err, publicId, resourceType },
         'Cloudinary asset cleanup failed'
       );
+      return { publicId, status: 'failed' };
     }
   }
 }

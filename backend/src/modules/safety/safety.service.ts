@@ -27,6 +27,7 @@ import { matchesRepository } from '../matches/matches.repository.js';
 import { meetupsRepository } from '../meetups/meetups.repository.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
 import { userRepository } from '../users/user.repository.js';
+import { evidenceService } from './evidence.service.js';
 import {
   safetyRepository,
   type TrustedContactRecord,
@@ -742,6 +743,9 @@ export const safetyService = {
     userId: string,
     input: {
       targetUserId: string;
+      matchId?: string;
+      datePlanId?: string;
+      clientSubmissionId?: string;
       reason: string;
       details?: string;
       evidenceUrls?: string[];
@@ -754,15 +758,104 @@ export const safetyService = {
       );
     }
 
+    const validatedEvidence = await evidenceService.validateEvidenceUrls(
+      userId,
+      input.evidenceUrls,
+      'safety-evidence'
+    );
+
+    let resolvedMatchId = input.matchId;
+    let resolvedDatePlanId = input.datePlanId;
+
+    if (resolvedDatePlanId) {
+      const plan = await datePlanRepository.findById(resolvedDatePlanId);
+      if (
+        !plan ||
+        !plan.users.includes(userId) ||
+        !plan.users.includes(input.targetUserId)
+      ) {
+        throw new ForbiddenError(
+          'Not authorized to reference this date plan',
+          'FORBIDDEN'
+        );
+      }
+      if (!resolvedMatchId) {
+        resolvedMatchId = plan.matchId;
+      }
+    }
+
+    if (resolvedMatchId) {
+      const match = await matchesRepository.findById(resolvedMatchId);
+      if (
+        !match ||
+        !match.users.includes(userId) ||
+        !match.users.includes(input.targetUserId)
+      ) {
+        throw new ForbiddenError(
+          'Not authorized to reference this match',
+          'FORBIDDEN'
+        );
+      }
+      if (!resolvedDatePlanId) {
+        const userPlans = await datePlanRepository.findForUser(userId);
+        const linked = userPlans.find((p) => p.matchId === resolvedMatchId);
+        if (linked) {
+          resolvedDatePlanId = linked.id;
+        }
+      }
+    }
+
     const report = await safetyRepository.createSafetyReport({
       reporterUserId: userId,
       reportedUserId: input.targetUserId,
+      ...(resolvedMatchId ? { matchId: resolvedMatchId } : {}),
+      ...(resolvedDatePlanId ? { datePlanId: resolvedDatePlanId } : {}),
+      ...(input.clientSubmissionId ? { clientSubmissionId: input.clientSubmissionId } : {}),
       reason: input.reason,
       ...(input.details ? { details: input.details } : {}),
-      ...(input.evidenceUrls ? { evidenceUrls: input.evidenceUrls } : {}),
+      ...(validatedEvidence.length > 0 ? { evidenceUrls: validatedEvidence } : {}),
     });
 
     return report;
+  },
+
+  async listMyReports(userId: string) {
+    const reports = await safetyRepository.listSafetyReportsByReporter(userId);
+    return reports.map((r) => ({
+      id: r.id,
+      reportedUserId: r.reportedUserId,
+      ...(r.matchId ? { matchId: r.matchId } : {}),
+      ...(r.datePlanId ? { datePlanId: r.datePlanId } : {}),
+      reason: r.reason,
+      ...(r.details ? { details: r.details } : {}),
+      evidenceUrls: r.evidenceUrls,
+      status: r.status,
+      ...(r.moderationDecision ? { moderationDecision: r.moderationDecision } : {}),
+      ...(r.reviewStartedAt ? { reviewStartedAt: r.reviewStartedAt } : {}),
+      ...(r.resolvedAt ? { resolvedAt: r.resolvedAt } : {}),
+      ...(r.reviewedAt ? { reviewedAt: r.reviewedAt } : {}),
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+    }));
+  },
+
+  async listModerationActionsAgainstMe(userId: string) {
+    const reports = await safetyRepository.listSafetyReportsByReported(userId);
+    return reports
+      .filter((r) => r.status === 'RESOLVED' || r.status === 'APPEALED' || r.status === 'APPEAL_DECIDED')
+      .map((r) => ({
+        reportId: r.id,
+        status: r.status,
+        moderationDecision: r.moderationDecision ?? null,
+        publicExplanation:
+          r.publicExplanation ??
+          (r.moderationDecision === 'DISMISSED'
+            ? 'After review, no policy action was taken on your account.'
+            : 'A moderation action was recorded on your account. You may submit an appeal within 48 hours.'),
+        appealable: Boolean(r.appealable && r.status === 'RESOLVED'),
+        reviewedAt: r.reviewedAt ?? null,
+        createdAt: r.createdAt,
+      }));
   },
 
   /**
@@ -793,9 +886,18 @@ export const safetyService = {
       throw new NotFoundError('Block not found', 'BLOCK_NOT_FOUND');
     }
 
-    // Auto-unmatch & terminate pending interactions ONLY if block is newly created
-    if (created) {
-      await executeBlockSideEffects(userId, input.targetUserId);
+    // Execute cleanup for newly created blocks OR incomplete cleanup retries, atomically claimed
+    if (created || !block.cleanupCompletedAt) {
+      const claimed = await safetyRepository.claimBlockCleanup(block.id);
+      if (claimed) {
+        try {
+          await executeBlockSideEffects(userId, input.targetUserId);
+          await safetyRepository.markBlockCleanupCompleted(block.id);
+        } catch (err) {
+          await safetyRepository.releaseBlockCleanup(block.id);
+          throw err;
+        }
+      }
     }
 
     return block;
@@ -875,10 +977,14 @@ export const safetyService = {
   },
 
   async unblock(userId: string, targetUserId: string) {
-    const unblocked = await safetyRepository.unblockUser(userId, targetUserId);
-    if (!unblocked) {
-      throw new NotFoundError('Blocked user not found', 'BLOCK_NOT_FOUND');
+    if (userId === targetUserId) {
+      throw new BadRequestError('Cannot unblock yourself', 'INVALID_TARGET');
     }
-    return { unblocked: true, targetUserId };
+    const unblocked = await safetyRepository.unblockUser(userId, targetUserId);
+    return {
+      unblocked: true,
+      alreadyUnblocked: !unblocked,
+      targetUserId,
+    };
   },
 };

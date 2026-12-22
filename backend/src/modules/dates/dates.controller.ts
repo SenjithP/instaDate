@@ -19,6 +19,11 @@ export const datesController = {
     res.status(200).json({ success: true, data });
   },
 
+  async getDateHistory(req: Request, res: Response): Promise<void> {
+    const data = await datesService.getDateHistory(req.auth!.userId);
+    res.status(200).json({ success: true, data });
+  },
+
   async getDateDetails(req: Request, res: Response): Promise<void> {
     const dateId = req.params.dateId as string;
     const data = await datesService.getDateDetails(req.auth!.userId, dateId);

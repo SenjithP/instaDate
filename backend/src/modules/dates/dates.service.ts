@@ -1,12 +1,31 @@
+import { isDatabaseEnabled } from '../../config/database.js';
 import { cache } from '../../config/cache.js';
 import { logger, summarizeErrorForLog } from '../../config/logger.js';
 import { emitToMatchAndUsers } from '../../realtime/socket.js';
+import { shouldSendNotification } from '../../services/notificationPreferences.service.js';
+import { sendExpoPushNotification } from '../../services/pushNotifications.js';
 import {
   AppError,
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from '../../utils/errors.js';
+import { DateFeedbackModel, type MeetAgainChoice } from './dateFeedback.model.js';
+
+const mockDateFeedbacks = new Map<
+  string,
+  {
+    dateKey: string;
+    userId: string;
+    meetAgain: MeetAgainChoice;
+    wouldMeetAgain: boolean;
+    respectful: boolean;
+    vibeRating: string;
+    notes?: string;
+    createdAt: Date;
+  }
+>();
 import { haversineDistanceKm } from '../discover/discover.service.js';
 import { matchesRepository } from '../matches/matches.repository.js';
 import { ensureActiveMatch } from '../matches/matches.service.js';
@@ -709,6 +728,35 @@ export const datesService = {
       dateInvite: authoritativeInvite,
       matchStatus: 'INVITE_SENT',
     });
+
+    const peerId = match.users.find((id) => id !== userId);
+    if (peerId) {
+      void Promise.all([
+        userRepository.findById(userId),
+        userRepository.findById(peerId),
+      ])
+        .then(([proposerUser, peerUser]) => {
+          if (shouldSendNotification(peerUser, 'invites', { matchId: match.id })) {
+            return sendExpoPushNotification({
+              pushToken: peerUser!.pushToken!,
+              title: 'New Date Invitation',
+              body: `${proposerUser?.displayName ?? 'Your match'} invited you to ${authoritativeInvite.spotName}.`,
+              data: {
+                matchId: match.id,
+                datePlanId: createdPlan.id,
+                notificationType: 'DATE_INVITE',
+              },
+            });
+          }
+          return false;
+        })
+        .catch((err) => {
+          logger.warn(
+            { ...summarizeErrorForLog(err), matchId: match.id },
+            'Failed to dispatch date invite push notification'
+          );
+        });
+    }
 
     return authoritativeInvite;
   },
@@ -1688,52 +1736,200 @@ export const datesService = {
     return { status, urgent: false };
   },
 
+  async getDateHistory(userId: string) {
+    await expireStaleProposals();
+    const plans = await datePlanRepository.findForUser(userId);
+    const historicalPlans = plans.filter((p) =>
+      ['COMPLETED', 'CANCELLED', 'EXPIRED', 'NO_SHOW'].includes(p.status)
+    );
+
+    const feedbackKeys = new Set<string>();
+    if (!isDatabaseEnabled()) {
+      for (const fb of mockDateFeedbacks.values()) {
+        if (fb.userId === userId) feedbackKeys.add(fb.dateKey);
+      }
+    } else {
+      const fbs = await DateFeedbackModel.find({ userId }).select('dateKey').lean();
+      for (const fb of fbs) {
+        feedbackKeys.add((fb as any).dateKey);
+      }
+    }
+
+    const items = await Promise.all(
+      historicalPlans.map(async (plan) => {
+        const peerId = plan.users[0] === userId ? plan.users[1] : plan.users[0];
+        const [peer, invite, match] = await Promise.all([
+          userRepository.findById(peerId),
+          plan.legacySource === 'dateinvites' && plan.legacySourceId
+            ? datesRepository.findById(plan.legacySourceId)
+            : Promise.resolve(null),
+          matchesRepository.findById(plan.matchId),
+        ]);
+        const myFeedbackSubmitted =
+          feedbackKeys.has(plan.id) ||
+          (invite ? feedbackKeys.has(invite.id) || invite.feedbacks.some((f) => f.userId === userId) : false);
+
+        const derivedStatus =
+          plan.status === 'EXPIRED' && invite?.status === 'ACCEPTED'
+            ? 'NO_SHOW'
+            : plan.status;
+
+        return {
+          planId: plan.id,
+          dateId: invite?.id ?? plan.legacySourceId ?? plan.id,
+          matchId: plan.matchId,
+          matchStatus: match?.status ?? null,
+          peerUserId: peerId,
+          peerName: peer?.displayName ?? 'Match',
+          spotName: plan.venue.name,
+          activity: plan.activity,
+          budgetTier: plan.budgetTier ?? invite?.budgetTier ?? '$$',
+          scheduledFor: plan.scheduledFor.toISOString(),
+          scheduledTime: invite?.scheduledTime ?? plan.scheduledFor.toISOString(),
+          status: derivedStatus,
+          myFeedbackSubmitted,
+          canLeaveFeedback: plan.status === 'COMPLETED' && !myFeedbackSubmitted,
+          canReport: true,
+        };
+      })
+    );
+
+    return items.sort(
+      (a, b) => new Date(b.scheduledFor).getTime() - new Date(a.scheduledFor).getTime()
+    );
+  },
+
   async submitFeedback(
     userId: string,
     dateId: string,
     input: {
-      wouldMeetAgain: boolean;
-      vibeRating: string;
+      meetAgain?: MeetAgainChoice;
+      wouldMeetAgain?: boolean;
+      respectful?: boolean;
+      vibeRating?: string;
       notes?: string;
     }
   ) {
     let invite = await datesRepository.findById(dateId);
-    if (!invite) {
-      const meetup = await meetupsRepository.findById(dateId);
-      if (!meetup) {
-        throw new NotFoundError('Date not found', 'DATE_INVITE_NOT_FOUND');
-      }
+    let plan = invite
+      ? await datePlanRepository.findByLegacySource('dateinvites', invite.id)
+      : await datePlanRepository.findById(dateId);
+    let meetup = await meetupsRepository.findById(dateId);
+
+    if (!invite && meetup) {
       if (!meetup.users.includes(userId)) {
         throw new ForbiddenError('Not authorized for this date', 'FORBIDDEN');
       }
-      const plan = meetup.datePlanId
+      plan = meetup.datePlanId
         ? await datePlanRepository.findById(meetup.datePlanId)
         : (await datePlanRepository.findForUser(userId)).find(
-            (p) => p.matchId === meetup.matchId && p.legacySource === 'dateinvites' && p.legacySourceId
+            (p) => p.matchId === meetup!.matchId && p.legacySource === 'dateinvites' && p.legacySourceId
           ) ?? null;
       if (plan?.legacySource === 'dateinvites' && plan.legacySourceId) {
         invite = await datesRepository.findById(plan.legacySourceId);
       }
-      if (!invite) {
-        await meetupsRepository.updateFeedback(meetup.id, {
-          wouldMeetAgain: input.wouldMeetAgain,
-        });
-        return { recorded: true };
-      }
     }
-    if (invite.proposerId !== userId && invite.recipientId !== userId) {
+
+    if (!invite && !plan && !meetup) {
+      throw new NotFoundError('Date not found', 'DATE_INVITE_NOT_FOUND');
+    }
+
+    const participants: string[] = invite
+      ? [invite.proposerId, invite.recipientId]
+      : plan
+        ? plan.users
+        : meetup!.users;
+    if (!participants.includes(userId)) {
       throw new ForbiddenError('Not authorized for this date', 'FORBIDDEN');
     }
 
-    await datesRepository.addFeedback(invite.id, {
-      userId,
-      wouldMeetAgain: input.wouldMeetAgain,
-      vibeRating: input.vibeRating,
-      ...(input.notes ? { notes: input.notes } : {}),
-      createdAt: new Date(),
-    });
+    if (!meetup && plan) {
+      meetup = await meetupsRepository.findByDatePlanId(plan.id).catch(() => null);
+    }
 
-    return { recorded: true };
+    const isCompleted =
+      plan?.status === 'COMPLETED' || meetup?.status === 'COMPLETED';
+    if (!isCompleted) {
+      throw new BadRequestError(
+        'Private feedback can only be submitted after a date is completed',
+        'DATE_NOT_COMPLETED'
+      );
+    }
+
+    const dateKey = plan?.id ?? invite?.id ?? meetup!.id;
+    const meetAgain: MeetAgainChoice =
+      input.meetAgain ?? (input.wouldMeetAgain ? 'YES' : 'NO');
+    const wouldMeetAgain = meetAgain === 'YES';
+    const respectful =
+      input.respectful !== undefined
+        ? input.respectful
+        : input.vibeRating !== 'Not a match';
+    const vibeRating =
+      input.vibeRating ?? (respectful ? 'Respectful' : 'Not respectful');
+
+    if (!isDatabaseEnabled()) {
+      const key = `${dateKey}:${userId}`;
+      if (mockDateFeedbacks.has(key)) {
+        throw new ConflictError(
+          'You have already submitted private feedback for this date',
+          'FEEDBACK_ALREADY_SUBMITTED'
+        );
+      }
+      mockDateFeedbacks.set(key, {
+        dateKey,
+        userId,
+        meetAgain,
+        wouldMeetAgain,
+        respectful,
+        vibeRating,
+        ...(input.notes ? { notes: input.notes } : {}),
+        createdAt: new Date(),
+      });
+    } else {
+      try {
+        await DateFeedbackModel.create({
+          dateKey,
+          ...(plan ? { datePlanId: plan.id } : {}),
+          ...(invite ? { dateInviteId: invite.id } : {}),
+          ...(meetup ? { meetupId: meetup.id } : {}),
+          userId,
+          meetAgain,
+          wouldMeetAgain,
+          respectful,
+          vibeRating,
+          ...(input.notes ? { notes: input.notes } : {}),
+        });
+      } catch (err: any) {
+        if (err?.code === 11000) {
+          throw new ConflictError(
+            'You have already submitted private feedback for this date',
+            'FEEDBACK_ALREADY_SUBMITTED'
+          );
+        }
+        throw err;
+      }
+    }
+
+    if (invite) {
+      await datesRepository.addFeedback(invite.id, {
+        userId,
+        wouldMeetAgain,
+        vibeRating,
+        ...(input.notes ? { notes: input.notes } : {}),
+        createdAt: new Date(),
+      });
+    }
+    if (meetup) {
+      await meetupsRepository.updateFeedback(meetup.id, { wouldMeetAgain });
+    }
+
+    return {
+      recorded: true,
+      dateKey,
+      meetAgain,
+      wouldMeetAgain,
+      respectful,
+    };
   },
 
   async updateArrivalStatus(

@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../../context/AuthContext';
+import { useRecoverableDraft } from '../../hooks/useRecoverableDraft';
 import { datingApi } from '../../services/datingApi';
 import { colors, fonts } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
@@ -23,37 +25,67 @@ interface DateFeedbackModalProps {
   onClose: () => void;
 }
 
-const MEET_AGAIN_OPTIONS = ['Yes', 'Maybe', 'No'] as const;
-const VIBE_OPTIONS = ['Respectful', 'Fun', 'Great listener', 'Authentic'] as const;
+const MEET_AGAIN_OPTIONS: { label: 'Yes' | 'Maybe' | 'No'; value: 'YES' | 'MAYBE' | 'NO' }[] = [
+  { label: 'Yes', value: 'YES' },
+  { label: 'Maybe', value: 'MAYBE' },
+  { label: 'No', value: 'NO' },
+];
+const RESPECTFUL_OPTIONS: { label: 'Yes' | 'No'; value: boolean }[] = [
+  { label: 'Yes', value: true },
+  { label: 'No', value: false },
+];
 
 export function DateFeedbackModal({
   visible,
   dateId,
   onClose,
 }: DateFeedbackModalProps) {
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [meetAgain, setMeetAgain] = useState<'Yes' | 'Maybe' | 'No'>('Yes');
-  const [vibeRating, setVibeRating] = useState<string>('Fun');
+  const { draft, setDraft, clearDraft, draftSaveError } = useRecoverableDraft<{
+    meetAgain: 'YES' | 'MAYBE' | 'NO' | null;
+    respectful: boolean | null;
+  }>(
+    user?.id && dateId ? `draft_modal_feedback_${user.id}_${dateId}` : null,
+    () => ({
+      meetAgain: null,
+      respectful: null,
+    }),
+    { userId: user?.id }
+  );
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
 
+  const canSubmit = draft.meetAgain !== null && draft.respectful !== null && !submitting;
+
   const handleSubmit = async () => {
-    if (!dateId || submitting) {
-      onClose();
+    if (!dateId || submitting) return;
+    if (draft.meetAgain === null || draft.respectful === null) {
+      setErrorMsg('Please answer both questions before submitting.');
       return;
     }
     setSubmitting(true);
+    setErrorMsg(null);
     try {
       await datingApi.submitDateFeedback(dateId, {
-        wouldMeetAgain: meetAgain === 'Yes',
-        vibeRating,
+        meetAgain: draft.meetAgain,
+        wouldMeetAgain: draft.meetAgain === 'YES',
+        respectful: draft.respectful,
+        vibeRating: draft.respectful ? 'Respectful' : 'Not respectful',
       });
+      await clearDraft();
       onClose();
+    } catch (err) {
+      // Retain answers and allow safe retry without dismissing modal
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to save feedback. Please retry.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -108,36 +140,59 @@ export function DateFeedbackModal({
               <View style={styles.chipsRow}>
                 {MEET_AGAIN_OPTIONS.map((opt) => (
                   <SelectablePillChip
-                    key={opt}
-                    label={opt}
-                    selected={meetAgain === opt}
-                    onPress={() => setMeetAgain(opt)}
+                    key={opt.value}
+                    label={opt.label}
+                    selected={draft.meetAgain === opt.value}
+                    onPress={() =>
+                      setDraft((prev) => ({ ...prev, meetAgain: opt.value }))
+                    }
                     style={styles.flexChip}
                   />
                 ))}
               </View>
+              {draft.meetAgain === null && (
+                <Text style={styles.hintText}>Select your answer</Text>
+              )}
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.question}>2. They felt...</Text>
-              <View style={styles.chipsWrap}>
-                {VIBE_OPTIONS.map((vibe) => (
+              <Text style={styles.question}>2. Was your date respectful?</Text>
+              <View style={styles.chipsRow}>
+                {RESPECTFUL_OPTIONS.map((opt) => (
                   <SelectablePillChip
-                    key={vibe}
-                    label={vibe}
-                    selected={vibeRating === vibe}
-                    onPress={() => setVibeRating(vibe)}
-                    style={styles.halfChip}
+                    key={opt.label}
+                    label={opt.label}
+                    selected={draft.respectful === opt.value}
+                    onPress={() =>
+                      setDraft((prev) => ({ ...prev, respectful: opt.value }))
+                    }
+                    style={styles.flexChip}
                   />
                 ))}
               </View>
+              {draft.respectful === null && (
+                <Text style={styles.hintText}>Select your answer</Text>
+              )}
             </View>
+
+            {draftSaveError ? (
+              <View style={styles.errorBox} testID="date-feedback-modal-draft-warning">
+                <Text style={styles.errorText}>{draftSaveError}</Text>
+              </View>
+            ) : null}
+
+            {errorMsg ? (
+              <View style={styles.errorBox} testID="date-feedback-modal-error">
+                <Text style={styles.errorText}>{errorMsg}</Text>
+              </View>
+            ) : null}
           </View>
 
           <PrimaryGradientButton
-            label="Submit"
+            label={errorMsg ? 'Retry' : 'Submit'}
             onPress={() => void handleSubmit()}
             isLoading={submitting}
+            disabled={!canSubmit}
           />
         </ScrollView>
       </LinearGradient>
@@ -168,6 +223,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'space-between',
     paddingTop: 12,
+    gap: 24,
   },
   title: {
     fontFamily: fonts.extraBold,
@@ -178,32 +234,32 @@ const styles = StyleSheet.create({
   subtitle: {
     marginTop: 6,
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textSecondary,
     textAlign: 'center',
   },
-  section: {
-    marginTop: 24,
-  },
+  section: { marginTop: 22, gap: 10 },
   question: {
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 15.5,
     color: colors.brandPrimary,
-    marginBottom: 10,
   },
-  chipsRow: {
-    flexDirection: 'row',
-    gap: 8,
+  chipsRow: { flexDirection: 'row', gap: 8 },
+  flexChip: { flex: 1, minHeight: 42 },
+  hintText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.textSecondary,
   },
-  flexChip: {
-    flex: 1,
+  errorBox: {
+    marginTop: 16,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    padding: 10,
   },
-  chipsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  halfChip: {
-    width: '48%',
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#B91C1C',
   },
 });

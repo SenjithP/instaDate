@@ -24,6 +24,7 @@ export function createDatesRouter(): Router {
   );
 
   router.get('/upcoming', asyncHandler(datesController.getUpcomingDates));
+  router.get('/history', asyncHandler(datesController.getDateHistory));
 
   router.get('/:dateId', asyncHandler(datesController.getDateDetails));
 

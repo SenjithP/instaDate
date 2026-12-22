@@ -19,7 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNetInfo } from '@react-native-community/netinfo';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
+import { EvidenceUploader } from '../components/safety/EvidenceUploader';
 import { useAuth } from '../context/AuthContext';
+import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import {
   datingApi,
   type BlockedUserItem,
@@ -51,9 +53,11 @@ const REPORT_REASONS: ('Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other')[] 
 ];
 
 export default function SafetyCenterRoute() {
-  const { reportUserId, reportPeerName } = useLocalSearchParams<{
+  const { reportUserId, reportPeerName, datePlanId, matchId } = useLocalSearchParams<{
     reportUserId?: string;
     reportPeerName?: string;
+    datePlanId?: string;
+    matchId?: string;
   }>();
   const handledReportParamRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -110,8 +114,32 @@ export default function SafetyCenterRoute() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportPeers, setReportPeers] = useState<{ userId: string; name: string }[]>([]);
   const [reportTargetId, setReportTargetId] = useState('');
-  const [reportReason, setReportReason] = useState<'Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other'>('Unsafe');
-  const [reportDetails, setReportDetails] = useState('');
+  const reportDraftKey =
+    userId && reportTargetId.trim()
+      ? `draft_safety_report_${userId}_${reportTargetId.trim()}_${datePlanId || matchId || 'none'}`
+      : null;
+  const {
+    draft: reportDraft,
+    setDraft: setReportDraft,
+    clearDraft: clearReportDraft,
+    draftSaveError: reportDraftSaveError,
+  } = useRecoverableDraft<{
+    reason: 'Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other';
+    details: string;
+    evidenceUrls: string[];
+    clientSubmissionId: string;
+  }>(
+    reportDraftKey,
+    () => ({
+      reason: 'Unsafe',
+      details: '',
+      evidenceUrls: [],
+      clientSubmissionId: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    }),
+    { userId }
+  );
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [hasFailedEvidence, setHasFailedEvidence] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
 
@@ -318,15 +346,23 @@ export default function SafetyCenterRoute() {
     }
   };
 
+  const [pendingUnblockId, setPendingUnblockId] = useState<string | null>(null);
+  const [unblocking, setUnblocking] = useState(false);
+
   const handleUnblock = async (targetUserId: string) => {
+    if (unblocking) return;
+    setUnblocking(true);
     try {
       await datingApi.unblockUser(targetUserId);
       setBlocked((prev) => prev.filter((b) => b.targetUserId !== targetUserId));
+      setPendingUnblockId(null);
     } catch (err) {
       Alert.alert(
         'Cannot unblock user',
         err instanceof Error ? err.message : 'Please try again.'
       );
+    } finally {
+      setUnblocking(false);
     }
   };
 
@@ -602,17 +638,29 @@ export default function SafetyCenterRoute() {
   }, [reportUserId, reportPeerName, openReportModal]);
 
   const handleSubmitReport = async () => {
-    if (!reportTargetId.trim() || submittingReport) return;
+    if (!reportTargetId.trim() || submittingReport || uploadingEvidence || hasFailedEvidence) return;
     setSubmittingReport(true);
     setReportFeedback(null);
     try {
       await datingApi.reportUser({
         targetUserId: reportTargetId.trim(),
-        reason: reportReason,
-        ...(reportDetails.trim() ? { details: reportDetails.trim() } : {}),
+        ...(matchId ? { matchId } : {}),
+        ...(datePlanId ? { datePlanId } : {}),
+        clientSubmissionId: reportDraft.clientSubmissionId,
+        reason: reportDraft.reason,
+        ...(reportDraft.details.trim() ? { details: reportDraft.details.trim() } : {}),
+        ...(reportDraft.evidenceUrls.length > 0
+          ? { evidenceUrls: reportDraft.evidenceUrls }
+          : {}),
       });
+      await clearReportDraft();
       setReportOpen(false);
-      setReportDetails('');
+      setReportDraft({
+        reason: 'Unsafe',
+        details: '',
+        evidenceUrls: [],
+        clientSubmissionId: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      });
       Alert.alert('Report Submitted', 'Thank you. Our safety team will review your report.');
     } catch (err) {
       setReportFeedback(err instanceof Error ? err.message : 'Unable to submit report.');
@@ -831,12 +879,49 @@ export default function SafetyCenterRoute() {
                   <Text style={styles.itemTitle}>{b.name}</Text>
                   {b.reason && <Text style={styles.itemSub}>{b.reason}</Text>}
                 </View>
-                <Pressable onPress={() => void handleUnblock(b.targetUserId)}>
+                <Pressable
+                  onPress={() => setPendingUnblockId(b.targetUserId)}
+                  testID={`safety-unblock-btn-${b.targetUserId}`}
+                >
                   <Text style={styles.unblockText}>Unblock</Text>
                 </Pressable>
               </View>
             ))
           )}
+          {pendingUnblockId ? (
+            <View
+              style={{
+                backgroundColor: '#F5ECFF',
+                borderRadius: 12,
+                padding: 12,
+                gap: 8,
+              }}
+              testID="safety-unblock-confirm-box"
+            >
+              <Text style={styles.itemTitle}>Confirm Unblock?</Text>
+              <Text style={styles.itemSub}>
+                Unblocking never restores previous matches or Compass sharing.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable
+                  onPress={() => setPendingUnblockId(null)}
+                  disabled={unblocking}
+                  testID="safety-unblock-cancel-btn"
+                >
+                  <Text style={styles.itemTitle}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleUnblock(pendingUnblockId)}
+                  disabled={unblocking}
+                  testID="safety-unblock-confirm-btn"
+                >
+                  <Text style={styles.unblockText}>
+                    {unblocking ? 'Unblocking...' : 'Confirm'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {/* Emergency SOS */}
@@ -1014,6 +1099,26 @@ export default function SafetyCenterRoute() {
             </Text>
           </Pressable>
         )}
+
+        <View style={[styles.card, { marginTop: 12 }]}>
+          <Text style={styles.cardTitle}>Reports & Appeals</Text>
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={() => router.push('/report-status' as never)}
+              style={styles.smallPrimaryBtn}
+              testID="safety-center-report-status-btn"
+            >
+              <Text style={styles.smallPrimaryText}>Report Status</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/moderation-appeal' as never)}
+              style={[styles.smallPrimaryBtn, { backgroundColor: '#4C1D95' }]}
+              testID="safety-center-appeal-btn"
+            >
+              <Text style={styles.smallPrimaryText}>Appeal Moderation</Text>
+            </Pressable>
+          </View>
+        </View>
       </ScrollView>
 
       {/* Report Modal */}
@@ -1032,6 +1137,7 @@ export default function SafetyCenterRoute() {
                 {reportPeers.map((p) => (
                   <Pressable
                     key={p.userId}
+                    disabled={uploadingEvidence}
                     onPress={() => setReportTargetId(p.userId)}
                     style={[
                       styles.reasonPill,
@@ -1056,10 +1162,10 @@ export default function SafetyCenterRoute() {
               {REPORT_REASONS.map((r) => (
                 <Pressable
                   key={r}
-                  onPress={() => setReportReason(r)}
+                  onPress={() => setReportDraft((prev) => ({ ...prev, reason: r }))}
                   style={[
                     styles.reasonPill,
-                    reportReason === r && styles.reasonPillActive,
+                    reportDraft.reason === r && styles.reasonPillActive,
                   ]}
                 >
                   <Text style={styles.itemSub}>{r}</Text>
@@ -1067,17 +1173,35 @@ export default function SafetyCenterRoute() {
               ))}
             </View>
             <TextInput
-              value={reportDetails}
-              onChangeText={setReportDetails}
+              value={reportDraft.details}
+              onChangeText={(text) =>
+                setReportDraft((prev) => ({ ...prev, details: text }))
+              }
               placeholder="Optional details..."
               multiline
               style={styles.input}
             />
+            <EvidenceUploader
+              category="safety-evidence"
+              evidenceUrls={reportDraft.evidenceUrls}
+              onChange={(urls) =>
+                setReportDraft((prev) => ({ ...prev, evidenceUrls: urls }))
+              }
+              onUploadingChange={setUploadingEvidence}
+              onFailedUploadChange={setHasFailedEvidence}
+              contextKey={reportDraftKey ?? 'none'}
+              testIDPrefix="safety-center-evidence"
+            />
+            {reportDraftSaveError ? (
+              <Text style={styles.errorText} testID="safety-center-draft-warning">
+                {reportDraftSaveError}
+              </Text>
+            ) : null}
             {reportFeedback ? <Text style={styles.errorText}>{reportFeedback}</Text> : null}
             <View style={styles.actionRow}>
               <Pressable
                 onPress={() => void handleSubmitReport()}
-                disabled={submittingReport || !reportTargetId.trim()}
+                disabled={submittingReport || uploadingEvidence || hasFailedEvidence || !reportTargetId.trim()}
                 style={styles.smallPrimaryBtn}
                 testID="report-submit-btn"
               >

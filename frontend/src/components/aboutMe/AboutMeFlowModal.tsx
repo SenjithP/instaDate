@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -26,7 +27,7 @@ import {
   type AboutMeDetails,
   type AboutMeDraft,
 } from '../../schemas/mediaPromptsSchema';
-import { colors } from '../../theme/tokens';
+import { colors, fonts } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
 import { BackArrowIcon } from './AboutMeIcons';
@@ -94,9 +95,7 @@ export function AboutMeFlowModal({
     });
   };
 
-  const isStep1Valid = Boolean(
-    draft.drinking && draft.smoking && draft.workout && draft.pets
-  );
+  const isStep1Valid = true;
   const isStep2Valid = useMemo(
     () => aboutMeDetailsSchema.safeParse(draft).success,
     [draft]
@@ -240,11 +239,20 @@ export function AboutMeFlowModal({
 
             <View style={styles.ctaContainer}>
               <PrimaryGradientButton
-                label={step === 2 ? 'Continue' : 'Next'}
+                label={step === 2 ? 'Save' : 'Next'}
                 onPress={handlePrimaryPress}
                 isDisabledStyle={!isCurrentStepValid}
                 disabled={!isCurrentStepValid}
               />
+              <Pressable
+                onPress={onClose}
+                testID="about-me-skip-btn"
+                style={{ alignItems: 'center', paddingVertical: 10 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 13, color: colors.brandPrimary }}>
+                  Skip
+                </Text>
+              </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

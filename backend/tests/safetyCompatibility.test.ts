@@ -475,7 +475,9 @@ describe('Consent Token Protection - Service Layer Serialization', () => {
 
     try {
       setAlertDispatcherForTests({
-        async sendSosAlert() {},
+        async sendSosAlert() {
+          return { providerMessageId: 'test-sid', ackAt: new Date().toISOString() };
+        },
         async sendSosCancelled() {},
       });
       const result = await safetyService.triggerSos(userId, {
@@ -498,6 +500,40 @@ describe('Consent Token Protection - Service Layer Serialization', () => {
         'consentToken should NOT be in SOS alert');
       assert.equal(alertedContact.hasOwnProperty('consentStatus'), false,
         'consentStatus should NOT be in SOS alert');
+    } finally {
+      resetAlertDispatcherForTests();
+      mockContacts.delete(userId);
+    }
+  });
+
+  it('treats missing providerMessageId or invalid ackAt as unconfirmed failure (never SENT)', async () => {
+    const userId = 'sos-unconfirmed-ack-user';
+    const mockContacts: Map<string, any[]> = (safetyRepository as any).mockContacts;
+    mockContacts.set(userId, [
+      {
+        id: 'contact-ack-1',
+        userId,
+        name: 'Trusted Peer',
+        phoneE164: '+15557778888',
+        relation: 'Friend',
+        consentStatus: 'CONFIRMED',
+        consentConfirmed: true,
+        source: 'TRUSTED_CONTACTS',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    try {
+      setAlertDispatcherForTests({
+        async sendSosAlert() {
+          return { ackAt: new Date().toISOString() }; // missing providerMessageId
+        },
+        async sendSosCancelled() {},
+      });
+      const result = await safetyService.triggerSos(userId, { notes: 'Unconfirmed ACK test' });
+      assert.equal(result.deliveryStatus, 'PROVIDER_FAILED');
+      assert.equal(result.dispatchedCount, 0);
+      assert.equal(result.failedCount, 1);
     } finally {
       resetAlertDispatcherForTests();
       mockContacts.delete(userId);

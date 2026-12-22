@@ -1,5 +1,7 @@
 import { cache } from '../../config/cache.js';
 import { logger } from '../../config/logger.js';
+import { DEFAULT_QUIET_HOURS } from '../../services/quietHours.service.js';
+import { verifyAndConsumeReauthToken } from '../../services/reauthentication.service.js';
 import { getStorageService } from '../../services/storage.service.js';
 import { ForbiddenError, NotFoundError } from '../../utils/errors.js';
 import { authRepository } from '../auth/auth.repository.js';
@@ -19,8 +21,28 @@ export const settingsService = {
     }
 
     const settings: UserSettings = existing.settings ?? {
-      notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
-      privacy: { hideAge: false, hideDistance: false, incognito: false },
+      notifications: {
+        matches: true,
+        invites: true,
+        messages: true,
+        promotions: false,
+        mutedMatchIds: [],
+        quietHours: DEFAULT_QUIET_HOURS,
+      },
+      privacy: {
+        hideAge: false,
+        hideDistance: false,
+        incognito: false,
+        invisibleMode: false,
+        visibility: 'public',
+        showLastActive: false,
+      },
+      accessibility: {
+        reducedMotion: false,
+        textSize: 'medium',
+        highContrast: false,
+        hapticsEnabled: true,
+      },
       verifiedOnly: false,
       womenFirstOnly: false,
     };
@@ -28,6 +50,24 @@ export const settingsService = {
     return {
       settings: {
         ...settings,
+        notifications: {
+          ...settings.notifications,
+          promotions: settings.notifications.promotions ?? false,
+          quietHours: settings.notifications.quietHours ?? DEFAULT_QUIET_HOURS,
+        },
+        privacy: {
+          ...settings.privacy,
+          invisibleMode:
+            settings.privacy.invisibleMode ?? settings.privacy.incognito ?? false,
+          visibility: settings.privacy.visibility ?? 'public',
+          showLastActive: settings.privacy.showLastActive ?? false,
+        },
+        accessibility: {
+          reducedMotion: settings.accessibility?.reducedMotion ?? false,
+          textSize: settings.accessibility?.textSize ?? 'medium',
+          highContrast: settings.accessibility?.highContrast ?? false,
+          hapticsEnabled: settings.accessibility?.hapticsEnabled ?? true,
+        },
         verifiedOnly: settings.verifiedOnly ?? false,
         womenFirstOnly: settings.womenFirstOnly ?? false,
       },
@@ -44,7 +84,7 @@ export const settingsService = {
 
     const currentSettings: UserSettings = existing.settings ?? {
       notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
-      privacy: { hideAge: false, hideDistance: false, incognito: false },
+      privacy: { hideAge: false, hideDistance: false, incognito: false, visibility: 'public', showLastActive: false },
     };
 
     let nextMutedMatchIds = currentSettings.notifications.mutedMatchIds ?? [];
@@ -66,6 +106,12 @@ export const settingsService = {
       nextMutedMatchIds = deduped;
     }
 
+    const nextInvisible =
+      input.privacy?.invisibleMode ??
+      input.privacy?.incognito ??
+      currentSettings.privacy.invisibleMode ??
+      currentSettings.privacy.incognito;
+
     const nextSettings: UserSettings = {
       notifications: {
         matches:
@@ -74,13 +120,44 @@ export const settingsService = {
           input.notifications?.invites ?? currentSettings.notifications.invites,
         messages:
           input.notifications?.messages ?? currentSettings.notifications.messages,
+        promotions:
+          input.notifications?.promotions ??
+          currentSettings.notifications.promotions ??
+          false,
         mutedMatchIds: nextMutedMatchIds,
+        quietHours:
+          input.notifications?.quietHours ??
+          currentSettings.notifications.quietHours ??
+          DEFAULT_QUIET_HOURS,
       },
       privacy: {
         hideAge: input.privacy?.hideAge ?? currentSettings.privacy.hideAge,
         hideDistance:
           input.privacy?.hideDistance ?? currentSettings.privacy.hideDistance,
-        incognito: input.privacy?.incognito ?? currentSettings.privacy.incognito,
+        incognito: nextInvisible,
+        invisibleMode: nextInvisible,
+        visibility:
+          input.privacy?.visibility ?? currentSettings.privacy.visibility ?? 'public',
+        showLastActive:
+          input.privacy?.showLastActive ?? currentSettings.privacy.showLastActive ?? false,
+      },
+      accessibility: {
+        reducedMotion:
+          input.accessibility?.reducedMotion ??
+          currentSettings.accessibility?.reducedMotion ??
+          false,
+        textSize:
+          input.accessibility?.textSize ??
+          currentSettings.accessibility?.textSize ??
+          'medium',
+        highContrast:
+          input.accessibility?.highContrast ??
+          currentSettings.accessibility?.highContrast ??
+          false,
+        hapticsEnabled:
+          input.accessibility?.hapticsEnabled ??
+          currentSettings.accessibility?.hapticsEnabled ??
+          true,
       },
       verifiedOnly:
         input.verifiedOnly ?? currentSettings.verifiedOnly ?? false,
@@ -88,13 +165,61 @@ export const settingsService = {
         input.womenFirstOnly ?? currentSettings.womenFirstOnly ?? false,
     };
 
-    const updated = await userRepository.updateById(userId, {
-      settings: nextSettings,
-      ...(input.isPaused !== undefined ? { isPaused: input.isPaused } : {}),
-    });
-
-    if (!updated) {
-      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    const atomicSet: Record<string, unknown> = {};
+    if (input.notifications?.matches !== undefined) {
+      atomicSet['settings.notifications.matches'] = input.notifications.matches;
+    }
+    if (input.notifications?.invites !== undefined) {
+      atomicSet['settings.notifications.invites'] = input.notifications.invites;
+    }
+    if (input.notifications?.messages !== undefined) {
+      atomicSet['settings.notifications.messages'] = input.notifications.messages;
+    }
+    if (input.notifications?.promotions !== undefined) {
+      atomicSet['settings.notifications.promotions'] = input.notifications.promotions;
+    }
+    if (input.notifications?.mutedMatchIds !== undefined) {
+      atomicSet['settings.notifications.mutedMatchIds'] = nextMutedMatchIds;
+    }
+    if (input.notifications?.quietHours !== undefined) {
+      atomicSet['settings.notifications.quietHours'] = input.notifications.quietHours;
+    }
+    if (input.privacy?.hideAge !== undefined) {
+      atomicSet['settings.privacy.hideAge'] = input.privacy.hideAge;
+    }
+    if (input.privacy?.hideDistance !== undefined) {
+      atomicSet['settings.privacy.hideDistance'] = input.privacy.hideDistance;
+    }
+    if (input.privacy?.invisibleMode !== undefined || input.privacy?.incognito !== undefined) {
+      atomicSet['settings.privacy.incognito'] = nextInvisible;
+      atomicSet['settings.privacy.invisibleMode'] = nextInvisible;
+    }
+    if (input.privacy?.visibility !== undefined) {
+      atomicSet['settings.privacy.visibility'] = input.privacy.visibility;
+    }
+    if (input.privacy?.showLastActive !== undefined) {
+      atomicSet['settings.privacy.showLastActive'] = input.privacy.showLastActive;
+    }
+    if (input.accessibility?.reducedMotion !== undefined) {
+      atomicSet['settings.accessibility.reducedMotion'] = input.accessibility.reducedMotion;
+    }
+    if (input.accessibility?.textSize !== undefined) {
+      atomicSet['settings.accessibility.textSize'] = input.accessibility.textSize;
+    }
+    if (input.accessibility?.highContrast !== undefined) {
+      atomicSet['settings.accessibility.highContrast'] = input.accessibility.highContrast;
+    }
+    if (input.accessibility?.hapticsEnabled !== undefined) {
+      atomicSet['settings.accessibility.hapticsEnabled'] = input.accessibility.hapticsEnabled;
+    }
+    if (input.verifiedOnly !== undefined) {
+      atomicSet['settings.verifiedOnly'] = input.verifiedOnly;
+    }
+    if (input.womenFirstOnly !== undefined) {
+      atomicSet['settings.womenFirstOnly'] = input.womenFirstOnly;
+    }
+    if (input.isPaused !== undefined) {
+      atomicSet.isPaused = input.isPaused;
     }
 
     if (input.isPaused === true) {
@@ -102,6 +227,17 @@ export const settingsService = {
         discoveryRepository.stopActiveSessions(userId),
         cache.del(getDiscoveryCacheKey(userId)),
       ]);
+    }
+
+    const updated = await userRepository.updateSettingsAtomic(
+      userId,
+      atomicSet,
+      nextSettings,
+      input.isPaused
+    );
+
+    if (!updated) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
     }
 
     await cache.del(getProfileCacheKey(userId));
@@ -112,34 +248,75 @@ export const settingsService = {
     };
   },
 
-  async deleteAccount(userId: string, exitReason?: string) {
+  async deleteAccount(
+    userId: string,
+    reauthToken?: string,
+    exitReason?: string,
+    sessionId?: string
+  ) {
     const existing = await userRepository.findById(userId);
     if (!existing) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
     }
 
-    if (exitReason) {
-      logger.info({ userId, exitReason }, 'User account deletion exit reason');
-    }
+    await verifyAndConsumeReauthToken(
+      userId,
+      reauthToken,
+      'DELETE_ACCOUNT',
+      sessionId
+    );
 
     const mediaToClean = existing.media ?? [];
-    await userRepository.softDeleteById(userId);
-    await authRepository.revokeAllUserSessions(userId);
+    const initialPendingCleanup = mediaToClean.map((m) => m.publicId);
+    const purgeAfterAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    await Promise.all([
-      cache.del(getProfileCacheKey(userId)),
-      cache.del(getFreeNowCacheKey(userId)),
-    ]);
-
-    if (mediaToClean.length > 0) {
-      const storage = getStorageService();
-      void Promise.allSettled(
-        mediaToClean.map((m) => storage.deleteAsset(m.publicId, m.type))
-      ).catch((err) => {
-        logger.warn({ err, userId }, 'Account deletion media cleanup failed');
-      });
+    // Commit durable soft-deletion & pending media cleanup BEFORE irreversible media deletion.
+    const deletedOk = await userRepository.softDeleteById(userId, {
+      ...(exitReason ? { exitReason } : {}),
+      purgeAfterAt,
+      pendingMediaCleanup: initialPendingCleanup,
+    });
+    if (!deletedOk) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
     }
 
-    return { deleted: true };
+    await Promise.all([
+      authRepository.revokeAllUserSessions(userId),
+      discoveryRepository.stopActiveSessions(userId),
+      cache.del(getProfileCacheKey(userId)),
+      cache.del(getFreeNowCacheKey(userId)),
+      cache.del(getDiscoveryCacheKey(userId)),
+    ]);
+
+    const storage = getStorageService();
+    const pendingMediaCleanup: string[] = [];
+
+    if (mediaToClean.length > 0) {
+      const cleanupResults = await Promise.allSettled(
+        mediaToClean.map((m) => storage.deleteAsset(m.publicId, m.type))
+      );
+      cleanupResults.forEach((res, idx) => {
+        const asset = mediaToClean[idx]!;
+        if (
+          res.status !== 'fulfilled' ||
+          (res.value.status !== 'deleted' && res.value.status !== 'not_found')
+        ) {
+          pendingMediaCleanup.push(asset.publicId);
+        }
+      });
+      if (pendingMediaCleanup.length !== initialPendingCleanup.length) {
+        await userRepository.updatePendingMediaCleanup(
+          userId,
+          pendingMediaCleanup
+        );
+      }
+    }
+
+    return {
+      deleted: true,
+      gracePeriodDays: 30,
+      purgeAfterAt: purgeAfterAt.toISOString(),
+      pendingMediaCleanupCount: pendingMediaCleanup.length,
+    };
   },
 };

@@ -211,3 +211,24 @@ export const shadows = {
     elevation: 6,
   },
 } as const;
+
+export function scaleFont(size: number, textScale: number): number {
+  return Math.round(size * Math.max(0.9, Math.min(1.35, textScale)));
+}
+
+export function getAccessibleColors(highContrast: boolean) {
+  if (!highContrast) {
+    return {
+      textPrimary: colors.brandPrimary,
+      textSecondary: colors.textSubtlePurple,
+      cardBorder: 'rgba(126, 54, 232, 0.2)',
+      cardBackground: 'rgba(255, 255, 255, 0.92)',
+    };
+  }
+  return {
+    textPrimary: '#1A0433',
+    textSecondary: '#2C0A55',
+    cardBorder: '#2C0A55',
+    cardBackground: '#FFFFFF',
+  };
+}

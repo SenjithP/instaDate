@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { createServer, type Server } from 'node:http';
 import { describe, it } from 'node:test';
+import jwt from 'jsonwebtoken';
+import { io as ioClient, type Socket } from '../../frontend/node_modules/socket.io-client/build/esm/index.js';
+import { env } from '../src/config/env.js';
 import { runInterestExpirySweep } from '../src/jobs/proximityJobs.js';
 import { interestsRepository } from '../src/modules/interests/interests.repository.js';
 import { interestsService } from '../src/modules/interests/interests.service.js';
 import { matchesRepository } from '../src/modules/matches/matches.repository.js';
 import { radarRepository } from '../src/modules/radar/radar.repository.js';
 import { userRepository } from '../src/modules/users/user.repository.js';
+import { closeSocketServer, initSocketServer } from '../src/realtime/socket.js';
 
 async function createEligiblePair(tag: string) {
   const now = new Date();
@@ -63,9 +68,66 @@ describe('P1-R1 (1.5) — Interest Lifecycle, Expiry, Withdrawal & Mock Concurre
       toUserId: d.id,
       expiresAt: new Date(Date.now() - 1000),
     });
-    const sweepRes = await runInterestExpirySweep(new Date());
-    assert.ok(sweepRes.expiredCount >= 1);
-    assert.equal((await interestsRepository.findById(due.id))?.status, 'EXPIRED');
+
+    const httpServer: Server = createServer();
+    await initSocketServer(httpServer);
+    const sockUrl = await new Promise<string>((resolve) => {
+      httpServer.listen(0, '127.0.0.1', () => {
+        const addr = httpServer.address() as { port: number };
+        resolve(`http://127.0.0.1:${addr.port}`);
+      });
+    });
+    const signToken = (uid: string) =>
+      jwt.sign({ sub: uid, type: 'access' }, env.JWT_ACCESS_SECRET, {
+        algorithm: 'HS256',
+        expiresIn: '15m',
+      });
+    const sockC: Socket = ioClient(sockUrl, { auth: { token: signToken(c.id) } });
+    const sockD: Socket = ioClient(sockUrl, { auth: { token: signToken(d.id) } });
+    try {
+      await Promise.all([
+        new Promise<void>((resolve, reject) => {
+          sockC.once('connect', () => resolve());
+          sockC.once('connect_error', reject);
+        }),
+        new Promise<void>((resolve, reject) => {
+          sockD.once('connect', () => resolve());
+          sockD.once('connect_error', reject);
+        }),
+      ]);
+
+      const evtC = new Promise<{ interestId?: string }>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for interest_expired on sender')), 5000);
+        sockC.once('interest_expired', (p: { interestId?: string }) => {
+          clearTimeout(timer);
+          resolve(p);
+        });
+      });
+      const evtD = new Promise<{ interestId?: string }>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for interest_expired on receiver')), 5000);
+        sockD.once('interest_expired', (p: { interestId?: string }) => {
+          clearTimeout(timer);
+          resolve(p);
+        });
+      });
+
+      const sweepRes = await runInterestExpirySweep(new Date());
+      assert.ok(sweepRes.expiredCount >= 1);
+      assert.equal((await interestsRepository.findById(due.id))?.status, 'EXPIRED');
+
+      const [payloadC, payloadD] = await Promise.all([evtC, evtD]);
+      assert.equal(payloadC.interestId, due.id);
+      assert.equal(payloadD.interestId, due.id);
+    } finally {
+      sockC.disconnect();
+      sockD.disconnect();
+      await closeSocketServer();
+      if (httpServer.listening) {
+        await new Promise<void>((resolve, reject) =>
+          httpServer.close((err) => (err ? reject(err) : resolve()))
+        );
+      }
+    }
   });
 
   it('resolves simultaneous reciprocal interests in mock mode to exactly one match', async () => {

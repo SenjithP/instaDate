@@ -484,7 +484,7 @@ export default function ExploreProfileRoute() {
                       currentCard.about_me.relationshipGoal,
                       currentCard.about_me.workout,
                       currentCard.about_me.pets,
-                      currentCard.about_me.languages.slice(0, 2).join(', '),
+                      (currentCard.about_me.languages ?? []).slice(0, 2).join(', '),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -513,7 +513,7 @@ export default function ExploreProfileRoute() {
                   <Text style={styles.detailTitle}>Let&apos;s chat about</Text>
                   <Text style={styles.detailBody}>
                     {[
-                      currentCard.lets_chat_about.topics.slice(0, 3).join(', '),
+                      (currentCard.lets_chat_about.topics ?? []).slice(0, 3).join(', '),
                       currentCard.lets_chat_about.chatPreference,
                     ]
                       .filter(Boolean)

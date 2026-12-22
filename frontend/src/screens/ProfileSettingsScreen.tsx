@@ -1,15 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  Alert,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -17,11 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { CheckBadgeIcon, ChevronRightIcon } from '../components/MediaPromptsIcons';
 import { EmergencyContactModal } from '../components/proximity/EmergencyContactModal';
-import { PurpleToggleSwitch } from '../components/PurpleToggleSwitch';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
-import { proximityApi, type UserSettingsPayload } from '../services/proximityApi';
-import { disconnectSocket } from '../services/socketClient';
+import { useUserSettings } from '../hooks/useUserSettings';
 import { colors, fonts } from '../theme/tokens';
 
 function computeLocalAge(dob?: string): number | null {
@@ -37,30 +32,10 @@ function computeLocalAge(dob?: string): number | null {
 export function ProfileSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { emergencyContact } = useDiscovery();
-  const [isPaused, setIsPaused] = useState(false);
-  const [settings, setSettings] = useState<UserSettingsPayload['settings']>({
-    notifications: { matches: true, invites: true, messages: true, mutedMatchIds: [] },
-    privacy: { hideAge: false, hideDistance: false, incognito: false },
-    verifiedOnly: false,
-    womenFirstOnly: false,
-  });
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [exitReason, setExitReason] = useState('');
-
-  useEffect(() => {
-    void proximityApi
-      .getSettings()
-      .then((res) => {
-        setSettings(res.settings);
-        setIsPaused(res.isPaused);
-      })
-      .catch(() => {
-        // Non-blocking initial load
-      });
-  }, []);
+  const { error: settingsError, loadSettings } = useUserSettings();
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
@@ -69,44 +44,6 @@ export function ProfileSettingsScreen() {
 
   const age = computeLocalAge(user?.dateOfBirth);
   const primaryPhoto = user?.media?.[0]?.url;
-
-  const handleTogglePause = async (next: boolean) => {
-    setIsPaused(next);
-    try {
-      await proximityApi.updateSettings({ isPaused: next });
-    } catch {
-      setIsPaused(!next);
-    }
-  };
-
-  const updatePartialSettings = async (
-    patch: Parameters<typeof proximityApi.updateSettings>[0]
-  ) => {
-    try {
-      const res = await proximityApi.updateSettings(patch);
-      setSettings(res.settings);
-    } catch (err) {
-      Alert.alert(
-        'Update failed',
-        err instanceof Error ? err.message : 'Could not update setting.'
-      );
-    }
-  };
-
-  const confirmDeleteAccount = async () => {
-    try {
-      await proximityApi.deleteAccount(exitReason.trim() || undefined);
-      setShowDeleteModal(false);
-      disconnectSocket();
-      await logout();
-      router.replace('/');
-    } catch (err) {
-      Alert.alert(
-        'Delete failed',
-        err instanceof Error ? err.message : 'Could not delete account.'
-      );
-    }
-  };
 
   return (
     <LinearGradient colors={colors.canvasGradient} style={styles.root}>
@@ -143,13 +80,78 @@ export function ProfileSettingsScreen() {
         </View>
 
         <View style={styles.rowsStack}>
+          {settingsError ? (
+            <View
+              style={[styles.rowCard, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}
+              testID="me-settings-error-banner"
+            >
+              <View style={styles.rowCopy}>
+                <Text style={[styles.rowTitle, { color: '#991B1B' }]}>
+                  Offline or connection issue
+                </Text>
+                <Text style={[styles.rowSub, { color: '#B91C1C' }]}>{settingsError}</Text>
+              </View>
+              <Pressable
+                onPress={() => void loadSettings()}
+                testID="me-settings-retry-btn"
+                style={{
+                  backgroundColor: '#991B1B',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                }}
+              >
+                <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: '#FFFFFF' }}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           <Pressable
             onPress={() => router.push('/edit-profile')}
             style={styles.rowCard}
+            testID="me-edit-profile-btn"
           >
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Edit profile</Text>
-              <Text style={styles.rowSub}>Photos and prompts</Text>
+              <Text style={styles.rowSub}>Essentials, prompts & personal details</Text>
+            </View>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/manage-photos' as never)}
+            style={styles.rowCard}
+            testID="me-manage-photos-btn"
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Manage photos</Text>
+              <Text style={styles.rowSub}>Add, reorder or replace photos</Text>
+            </View>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/profile-preview')}
+            style={styles.rowCard}
+            testID="me-preview-profile-btn"
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Preview profile</Text>
+              <Text style={styles.rowSub}>See how others view your profile</Text>
+            </View>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/date-history' as never)}
+            style={styles.rowCard}
+            testID="me-date-history-btn"
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Date history</Text>
+              <Text style={styles.rowSub}>Past dates & private feedback</Text>
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
@@ -161,6 +163,18 @@ export function ProfileSettingsScreen() {
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Safety center</Text>
               <Text style={styles.rowSub}>Trusted contacts, SOS</Text>
+            </View>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/settings' as never)}
+            style={styles.rowCard}
+            testID="me-settings-btn"
+          >
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle}>Settings</Text>
+              <Text style={styles.rowSub}>Discovery, notifications & privacy</Text>
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
@@ -179,153 +193,6 @@ export function ProfileSettingsScreen() {
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Verified-only radar</Text>
-              <Text style={styles.rowSub}>Only show photo-verified profiles</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.verifiedOnly}
-              onValueChange={(next) =>
-                void updatePartialSettings({ verifiedOnly: next })
-              }
-              accessibilityLabel="Verified-only radar"
-            />
-          </View>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Women-first control</Text>
-              <Text style={styles.rowSub}>Prioritize women-first safety mode</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.womenFirstOnly}
-              onValueChange={(next) =>
-                void updatePartialSettings({ womenFirstOnly: next })
-              }
-              accessibilityLabel="Women-first control"
-            />
-          </View>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Match & invite notifications</Text>
-              <Text style={styles.rowSub}>Instant alerts for nearby matches</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.notifications.matches}
-              onValueChange={(next) =>
-                void updatePartialSettings({
-                  notifications: { matches: next, invites: next },
-                })
-              }
-              accessibilityLabel="Match notifications"
-            />
-          </View>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Chat message notifications</Text>
-              <Text style={styles.rowSub}>Alerts for new messages</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.notifications.messages}
-              onValueChange={(next) =>
-                void updatePartialSettings({ notifications: { messages: next } })
-              }
-              accessibilityLabel="Message notifications"
-            />
-          </View>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Incognito mode</Text>
-              <Text style={styles.rowSub}>Browse quietly when Discovery is ON</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.privacy.incognito}
-              onValueChange={(next) =>
-                void updatePartialSettings({ privacy: { incognito: next } })
-              }
-              accessibilityLabel="Incognito mode"
-            />
-          </View>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Hide distance</Text>
-              <Text style={styles.rowSub}>Mask exact distance band</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={settings.privacy.hideDistance}
-              onValueChange={(next) =>
-                void updatePartialSettings({ privacy: { hideDistance: next } })
-              }
-              accessibilityLabel="Hide distance"
-            />
-          </View>
-
-          <Pressable
-            onPress={() => router.push('/safety-center')}
-            style={styles.rowCard}
-          >
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Blocked list & Safety Center</Text>
-              <Text style={styles.rowSub}>Manage blocked profiles</Text>
-            </View>
-            <ChevronRightIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/device-sessions')}
-            style={styles.rowCard}
-          >
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Device sessions</Text>
-              <Text style={styles.rowSub}>Manage active sessions on all devices</Text>
-            </View>
-            <ChevronRightIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-
-          <View style={styles.rowCard}>
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Pause account</Text>
-              <Text style={styles.rowSub}>Hide your profile from Radar</Text>
-            </View>
-            <PurpleToggleSwitch
-              value={isPaused}
-              onValueChange={(next) => void handleTogglePause(next)}
-              accessibilityLabel="Pause account"
-            />
-          </View>
-
-          <Pressable
-            onPress={() => {
-              disconnectSocket();
-              void logout();
-            }}
-            style={styles.rowCard}
-          >
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Log out</Text>
-              <Text style={styles.rowSub}>Sign out of this device</Text>
-            </View>
-            <ChevronRightIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => setShowDeleteModal(true)}
-            style={[styles.rowCard, styles.dangerCard]}
-          >
-            <View style={styles.rowCopy}>
-              <Text style={[styles.rowTitle, styles.dangerText]}>
-                Delete account
-              </Text>
-              <Text style={styles.rowSub}>Remove all data</Text>
-            </View>
-            <ChevronRightIcon size={20} color="#BE123C" />
-          </Pressable>
         </View>
       </ScrollView>
 
@@ -333,43 +200,6 @@ export function ProfileSettingsScreen() {
         visible={showEmergencyModal}
         onClose={() => setShowEmergencyModal(false)}
       />
-
-      <Modal
-        visible={showDeleteModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowDeleteModal(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.deleteModalCard}>
-            <Text style={styles.deleteTitle}>Delete account?</Text>
-            <Text style={styles.deleteSub}>
-              Optional: tell us why you&apos;re leaving so we can improve.
-            </Text>
-            <TextInput
-              value={exitReason}
-              onChangeText={setExitReason}
-              placeholder="e.g. Met someone, taking a break..."
-              placeholderTextColor={colors.textPlaceholder}
-              style={styles.exitInput}
-            />
-            <Pressable
-              onPress={() => void confirmDeleteAccount()}
-              style={styles.confirmDeleteBtn}
-            >
-              <Text style={styles.confirmDeleteText}>
-                Permanently Delete Account
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setShowDeleteModal(false)}
-              style={styles.cancelDeleteBtn}
-            >
-              <Text style={styles.cancelDeleteText}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
     </LinearGradient>
   );
 }

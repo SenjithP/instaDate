@@ -14,16 +14,16 @@ import {
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   withTiming,
 } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccessibility } from '../providers/AccessibilityProvider';
 import { authApi, type DeviceSession } from '../services/authApi';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { LavenderToast, type ToastPayload } from '../components/LavenderToast';
-import { colors, fonts, spacing } from '../theme/tokens';
+import { colors, fonts, getAccessibleColors, scaleFont, spacing } from '../theme/tokens';
 import { InfoIcon, TrashIcon, DeviceMobileIcon, CheckCircleIcon, ClockIcon, GlobeIcon, ShieldIcon } from '../components/aboutMe/AboutMeIcons';
 import { AnimatedPressable } from '../components/ui/AnimatedPressable';
 
@@ -35,7 +35,8 @@ interface SessionItemProps {
 }
 
 function SessionItem({ session, index, isRevoking, onRevoke }: SessionItemProps) {
-  const reducedMotion = useReducedMotion();
+  const { reducedMotion, textScale, highContrast } = useAccessibility();
+  const a11y = getAccessibleColors(highContrast);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: withTiming(1, { duration: reducedMotion ? 0 : 300, easing: Easing.out(Easing.cubic) }),
@@ -109,7 +110,12 @@ function SessionItem({ session, index, isRevoking, onRevoke }: SessionItemProps)
               {session.deviceInfo || 'Unknown Device'}
               {session.isCurrent && <Text style={styles.currentLabel}> (Current)</Text>}
             </Text>
-            <Text style={styles.deviceMeta}>
+            <Text
+              style={[
+                styles.deviceMeta,
+                { fontSize: scaleFont(12, textScale), color: a11y.textSecondary },
+              ]}
+            >
               {getDeviceType(session.userAgent)} • {session.ipAddress ? `IP: ${session.ipAddress}` : 'IP unknown'}
             </Text>
           </View>

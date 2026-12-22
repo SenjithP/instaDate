@@ -200,12 +200,14 @@ test.describe('Phase 9 — Chat & Communication', () => {
     await expect(page.getByText('Notifications muted for this chat.')).toBeVisible();
 
     await page.getByTestId('chat-options-report-btn').click();
-    await page.getByTestId('chat-options-confirm-btn').click();
+    await page.getByTestId('chat-options-report-submit-btn').click();
     await expect(page.getByText('Thank you for reporting. Our team will review.')).toBeVisible();
 
     // Report leaves the match active. Unmatch must remove even the last cached row.
     await page.getByTestId('chat-options-unmatch-btn').click();
     await page.getByTestId('chat-options-confirm-btn').click();
+    await expect(page.getByTestId('chat-options-unmatched-state')).toBeVisible();
+    await page.getByTestId('chat-options-back-to-chats-btn').click();
     await expect(page.getByText('No matches yet')).toBeVisible();
     await page.reload();
     await expect(page.getByText('No matches yet')).toBeVisible();

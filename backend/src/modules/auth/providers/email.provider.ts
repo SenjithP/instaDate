@@ -7,6 +7,13 @@ export interface EmailOtpProvider {
   sendOtp(email: string, code: string): Promise<void>;
   sendPasswordReset(email: string, code: string): Promise<void>;
   sendPasswordResetLink(email: string, resetUrl: string): Promise<void>;
+  sendSupportTicketUpdateEmail(input: {
+    to: string;
+    ticketId: string;
+    status: string;
+    category: string;
+    note?: string;
+  }): Promise<void>;
 }
 
 export interface LocalTestEmailMessage {
@@ -57,6 +64,26 @@ class MockEmailProvider implements EmailOtpProvider {
     logger.info(
       { email },
       'Mock Password Reset Link dispatched (dev mode)'
+    );
+  }
+
+  async sendSupportTicketUpdateEmail(input: {
+    to: string;
+    ticketId: string;
+    status: string;
+    category: string;
+    note?: string;
+  }): Promise<void> {
+    if (env.NODE_ENV !== 'production') {
+      localTestMailbox.push({
+        to: input.to,
+        subject: `Support Ticket #${input.ticketId} updated: ${input.status}`,
+        createdAt: new Date(),
+      });
+    }
+    logger.info(
+      { email: input.to, ticketId: input.ticketId, status: input.status },
+      'Mock Support Ticket Update Email dispatched (dev mode)'
     );
   }
 }
@@ -298,6 +325,46 @@ class SmtpEmailProvider implements EmailOtpProvider {
       logger.error({ err, email }, 'SMTP password reset link delivery failed');
       throw new ServiceUnavailableError(
         'Failed to send password reset email',
+        'EMAIL_DELIVERY_FAILED'
+      );
+    }
+  }
+
+  async sendSupportTicketUpdateEmail(input: {
+    to: string;
+    ticketId: string;
+    status: string;
+    category: string;
+    note?: string;
+  }): Promise<void> {
+    if (!env.hasSmtp) {
+      if (env.NODE_ENV !== 'production') {
+        localTestMailbox.push({
+          to: input.to,
+          subject: `Support Ticket #${input.ticketId} updated: ${input.status}`,
+          createdAt: new Date(),
+        });
+        return;
+      }
+      throw new ServiceUnavailableError(
+        'SMTP email delivery is not configured',
+        'EMAIL_NOT_CONFIGURED'
+      );
+    }
+
+    try {
+      const noteLine = input.note ? `\nNote from MeetNow Support: ${input.note}\n` : '';
+      await this.transporter.sendMail({
+        from: env.SMTP_FROM || env.SMTP_USER,
+        replyTo: env.SMTP_USER,
+        to: input.to,
+        subject: `Support Ticket #${input.ticketId} updated: ${input.status}`,
+        text: `Your MeetNow support request (${input.category}) is now ${input.status}.${noteLine}\nYou can view your ticket status anytime in the MeetNow app.`,
+      });
+    } catch (err) {
+      logger.error({ err, email: input.to, ticketId: input.ticketId }, 'SMTP support update email failed');
+      throw new ServiceUnavailableError(
+        'Failed to send support update email',
         'EMAIL_DELIVERY_FAILED'
       );
     }

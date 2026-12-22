@@ -8,9 +8,14 @@ export const matchesController = {
   },
 
   async unmatch(req: Request, res: Response): Promise<void> {
+    const reason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim()
+        : undefined;
     const data = await matchesService.unmatch(
       String(req.params.matchId),
-      req.auth!.userId
+      req.auth!.userId,
+      reason
     );
     res.status(200).json({ success: true, data });
   },

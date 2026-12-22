@@ -572,7 +572,7 @@ export function NearbyProfileModal({
                     <View style={styles.sectionBlock}>
                       <Text style={styles.sectionTitle}>Things we can talk about</Text>
                       <View style={styles.chipsWrap}>
-                        {person.lets_chat_about.topics.map((topic) => (
+                        {(person.lets_chat_about.topics ?? []).map((topic) => (
                           <View key={topic} style={styles.topicChip}>
                             <Text style={styles.topicChipText}>{topic}</Text>
                           </View>

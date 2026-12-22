@@ -168,7 +168,8 @@ export interface NearbyRadarUser {
   availabilityWindow: AvailabilityWindowOption;
   intentions: R1IntentionOption[];
   relationshipStructure?: RelationshipStructureOption;
-  distanceBand: string;
+  distanceBand: string | null;
+  lastActiveAt: string | null;
   approximateAngleDeg: number;
   sharedTopicsCount: number;
   about_me: NonNullable<UserRecord['prompts']>['about_me'] | null;
@@ -369,7 +370,14 @@ export const radarService = {
       if (!candEligibility.eligible) {
         continue;
       }
-      if (candidate.settings?.privacy?.incognito) continue;
+      if (
+        candidate.settings?.privacy?.incognito ||
+        candidate.settings?.privacy?.invisibleMode ||
+        candidate.settings?.privacy?.visibility === 'hidden' ||
+        candidate.settings?.privacy?.visibility === 'contacts-only'
+      ) {
+        continue;
+      }
 
       if (
         !acceptsGender(validCurrentUser.interestedIn, candidate.gender) ||
@@ -466,7 +474,17 @@ export const radarService = {
         ...(candidate.relationshipStructure
           ? { relationshipStructure: candidate.relationshipStructure }
           : {}),
-        distanceBand: `~${roundedMeters} m`,
+        distanceBand:
+          candidate.settings?.privacy?.hideDistance
+            ? null
+            : `~${roundedMeters} m`,
+        lastActiveAt:
+          candidate.settings?.privacy?.showLastActive === true &&
+          !candidate.settings?.privacy?.incognito &&
+          !candidate.settings?.privacy?.invisibleMode &&
+          candidate.lastLoginAt
+            ? new Date(candidate.lastLoginAt).toISOString()
+            : null,
         approximateAngleDeg,
         sharedTopicsCount: countSharedTopics(validCurrentUser, candidate),
         about_me: candidate.prompts?.about_me ?? null,

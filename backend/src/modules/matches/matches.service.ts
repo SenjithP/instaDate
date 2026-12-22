@@ -150,7 +150,7 @@ export const matchesService = {
     return { activeMatches, confirmedDates };
   },
 
-  async unmatch(matchId: string, userId: string) {
+  async unmatch(matchId: string, userId: string, reason?: string) {
     const match = await matchesRepository.findById(matchId);
     if (!match) {
       throw new NotFoundError('Match not found', 'MATCH_NOT_FOUND');
@@ -159,14 +159,20 @@ export const matchesService = {
       throw new ForbiddenError('Not authorized for this match', 'FORBIDDEN');
     }
 
-    await matchesRepository.unmatch(matchId, userId);
+    const peerUserId = match.users[0] === userId ? match.users[1] : match.users[0];
+    await matchesRepository.unmatch(matchId, userId, reason);
     await pendingOperationRepository.markReconciledByMatchId(matchId);
     emitToMatch(matchId, 'location_share_stopped', {
       matchId,
       stoppedBy: userId,
     });
     emitToMatch(matchId, 'match_unmatched', { matchId, unmatchedBy: userId });
-    return { unmatched: true, matchId };
+    return {
+      unmatched: true,
+      matchId,
+      peerUserId,
+      ...(reason ? { reason } : {}),
+    };
   },
 
   async updateLocationConsent(

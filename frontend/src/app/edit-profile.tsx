@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -40,13 +40,13 @@ export default function EditProfileRoute() {
   const { width } = useWindowDimensions();
   const { user, refreshProfile } = useAuth();
 
-  const [aboutMe, setAboutMe] = useState<AboutMeDetails | null>(
+  const [draftAboutMe, setAboutMe] = useState<AboutMeDetails | null>(
     () => user?.prompts?.about_me ?? null
   );
-  const [dateVibes, setDateVibes] = useState<DateVibesDetails | null>(
+  const [draftDateVibes, setDateVibes] = useState<DateVibesDetails | null>(
     () => user?.prompts?.date_vibes ?? null
   );
-  const [letsChatAbout, setLetsChatAbout] =
+  const [draftLetsChatAbout, setLetsChatAbout] =
     useState<LetsChatAboutDetails | null>(
       () => user?.prompts?.lets_chat_about ?? null
     );
@@ -54,7 +54,36 @@ export default function EditProfileRoute() {
   const [openFlow, setOpenFlow] = useState<
     'about_me' | 'date_vibes' | 'lets_chat_about' | null
   >(null);
+  const [clearedSections, setClearedSections] = useState<{
+    about_me?: boolean;
+    date_vibes?: boolean;
+    lets_chat_about?: boolean;
+  }>({});
+  const [dirtySections, setDirtySections] = useState<{
+    about_me?: boolean;
+    date_vibes?: boolean;
+    lets_chat_about?: boolean;
+  }>({});
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const aboutMeSnapshotRef = useRef<AboutMeDetails | null>(null);
+  const dirtyAboutMeFieldsRef = useRef<Set<keyof AboutMeDetails>>(new Set());
+
+  const aboutMe = dirtySections.about_me
+    ? draftAboutMe
+    : (user?.prompts?.about_me ?? null);
+  const dateVibes = dirtySections.date_vibes
+    ? draftDateVibes
+    : (user?.prompts?.date_vibes ?? null);
+  const letsChatAbout = dirtySections.lets_chat_about
+    ? draftLetsChatAbout
+    : (user?.prompts?.lets_chat_about ?? null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshProfile();
+    }, [refreshProfile])
+  );
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
@@ -63,21 +92,58 @@ export default function EditProfileRoute() {
 
   const handleSave = async () => {
     if (saving) return;
+    const payload: {
+      about_me?: AboutMeDetails | null;
+      date_vibes?: DateVibesDetails | null;
+      lets_chat_about?: LetsChatAboutDetails | null;
+    } = {};
+
+    if (dirtySections.about_me) {
+      if (clearedSections.about_me) {
+        payload.about_me = null;
+      } else {
+        const mergedAboutMe: AboutMeDetails = {
+          ...(user?.prompts?.about_me ?? {}),
+        };
+        for (const key of dirtyAboutMeFieldsRef.current) {
+          const nextVal = draftAboutMe?.[key];
+          if (nextVal === undefined) {
+            delete (mergedAboutMe as Record<string, unknown>)[key];
+          } else {
+            (mergedAboutMe as Record<string, unknown>)[key] = nextVal;
+          }
+        }
+        payload.about_me = mergedAboutMe;
+      }
+    }
+    if (dirtySections.date_vibes) {
+      payload.date_vibes = clearedSections.date_vibes ? null : dateVibes;
+    }
+    if (dirtySections.lets_chat_about) {
+      payload.lets_chat_about = clearedSections.lets_chat_about
+        ? null
+        : letsChatAbout;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      router.back();
+      return;
+    }
+
     setSaving(true);
+    setSaveError(null);
     try {
-      await datingApi.editProfile({
-        ...(aboutMe ? { about_me: aboutMe } : {}),
-        ...(dateVibes ? { date_vibes: dateVibes } : {}),
-        ...(letsChatAbout ? { lets_chat_about: letsChatAbout } : {}),
-      });
+      await datingApi.editProfile(payload);
+      setDirtySections({});
+      setClearedSections({});
+      dirtyAboutMeFieldsRef.current.clear();
       await refreshProfile();
       Alert.alert('Saved', 'Your profile prompts have been updated.');
       router.back();
     } catch (err) {
-      Alert.alert(
-        'Save failed',
-        err instanceof Error ? err.message : 'Unable to save profile edits'
-      );
+      const msg = err instanceof Error ? err.message : 'Unable to save profile edits';
+      setSaveError(msg);
+      Alert.alert('Save failed', msg);
     } finally {
       setSaving(false);
     }
@@ -120,13 +186,93 @@ export default function EditProfileRoute() {
           </Text>
 
           <View style={styles.stack}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+              <Pressable
+                onPress={() => router.push('/edit-essentials' as never)}
+                testID="edit-profile-essentials-btn"
+                style={{
+                  flex: 1,
+                  minWidth: '30%',
+                  backgroundColor: 'rgba(255,255,255,0.9)',
+                  borderWidth: 1,
+                  borderColor: '#E2C9F9',
+                  borderRadius: 14,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.brandPrimary }}>
+                  Edit Essentials
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/manage-photos' as never)}
+                testID="edit-profile-photos-btn"
+                style={{
+                  flex: 1,
+                  minWidth: '30%',
+                  backgroundColor: 'rgba(255,255,255,0.9)',
+                  borderWidth: 1,
+                  borderColor: '#E2C9F9',
+                  borderRadius: 14,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.brandPrimary }}>
+                  Manage Photos
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/personal-details' as never)}
+                testID="edit-profile-personal-details-btn"
+                style={{
+                  flex: 1,
+                  minWidth: '30%',
+                  backgroundColor: 'rgba(255,255,255,0.9)',
+                  borderWidth: 1,
+                  borderColor: '#E2C9F9',
+                  borderRadius: 14,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.brandPrimary }}>
+                  Personal Details
+                </Text>
+              </Pressable>
+            </View>
+
             <PromptCard
               title="About me"
               subtitle="Tell us a bit about yourself."
               answer={formatAboutMePreview(aboutMe)}
               icon={<UserOutlineIcon size={22} color={colors.brandPrimary} />}
-              onPress={() => setOpenFlow('about_me')}
+              onPress={() => {
+                aboutMeSnapshotRef.current = aboutMe ? { ...aboutMe } : null;
+                setOpenFlow('about_me');
+              }}
             />
+            {aboutMe ? (
+              <Pressable
+                onPress={() => {
+                  setAboutMe(null);
+                  dirtyAboutMeFieldsRef.current.clear();
+                  setClearedSections((prev) => ({ ...prev, about_me: true }));
+                  setDirtySections((prev) => ({ ...prev, about_me: true }));
+                }}
+                testID="edit-profile-clear-about-btn"
+                style={{ alignSelf: 'flex-end', paddingHorizontal: 8 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 12, color: '#B91C1C' }}>
+                  Clear About me
+                </Text>
+              </Pressable>
+            ) : null}
+
             <PromptCard
               title="Date vibes"
               subtitle="What's your ideal date like?"
@@ -134,6 +280,22 @@ export default function EditProfileRoute() {
               icon={<HeartOutlineIcon size={22} color={colors.brandPrimary} />}
               onPress={() => setOpenFlow('date_vibes')}
             />
+            {dateVibes ? (
+              <Pressable
+                onPress={() => {
+                  setDateVibes(null);
+                  setClearedSections((prev) => ({ ...prev, date_vibes: true }));
+                  setDirtySections((prev) => ({ ...prev, date_vibes: true }));
+                }}
+                testID="edit-profile-clear-vibes-btn"
+                style={{ alignSelf: 'flex-end', paddingHorizontal: 8 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 12, color: '#B91C1C' }}>
+                  Clear Date vibes
+                </Text>
+              </Pressable>
+            ) : null}
+
             <PromptCard
               title="Lets chat about"
               subtitle="What do you love to talk about?"
@@ -143,14 +305,64 @@ export default function EditProfileRoute() {
               }
               onPress={() => setOpenFlow('lets_chat_about')}
             />
+            {letsChatAbout ? (
+              <Pressable
+                onPress={() => {
+                  setLetsChatAbout(null);
+                  setClearedSections((prev) => ({ ...prev, lets_chat_about: true }));
+                  setDirtySections((prev) => ({ ...prev, lets_chat_about: true }));
+                }}
+                testID="edit-profile-clear-chat-btn"
+                style={{ alignSelf: 'flex-end', paddingHorizontal: 8 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 12, color: '#B91C1C' }}>
+                  Clear Let&apos;s chat about
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
-        <PrimaryGradientButton
-          label="Save changes"
-          onPress={() => void handleSave()}
-          isLoading={saving}
-        />
+        <View style={{ gap: 10 }}>
+          {saveError ? (
+            <View
+              testID="edit-profile-error-box"
+              style={{
+                backgroundColor: '#FEF2F2',
+                borderWidth: 1,
+                borderColor: '#FECACA',
+                borderRadius: 12,
+                padding: 10,
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ fontFamily: fonts.medium, fontSize: 12, color: '#991B1B', flex: 1 }}>
+                {saveError}
+              </Text>
+              <Pressable onPress={() => void handleSave()} testID="edit-profile-retry-btn">
+                <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: '#991B1B' }}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <PrimaryGradientButton
+            label="Save changes"
+            onPress={() => void handleSave()}
+            isLoading={saving}
+          />
+          <Pressable
+            onPress={() => router.back()}
+            testID="edit-profile-cancel-btn"
+            style={{ alignItems: 'center', paddingVertical: 8 }}
+          >
+            <Text style={{ fontFamily: fonts.semiBold, fontSize: 14, color: colors.textSecondary }}>
+              Cancel
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
 
       <AboutMeFlowModal
@@ -158,7 +370,19 @@ export default function EditProfileRoute() {
         visible={openFlow === 'about_me'}
         initialValue={aboutMe}
         onComplete={(d) => {
+          const prev = aboutMeSnapshotRef.current;
+          const allKeys = new Set([
+            ...Object.keys(prev ?? {}),
+            ...Object.keys(d ?? {}),
+          ]) as Set<keyof AboutMeDetails>;
+          for (const key of allKeys) {
+            if (JSON.stringify(d?.[key]) !== JSON.stringify(prev?.[key])) {
+              dirtyAboutMeFieldsRef.current.add(key);
+            }
+          }
           setAboutMe(d);
+          setClearedSections((prevCleared) => ({ ...prevCleared, about_me: false }));
+          setDirtySections((prevDirty) => ({ ...prevDirty, about_me: true }));
           setOpenFlow(null);
         }}
         onClose={() => setOpenFlow(null)}
@@ -170,6 +394,8 @@ export default function EditProfileRoute() {
         initialValue={dateVibes}
         onComplete={(d) => {
           setDateVibes(d);
+          setClearedSections((prev) => ({ ...prev, date_vibes: false }));
+          setDirtySections((prev) => ({ ...prev, date_vibes: true }));
           setOpenFlow(null);
         }}
         onClose={() => setOpenFlow(null)}
@@ -181,6 +407,8 @@ export default function EditProfileRoute() {
         initialValue={letsChatAbout}
         onComplete={(d) => {
           setLetsChatAbout(d);
+          setClearedSections((prev) => ({ ...prev, lets_chat_about: false }));
+          setDirtySections((prev) => ({ ...prev, lets_chat_about: true }));
           setOpenFlow(null);
         }}
         onClose={() => setOpenFlow(null)}

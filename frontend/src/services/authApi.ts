@@ -395,6 +395,43 @@ export const authApi = {
     }
   },
 
+  async requestReauthOtp(
+    action: 'EXPORT_DATA' | 'DELETE_ACCOUNT'
+  ): Promise<{ sent: boolean; channel: 'email' | 'phone'; expiresInSeconds: number; devOtp?: string }> {
+    return apiRequest<{
+      sent: boolean;
+      channel: 'email' | 'phone';
+      expiresInSeconds: number;
+      devOtp?: string;
+    }>('/api/v1/auth/reauthenticate/request-otp', {
+      method: 'POST',
+      authenticated: true,
+      body: { action },
+    });
+  },
+
+  async reauthenticate(
+    action: 'EXPORT_DATA' | 'DELETE_ACCOUNT',
+    credentials: { password?: string; otpCode?: string; googleIdToken?: string }
+  ): Promise<{ reauthToken: string; expiresInSeconds: number; action: string }> {
+    return apiRequest<{
+      reauthToken: string;
+      expiresInSeconds: number;
+      action: string;
+    }>('/api/v1/auth/reauthenticate', {
+      method: 'POST',
+      authenticated: true,
+      body: {
+        action,
+        ...(credentials.password ? { password: credentials.password } : {}),
+        ...(credentials.otpCode ? { otpCode: credentials.otpCode } : {}),
+        ...(credentials.googleIdToken
+          ? { googleIdToken: credentials.googleIdToken }
+          : {}),
+      },
+    });
+  },
+
   async getSessions(): Promise<DeviceSession[]> {
     const data = await apiRequest<SessionsResponse>('/api/v1/auth/sessions', {
       method: 'GET',

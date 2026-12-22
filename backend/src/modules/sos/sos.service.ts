@@ -150,7 +150,7 @@ class DevLogAlertDispatcher implements AlertDispatcher {
   }
 }
 
-export const SOS_LINK_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours default (PD-015)
+export const SOS_LINK_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours default (PD-015)
 
 export const EMERGENCY_NUMBERS_BY_REGION: Readonly<Record<string, string>> = {
   US: '911',
@@ -239,12 +239,44 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     });
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      logger.error({ status: response.status, body: text }, 'Twilio SOS SMS delivery failed');
+      let providerErrorCode: number | undefined;
+      if (text) {
+        try {
+          const parsed = JSON.parse(text) as { code?: number };
+          providerErrorCode = parsed.code;
+        } catch {
+          // Ignore non-JSON error body
+        }
+      }
+      logger.error(
+        {
+          status: response.status,
+          providerErrorCode,
+          providerRequestId: response.headers.get('twilio-request-id') ?? undefined,
+        },
+        'Twilio SOS SMS delivery failed'
+      );
       throw new Error(`TWILIO_SMS_FAILED_${response.status}`);
     }
-    const payload = (await response.json().catch(() => ({}))) as { sid?: string };
+    const rawPayload = await response.json().catch(() => null);
+    const sid =
+      rawPayload &&
+      typeof rawPayload === 'object' &&
+      typeof (rawPayload as { sid?: unknown }).sid === 'string'
+        ? (rawPayload as { sid: string }).sid.trim()
+        : '';
+    if (!sid) {
+      logger.error(
+        {
+          status: response.status,
+          providerRequestId: response.headers.get('twilio-request-id') ?? undefined,
+        },
+        'Twilio SOS SMS returned unreadable or missing message SID'
+      );
+      throw new Error('TWILIO_SMS_UNCONFIRMED_ACK');
+    }
     return {
-      ...(payload.sid ? { providerMessageId: payload.sid } : {}),
+      providerMessageId: sid,
       ackAt: new Date().toISOString(),
     };
   }
@@ -422,19 +454,45 @@ export async function dispatchSosAlertsToConfirmedContacts(params: {
         const r = results[i]!;
         const c = pendingToDispatch[i]!;
         if (r.status === 'fulfilled') {
-          const ackDate = r.value.res?.ackAt ? new Date(r.value.res.ackAt) : new Date();
-          latestAckAt = ackDate;
-          updatedRecipients.push({
-            contactId: c.id,
-            name: c.name,
-            phoneE164: c.phoneE164,
-            source: c.source,
-            status: 'SENT',
-            ...(r.value.res?.providerMessageId
-              ? { providerMessageId: r.value.res.providerMessageId }
-              : {}),
-            ackAt: ackDate,
-          });
+          const res = r.value.res;
+          const isTwilio = alertDispatcher instanceof TwilioAlertDispatcher;
+          const isVoidDevOrStub = !isTwilio && res === undefined;
+          const ackMs =
+            typeof res?.ackAt === 'string' ? Date.parse(res.ackAt) : Number.NaN;
+          const hasValidAck = isVoidDevOrStub || Number.isFinite(ackMs);
+          const hasMessageId =
+            typeof res?.providerMessageId === 'string' &&
+            res.providerMessageId.trim().length > 0;
+          const requiresMessageId =
+            isTwilio || (res !== undefined && !(alertDispatcher instanceof DevLogAlertDispatcher));
+          if (!hasValidAck || (requiresMessageId && !hasMessageId)) {
+            logger.error(
+              { userId, contactId: c.id, sosEventId },
+              'SOS alert provider returned unconfirmed acknowledgement'
+            );
+            updatedRecipients.push({
+              contactId: c.id,
+              name: c.name,
+              phoneE164: c.phoneE164,
+              source: c.source,
+              status: 'FAILED',
+              errorCode: 'PROVIDER_UNCONFIRMED_ACK',
+            });
+          } else {
+            const ackDate = Number.isFinite(ackMs) ? new Date(ackMs) : new Date();
+            latestAckAt = ackDate;
+            updatedRecipients.push({
+              contactId: c.id,
+              name: c.name,
+              phoneE164: c.phoneE164,
+              source: c.source,
+              status: 'SENT',
+              ...(hasMessageId
+                ? { providerMessageId: res!.providerMessageId!.trim() }
+                : {}),
+              ackAt: ackDate,
+            });
+          }
         } else {
           logger.error(
             { ...summarizeErrorForLog(r.reason), userId, contactId: c.id, sosEventId },

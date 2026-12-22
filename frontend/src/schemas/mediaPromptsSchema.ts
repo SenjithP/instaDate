@@ -192,15 +192,15 @@ export const PRESET_LANGUAGE_OPTIONS = [
 
 export interface AboutMeDetails {
   relationshipGoal?: RelationshipGoalOption;
-  drinking: DrinkingOption;
-  smoking: SmokingOption;
-  workout: WorkoutOption;
-  pets: PetsOption;
+  drinking?: DrinkingOption;
+  smoking?: SmokingOption;
+  workout?: WorkoutOption;
+  pets?: PetsOption;
   diet?: DietOption;
   personalityType?: PersonalityTypeOption;
-  occupation: string;
-  livesIn: string;
-  languages: string[];
+  occupation?: string;
+  livesIn?: string;
+  languages?: string[];
 }
 
 export interface AboutMeDraft {
@@ -254,16 +254,16 @@ export interface MediaItemPayload {
 }
 
 export interface DateVibesDetails {
-  idealFirstDate: IdealFirstDateOption;
-  bestTimeOfDay: BestTimeOfDayOption;
-  budgetVibe: BudgetVibeOption;
-  travelDistance: TravelDistanceOption;
-  whoPays: WhoPaysOption;
-  meetingPlace: MeetingPlaceOption;
-  readyWithin: ReadyWithinOption;
-  perfectFirstDate: string;
-  goToDateSpot: string;
-  winMeOver: string;
+  idealFirstDate?: IdealFirstDateOption;
+  bestTimeOfDay?: BestTimeOfDayOption;
+  budgetVibe?: BudgetVibeOption;
+  travelDistance?: TravelDistanceOption;
+  whoPays?: WhoPaysOption;
+  meetingPlace?: MeetingPlaceOption;
+  readyWithin?: ReadyWithinOption;
+  perfectFirstDate?: string;
+  goToDateSpot?: string;
+  winMeOver?: string;
 }
 
 export interface DateVibesDraft {
@@ -280,13 +280,13 @@ export interface DateVibesDraft {
 }
 
 export interface LetsChatAboutDetails {
-  topics: ChatTopicOption[];
-  chatPreference: ChatPreferenceOption;
-  replySpeed: ReplySpeedOption;
-  humor: HumorOption;
-  askMeAbout: string;
-  debateMeOn: string;
-  talkForHoursAbout: string;
+  topics?: ChatTopicOption[];
+  chatPreference?: ChatPreferenceOption;
+  replySpeed?: ReplySpeedOption;
+  humor?: HumorOption;
+  askMeAbout?: string;
+  debateMeOn?: string;
+  talkForHoursAbout?: string;
 }
 
 export interface LetsChatAboutDraft {
@@ -308,7 +308,9 @@ export interface UserPromptsPayload {
 export function formatAboutMePreview(aboutMe?: AboutMeDetails | null): string {
   if (!aboutMe) return '';
   const langPreview =
-    aboutMe.languages.length > 0 ? aboutMe.languages[0] : undefined;
+    aboutMe.languages && aboutMe.languages.length > 0
+      ? aboutMe.languages[0]
+      : undefined;
   return [aboutMe.relationshipGoal, aboutMe.livesIn, langPreview]
     .filter(Boolean)
     .join(' • ');
@@ -329,7 +331,7 @@ export function formatLetsChatAboutPreview(
   letsChatAbout?: LetsChatAboutDetails | null
 ): string {
   if (!letsChatAbout) return '';
-  const topicsSummary = letsChatAbout.topics.slice(0, 3).join(', ');
+  const topicsSummary = (letsChatAbout.topics ?? []).slice(0, 3).join(', ');
   return [topicsSummary, letsChatAbout.chatPreference]
     .filter(Boolean)
     .join(' • ');
@@ -390,44 +392,51 @@ export function validateLocalMediaAsset(input: {
   return { valid: true };
 }
 
+function optionalTrimmedText(
+  minLen: number,
+  maxLen: number,
+  minMsg: string,
+  maxMsg: string
+) {
+  return z
+    .string()
+    .transform((v) => v.trim())
+    .superRefine((val, ctx) => {
+      if (val.length === 0) return;
+      if (val.length < minLen) {
+        ctx.addIssue({ code: 'custom', message: minMsg });
+      } else if (val.length > maxLen) {
+        ctx.addIssue({ code: 'custom', message: maxMsg });
+      }
+    })
+    .transform((v) => (v.length === 0 ? undefined : v))
+    .optional();
+}
+
 export const aboutMeDetailsSchema = z.object({
   relationshipGoal: z
     .enum(RELATIONSHIP_GOAL_OPTIONS, {
       error: 'Please select your relationship goal',
     })
     .optional(),
-  drinking: z.enum(DRINKING_OPTIONS, {
-    error: 'Please select your drinking preference',
-  }),
-  smoking: z.enum(SMOKING_OPTIONS, {
-    error: 'Please select your smoking preference',
-  }),
-  workout: z.enum(WORKOUT_OPTIONS, {
-    error: 'Please select your workout frequency',
-  }),
-  pets: z.enum(PETS_OPTIONS, {
-    error: 'Please select your pets preference',
-  }),
+  drinking: z.enum(DRINKING_OPTIONS).optional(),
+  smoking: z.enum(SMOKING_OPTIONS).optional(),
+  workout: z.enum(WORKOUT_OPTIONS).optional(),
+  pets: z.enum(PETS_OPTIONS).optional(),
   diet: z.enum(DIET_OPTIONS).optional(),
   personalityType: z.enum(PERSONALITY_TYPE_OPTIONS).optional(),
-  occupation: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'Occupation must be at least 2 characters')
-        .max(80, 'Occupation must be 80 characters or fewer')
-    ),
-  livesIn: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'City must be at least 2 characters')
-        .max(80, 'City must be 80 characters or fewer')
-    ),
+  occupation: optionalTrimmedText(
+    2,
+    80,
+    'Occupation must be at least 2 characters',
+    'Occupation must be 80 characters or fewer'
+  ),
+  livesIn: optionalTrimmedText(
+    2,
+    80,
+    'City must be at least 2 characters',
+    'City must be 80 characters or fewer'
+  ),
   languages: z
     .array(
       z
@@ -435,59 +444,36 @@ export const aboutMeDetailsSchema = z.object({
         .transform((v) => v.trim())
         .pipe(z.string().min(2).max(40))
     )
-    .min(1, 'Select at least 1 language')
-    .max(5, 'Select up to 5 languages'),
+    .max(5, 'Select up to 5 languages')
+    .optional(),
 });
 
 export const dateVibesDetailsSchema = z.object({
-  idealFirstDate: z.enum(IDEAL_FIRST_DATE_OPTIONS, {
-    error: 'Please select your ideal first date',
-  }),
-  bestTimeOfDay: z.enum(BEST_TIME_OF_DAY_OPTIONS, {
-    error: 'Please select your best time of day',
-  }),
-  budgetVibe: z.enum(BUDGET_VIBE_OPTIONS, {
-    error: 'Please select your budget vibe',
-  }),
-  travelDistance: z.enum(TRAVEL_DISTANCE_OPTIONS, {
-    error: 'Please select how far you will travel',
-  }),
-  whoPays: z.enum(WHO_PAYS_OPTIONS, {
-    error: 'Please select who pays',
-  }),
-  meetingPlace: z.enum(MEETING_PLACE_OPTIONS, {
-    error: 'Please select where you like to meet',
-  }),
-  readyWithin: z.enum(READY_WITHIN_OPTIONS, {
-    error: 'Please select when you are ready for a date',
-  }),
-  perfectFirstDate: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(3, 'Please write at least 3 characters')
-        .max(150, 'Keep it under 150 characters')
-    ),
-  goToDateSpot: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'Please write at least 2 characters')
-        .max(120, 'Keep it under 120 characters')
-    ),
-  winMeOver: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(3, 'Please write at least 3 characters')
-        .max(150, 'Keep it under 150 characters')
-    ),
+  idealFirstDate: z.enum(IDEAL_FIRST_DATE_OPTIONS).optional(),
+  bestTimeOfDay: z.enum(BEST_TIME_OF_DAY_OPTIONS).optional(),
+  budgetVibe: z.enum(BUDGET_VIBE_OPTIONS).optional(),
+  travelDistance: z.enum(TRAVEL_DISTANCE_OPTIONS).optional(),
+  whoPays: z.enum(WHO_PAYS_OPTIONS).optional(),
+  meetingPlace: z.enum(MEETING_PLACE_OPTIONS).optional(),
+  readyWithin: z.enum(READY_WITHIN_OPTIONS).optional(),
+  perfectFirstDate: optionalTrimmedText(
+    3,
+    150,
+    'Please write at least 3 characters',
+    'Keep it under 150 characters'
+  ),
+  goToDateSpot: optionalTrimmedText(
+    2,
+    120,
+    'Please write at least 2 characters',
+    'Keep it under 120 characters'
+  ),
+  winMeOver: optionalTrimmedText(
+    3,
+    150,
+    'Please write at least 3 characters',
+    'Keep it under 150 characters'
+  ),
 });
 
 export const letsChatAboutDetailsSchema = z.object({
@@ -497,47 +483,32 @@ export const letsChatAboutDetailsSchema = z.object({
         error: 'Please select valid chat topics',
       })
     )
-    .min(1, 'Pick at least 1 topic')
     .max(5, 'Pick up to 5 topics')
     .refine((items) => new Set(items).size === items.length, {
       message: 'Topics must be unique',
-    }),
-  chatPreference: z.enum(CHAT_PREFERENCE_OPTIONS, {
-    error: 'Please select how you like to chat',
-  }),
-  replySpeed: z.enum(REPLY_SPEED_OPTIONS, {
-    error: 'Please select how fast you reply',
-  }),
-  humor: z.enum(HUMOR_OPTIONS, {
-    error: 'Please select your humor style',
-  }),
-  askMeAbout: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'Please write at least 2 characters')
-        .max(150, 'Keep it under 150 characters')
-    ),
-  debateMeOn: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'Please write at least 2 characters')
-        .max(150, 'Keep it under 150 characters')
-    ),
-  talkForHoursAbout: z
-    .string()
-    .transform((v) => v.trim())
-    .pipe(
-      z
-        .string()
-        .min(2, 'Please write at least 2 characters')
-        .max(150, 'Keep it under 150 characters')
-    ),
+    })
+    .optional(),
+  chatPreference: z.enum(CHAT_PREFERENCE_OPTIONS).optional(),
+  replySpeed: z.enum(REPLY_SPEED_OPTIONS).optional(),
+  humor: z.enum(HUMOR_OPTIONS).optional(),
+  askMeAbout: optionalTrimmedText(
+    2,
+    150,
+    'Please write at least 2 characters',
+    'Keep it under 150 characters'
+  ),
+  debateMeOn: optionalTrimmedText(
+    2,
+    150,
+    'Please write at least 2 characters',
+    'Keep it under 150 characters'
+  ),
+  talkForHoursAbout: optionalTrimmedText(
+    2,
+    150,
+    'Please write at least 2 characters',
+    'Keep it under 150 characters'
+  ),
 });
 
 export const mediaPromptsFormSchema = z.object({

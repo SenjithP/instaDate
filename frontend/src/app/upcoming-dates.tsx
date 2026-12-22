@@ -163,6 +163,13 @@ export default function UpcomingDatesRoute() {
         <Text style={styles.subtitle}>
           Your planned and confirmed local dates
         </Text>
+        <Pressable
+          onPress={() => router.push('/date-history' as never)}
+          style={[styles.secondaryBtn, { alignSelf: 'flex-start', marginTop: 8 }]}
+          testID="upcoming-date-history-btn"
+        >
+          <Text style={styles.secondaryBtnText}>View Date History</Text>
+        </Pressable>
 
         {loading ? (
           <ActivityIndicator

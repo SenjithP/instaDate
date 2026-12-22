@@ -4,6 +4,7 @@ import { EmergencyContactModel } from '../modules/emergencyContact/emergencyCont
 import { UserLiveLocationModel } from '../modules/radar/radar.model.js';
 import { encodeGeohash } from '../modules/radar/radar.service.js';
 import { UserModel } from '../modules/users/user.model.js';
+import { assertSafeSeedDatabaseTarget } from './seedGuard.js';
 
 const MALE_NAMES = [
   'Aarav Sharma', 'Vivaan Verma', 'Aditya Nair', 'Vihaan Kapoor', 'Arjun Mehta',
@@ -90,6 +91,7 @@ function capitalizeName(name: string): string {
 }
 
 async function runSeed() {
+  assertSafeSeedDatabaseTarget('seedProfiles');
   await connectDatabase();
 
   // Detect existing real user's coordinates so "inside 500km" & radar align with the active tester
@@ -102,7 +104,7 @@ async function runSeed() {
 
   const centerLng = realUser?.geoLocation?.coordinates?.[0] ?? 77.5946;
   const centerLat = realUser?.geoLocation?.coordinates?.[1] ?? 12.9716;
-  console.log(`Seeding 100 profiles centered at lat=${centerLat}, lng=${centerLng}`);
+  console.log('Seeding 100 development profiles on Discovery/Radar');
 
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   let seededCount = 0;

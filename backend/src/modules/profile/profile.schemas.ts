@@ -271,47 +271,97 @@ function promptFieldSchema(label: string) {
   return sanitizedTextSchema(label, PROMPT_MIN_LENGTH, PROMPT_MAX_LENGTH);
 }
 
+function optionalSanitizedTextSchema(
+  label: string,
+  minLen: number,
+  maxLen: number
+) {
+  return z
+    .string()
+    .superRefine((raw, ctx) => {
+      const rawTrimmed = raw.trim();
+      if (rawTrimmed.length === 0) return;
+      const sanitized = sanitizePromptText(raw);
+      if (sanitized.length === 0 || sanitized.length < minLen) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${label} must be at least ${minLen} characters`,
+        });
+      } else if (sanitized.length > maxLen) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${label} must be ${maxLen} characters or fewer`,
+        });
+      }
+    })
+    .transform((v) => {
+      const sanitized = sanitizePromptText(v);
+      return sanitized.length === 0 ? undefined : sanitized;
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v));
+}
+
 export const aboutMeDetailsSchema = z.object({
   relationshipGoal: z
     .enum(RELATIONSHIP_GOAL_OPTIONS, {
       invalid_type_error: 'Invalid relationship goal option',
     })
-    .optional(),
-  drinking: z.enum(DRINKING_OPTIONS, {
-    required_error: 'Please select your drinking preference',
-    invalid_type_error: 'Invalid drinking option',
-  }),
-  smoking: z.enum(SMOKING_OPTIONS, {
-    required_error: 'Please select your smoking preference',
-    invalid_type_error: 'Invalid smoking option',
-  }),
-  workout: z.enum(WORKOUT_OPTIONS, {
-    required_error: 'Please select your workout frequency',
-    invalid_type_error: 'Invalid workout option',
-  }),
-  pets: z.enum(PETS_OPTIONS, {
-    required_error: 'Please select your pets preference',
-    invalid_type_error: 'Invalid pets option',
-  }),
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  drinking: z
+    .enum(DRINKING_OPTIONS, {
+      invalid_type_error: 'Invalid drinking option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  smoking: z
+    .enum(SMOKING_OPTIONS, {
+      invalid_type_error: 'Invalid smoking option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  workout: z
+    .enum(WORKOUT_OPTIONS, {
+      invalid_type_error: 'Invalid workout option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  pets: z
+    .enum(PETS_OPTIONS, {
+      invalid_type_error: 'Invalid pets option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
   diet: z
     .enum(DIET_OPTIONS, {
       invalid_type_error: 'Invalid diet option',
     })
-    .optional(),
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
   personalityType: z
     .enum(PERSONALITY_TYPE_OPTIONS, {
       invalid_type_error: 'Invalid personality type option',
     })
-    .optional(),
-  occupation: sanitizedTextSchema('Occupation', 2, 80),
-  livesIn: sanitizedTextSchema('Lives in city', 2, 80),
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  occupation: optionalSanitizedTextSchema('Occupation', 2, 80),
+  livesIn: optionalSanitizedTextSchema('Lives in city', 2, 80),
   languages: z
-    .array(sanitizedTextSchema('Language', 2, 40), {
-      required_error: 'Please select at least one language',
-    })
-    .min(1, 'Please select at least 1 language')
+    .array(sanitizedTextSchema('Language', 2, 40))
     .max(5, 'You can select up to 5 languages')
+    .optional()
+    .nullable()
     .transform((items) => {
+      if (!items) return undefined;
       const seen = new Set<string>();
       const unique: string[] = [];
       for (const item of items) {
@@ -322,9 +372,6 @@ export const aboutMeDetailsSchema = z.object({
         }
       }
       return unique;
-    })
-    .refine((items) => items.length >= 1, {
-      message: 'Please select at least 1 language',
     }),
 });
 
@@ -402,37 +449,58 @@ const mediaItemSchema = z
   });
 
 export const dateVibesDetailsSchema = z.object({
-  idealFirstDate: z.enum(IDEAL_FIRST_DATE_OPTIONS, {
-    required_error: 'Please select your ideal first date',
-    invalid_type_error: 'Invalid ideal first date option',
-  }),
-  bestTimeOfDay: z.enum(BEST_TIME_OF_DAY_OPTIONS, {
-    required_error: 'Please select your best time of day',
-    invalid_type_error: 'Invalid best time of day option',
-  }),
-  budgetVibe: z.enum(BUDGET_VIBE_OPTIONS, {
-    required_error: 'Please select your budget vibe',
-    invalid_type_error: 'Invalid budget vibe option',
-  }),
-  travelDistance: z.enum(TRAVEL_DISTANCE_OPTIONS, {
-    required_error: 'Please select how far you will travel',
-    invalid_type_error: 'Invalid travel distance option',
-  }),
-  whoPays: z.enum(WHO_PAYS_OPTIONS, {
-    required_error: 'Please select who pays',
-    invalid_type_error: 'Invalid who pays option',
-  }),
-  meetingPlace: z.enum(MEETING_PLACE_OPTIONS, {
-    required_error: 'Please select where you like to meet',
-    invalid_type_error: 'Invalid meeting place option',
-  }),
-  readyWithin: z.enum(READY_WITHIN_OPTIONS, {
-    required_error: 'Please select when you are ready for a date',
-    invalid_type_error: 'Invalid ready within option',
-  }),
-  perfectFirstDate: sanitizedTextSchema('My perfect first date', 3, 150),
-  goToDateSpot: sanitizedTextSchema('My go-to date spot', 2, 120),
-  winMeOver: sanitizedTextSchema("You'll win me over if", 3, 150),
+  idealFirstDate: z
+    .enum(IDEAL_FIRST_DATE_OPTIONS, {
+      invalid_type_error: 'Invalid ideal first date option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  bestTimeOfDay: z
+    .enum(BEST_TIME_OF_DAY_OPTIONS, {
+      invalid_type_error: 'Invalid best time of day option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  budgetVibe: z
+    .enum(BUDGET_VIBE_OPTIONS, {
+      invalid_type_error: 'Invalid budget vibe option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  travelDistance: z
+    .enum(TRAVEL_DISTANCE_OPTIONS, {
+      invalid_type_error: 'Invalid travel distance option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  whoPays: z
+    .enum(WHO_PAYS_OPTIONS, {
+      invalid_type_error: 'Invalid who pays option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  meetingPlace: z
+    .enum(MEETING_PLACE_OPTIONS, {
+      invalid_type_error: 'Invalid meeting place option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  readyWithin: z
+    .enum(READY_WITHIN_OPTIONS, {
+      invalid_type_error: 'Invalid ready within option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  perfectFirstDate: optionalSanitizedTextSchema('My perfect first date', 3, 150),
+  goToDateSpot: optionalSanitizedTextSchema('My go-to date spot', 2, 120),
+  winMeOver: optionalSanitizedTextSchema("You'll win me over if", 3, 150),
 });
 
 export const letsChatAboutDetailsSchema = z.object({
@@ -440,34 +508,44 @@ export const letsChatAboutDetailsSchema = z.object({
     .array(
       z.enum(CHAT_TOPIC_OPTIONS, {
         invalid_type_error: 'Invalid chat topic',
-      }),
-      { required_error: 'Please select at least 1 topic' }
+      })
     )
-    .min(1, 'Please select at least 1 topic')
     .max(5, 'You can select up to 5 topics')
+    .optional()
+    .nullable()
     .superRefine((items, ctx) => {
-      if (new Set(items).size !== items.length) {
+      if (items && new Set(items).size !== items.length) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'Duplicate topics are not allowed',
         });
       }
-    }),
-  chatPreference: z.enum(CHAT_PREFERENCE_OPTIONS, {
-    required_error: 'Please select your chat preference',
-    invalid_type_error: 'Invalid chat preference option',
-  }),
-  replySpeed: z.enum(REPLY_SPEED_OPTIONS, {
-    required_error: 'Please select your reply speed',
-    invalid_type_error: 'Invalid reply speed option',
-  }),
-  humor: z.enum(HUMOR_OPTIONS, {
-    required_error: 'Please select your humor style',
-    invalid_type_error: 'Invalid humor option',
-  }),
-  askMeAbout: sanitizedTextSchema('Ask me about', 2, 150),
-  debateMeOn: sanitizedTextSchema('Debate me on', 2, 150),
-  talkForHoursAbout: sanitizedTextSchema('I could talk for hours about', 2, 150),
+    })
+    .transform((v) => (v === null ? undefined : v)),
+  chatPreference: z
+    .enum(CHAT_PREFERENCE_OPTIONS, {
+      invalid_type_error: 'Invalid chat preference option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  replySpeed: z
+    .enum(REPLY_SPEED_OPTIONS, {
+      invalid_type_error: 'Invalid reply speed option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  humor: z
+    .enum(HUMOR_OPTIONS, {
+      invalid_type_error: 'Invalid humor option',
+    })
+    .optional()
+    .nullable()
+    .transform((v) => (v === null ? undefined : v)),
+  askMeAbout: optionalSanitizedTextSchema('Ask me about', 2, 150),
+  debateMeOn: optionalSanitizedTextSchema('Debate me on', 2, 150),
+  talkForHoursAbout: optionalSanitizedTextSchema('I could talk for hours about', 2, 150),
 });
 
 export const mediaPromptsSchema = z.object({
@@ -557,18 +635,40 @@ export type PermissionsCompleteInput = z.infer<typeof permissionsCompleteSchema>
 
 export const profileEditSchema = z
   .object({
+    displayName: onboardingProfileSchema.shape.name.optional(),
+    gender: onboardingProfileSchema.shape.gender.optional(),
+    showGenderOnProfile: z
+      .boolean({
+        invalid_type_error: 'showGenderOnProfile must be a boolean',
+      })
+      .optional(),
+    interestedIn: onboardingProfileSchema.shape.interestedIn.optional(),
     media: mediaPromptsSchema.shape.media.optional(),
-    about_me: aboutMeDetailsSchema.optional(),
-    date_vibes: dateVibesDetailsSchema.optional(),
-    lets_chat_about: letsChatAboutDetailsSchema.optional(),
+    about_me: aboutMeDetailsSchema.nullable().optional(),
+    date_vibes: dateVibesDetailsSchema.nullable().optional(),
+    lets_chat_about: letsChatAboutDetailsSchema.nullable().optional(),
   })
+  .strict()
   .refine(
     (v) =>
-      Boolean(v.media || v.about_me || v.date_vibes || v.lets_chat_about),
+      v.displayName !== undefined ||
+      v.gender !== undefined ||
+      v.showGenderOnProfile !== undefined ||
+      v.interestedIn !== undefined ||
+      v.media !== undefined ||
+      v.about_me !== undefined ||
+      v.date_vibes !== undefined ||
+      v.lets_chat_about !== undefined,
     { message: 'At least one field must be provided to update' }
   );
 
 export type ProfileEditInput = z.infer<typeof profileEditSchema>;
+
+export const mediaCleanupSchema = z.object({
+  publicIds: z.array(z.string().trim().min(1).max(255)).min(1).max(10),
+});
+
+export type MediaCleanupInput = z.infer<typeof mediaCleanupSchema>;
 
 export const kycSubmitSchema = z.object({
   docType: z.enum(['DRIVING_LICENCE', 'PASSPORT', 'GOVT_ID']),

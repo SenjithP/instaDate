@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
+import { PermissionDeniedState } from '../components/recovery/PermissionDeniedState';
 import { colors, fonts } from '../theme/tokens';
 import {
   checkAndSyncPreciseLocation,
@@ -100,6 +101,16 @@ export function LocationUnavailableScreen({
         <Text style={styles.subtitle} testID="location-unavailable-reason">
           {errorMessage ?? REASON_COPY[reason]}
         </Text>
+
+        {(reason === 'denied' || reason === 'approximate') ? (
+          <PermissionDeniedState
+            title="Precise location permission needed"
+            description={REASON_COPY[reason]}
+            onRetryPermission={() => void handleRetry()}
+            onBack={onBack}
+            testID="location-unavailable-permission-state"
+          />
+        ) : null}
 
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>No new-person discovery is active</Text>

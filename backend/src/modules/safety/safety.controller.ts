@@ -1,5 +1,10 @@
 import type { Request, Response } from 'express';
+import { appealService } from './appeal.service.js';
+import type { ModerationAppealStatus } from './moderationAppeal.model.js';
+import { evidenceService, type EvidenceCategory } from './evidence.service.js';
+import { moderationService } from './moderation.service.js';
 import { safetyService } from './safety.service.js';
+import type { SafetyReportStatus } from './safetyReport.model.js';
 
 export const safetyController = {
   async listTrustedContacts(req: Request, res: Response): Promise<void> {
@@ -115,6 +120,68 @@ export const safetyController = {
   async unblock(req: Request, res: Response): Promise<void> {
     const targetUserId = req.params.targetUserId as string;
     const data = await safetyService.unblock(req.auth!.userId, targetUserId);
+    res.status(200).json({ success: true, data });
+  },
+
+  async createEvidenceUploadSignature(req: Request, res: Response): Promise<void> {
+    const category = (req.body?.category as EvidenceCategory) ?? 'safety-evidence';
+    const data = evidenceService.createUploadSignature(req.auth!.userId, category);
+    res.status(200).json({ success: true, data });
+  },
+
+  async listMyReports(req: Request, res: Response): Promise<void> {
+    const data = await safetyService.listMyReports(req.auth!.userId);
+    res.status(200).json({ success: true, data });
+  },
+
+  async listModerationActions(req: Request, res: Response): Promise<void> {
+    const data = await safetyService.listModerationActionsAgainstMe(req.auth!.userId);
+    res.status(200).json({ success: true, data });
+  },
+
+  async listModerationQueue(req: Request, res: Response): Promise<void> {
+    const status = req.query.status as SafetyReportStatus | undefined;
+    const data = await moderationService.listQueue(status);
+    res.status(200).json({ success: true, data });
+  },
+
+  async reviewModerationReport(req: Request, res: Response): Promise<void> {
+    const reportId = req.params.reportId as string;
+    const reviewerId = (req.header('x-moderator-id') ?? 'moderator').trim();
+    const data = await moderationService.reviewReport(reviewerId, reportId, req.body);
+    res.status(200).json({ success: true, data });
+  },
+
+  async submitAppeal(req: Request, res: Response): Promise<void> {
+    const data = await appealService.submitAppeal(req.auth!.userId, req.body);
+    res.status(201).json({ success: true, data });
+  },
+
+  async listMyAppeals(req: Request, res: Response): Promise<void> {
+    const data = await appealService.listMyAppeals(req.auth!.userId);
+    res.status(200).json({ success: true, data });
+  },
+
+  async listModerationAppeals(req: Request, res: Response): Promise<void> {
+    const status = req.query.status as ModerationAppealStatus | undefined;
+    const overdueOnly = req.query.overdueOnly === 'true';
+    const data = await appealService.listModerationAppeals({
+      ...(status ? { status } : {}),
+      ...(overdueOnly ? { overdueOnly } : {}),
+    });
+    res.status(200).json({ success: true, data });
+  },
+
+  async getModerationAppeal(req: Request, res: Response): Promise<void> {
+    const appealId = req.params.appealId as string;
+    const data = await appealService.getModerationAppealById(appealId);
+    res.status(200).json({ success: true, data });
+  },
+
+  async decideAppeal(req: Request, res: Response): Promise<void> {
+    const appealId = req.params.appealId as string;
+    const reviewerId = (req.header('x-moderator-id') ?? 'moderator').trim();
+    const data = await appealService.decideAppeal(reviewerId, appealId, req.body);
     res.status(200).json({ success: true, data });
   },
 };

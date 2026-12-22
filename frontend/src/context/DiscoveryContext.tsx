@@ -14,7 +14,9 @@ import {
 } from '../services/backgroundDiscovery';
 import {
   initPhoneNotifications,
+  shouldDisplayLocalNotification,
   showPhoneNotification,
+  type LocalNotificationSettings,
 } from '../services/localNotifications';
 import { datingApi } from '../services/datingApi';
 import {
@@ -238,6 +240,17 @@ export function DiscoveryProvider({
     void getConnectedSocket().then((sock) => {
       if (!sock || !active) return;
 
+      let lastVerifiedNotifSettings: LocalNotificationSettings | null = null;
+      const resolveNotificationSettings = async (): Promise<LocalNotificationSettings | null> => {
+        try {
+          const settingsRes = await datingApi.getSettings();
+          lastVerifiedNotifSettings = settingsRes.settings.notifications ?? null;
+          return lastVerifiedNotifSettings;
+        } catch {
+          return lastVerifiedNotifSettings;
+        }
+      };
+
       const onNewMessage = async (msg: {
         id?: string;
         matchId: string;
@@ -254,34 +267,47 @@ export function DiscoveryProvider({
             if (first) seenMessageIds.delete(first);
           }
         }
-        // Check if this match is muted - don't show notification for muted matches
-        try {
-          const settingsRes = await datingApi.getSettings();
-          const mutedMatchIds = settingsRes.settings.notifications?.mutedMatchIds ?? [];
-          if (mutedMatchIds.includes(msg.matchId)) return;
-        } catch {
-          // If settings fetch fails, proceed anyway (non-blocking)
+        const notifSettings = await resolveNotificationSettings();
+        if (!shouldDisplayLocalNotification(notifSettings, 'messages', { matchId: msg.matchId })) {
+          return;
         }
         void showPhoneNotification({
           title: msg.senderName ?? 'New message',
           body: msg.text,
-          data: { matchId: msg.matchId },
+          data: {
+            matchId: msg.matchId,
+            ...(msg.id ? { messageId: msg.id } : {}),
+          },
         });
       };
 
       const onInterestReceived = (payload: { fromName?: string }) => {
-        void showPhoneNotification({
-          title: 'Someone nearby is interested!',
-          body: `${payload.fromName ?? 'Someone'} wants to connect with you`,
-        });
+        void (async () => {
+          const notifSettings = await resolveNotificationSettings();
+          if (!shouldDisplayLocalNotification(notifSettings, 'matches')) return;
+          void showPhoneNotification({
+            title: 'Someone nearby is interested!',
+            body: `${payload.fromName ?? 'Someone'} wants to connect with you`,
+          });
+        })();
       };
 
-      const onMatchCreated = (payload: { matchId: string }) => {
-        void showPhoneNotification({
-          title: "It's a Match!",
-          body: 'Chat is now unlocked for 15 minutes.',
-          data: { matchId: payload.matchId },
-        });
+      const onMatchCreated = (payload: { matchId: string; notificationId?: string }) => {
+        void (async () => {
+          const notifSettings = await resolveNotificationSettings();
+          if (!shouldDisplayLocalNotification(notifSettings, 'matches', { matchId: payload.matchId })) {
+            return;
+          }
+          void showPhoneNotification({
+            title: "It's a Match!",
+            body: 'You matched! Chat is unlocked — start a conversation anytime.',
+            data: {
+              matchId: payload.matchId,
+              notificationId: payload.notificationId ?? `match:${payload.matchId}`,
+              notificationType: 'MATCH_CREATED',
+            },
+          });
+        })();
       };
 
       const onDiscoveryExpired = () => {

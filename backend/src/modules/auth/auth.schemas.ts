@@ -136,3 +136,14 @@ export const passwordResetSchema = z
       path: ['confirmPassword'],
     }
   );
+
+export const reauthRequestOtpSchema = z.object({
+  action: z.enum(['EXPORT_DATA', 'DELETE_ACCOUNT']),
+});
+
+export const reauthenticateSchema = z.object({
+  action: z.enum(['EXPORT_DATA', 'DELETE_ACCOUNT']),
+  password: z.string().min(1).max(128).optional(),
+  otpCode: z.string().trim().min(4).max(12).optional(),
+  googleIdToken: z.string().trim().min(1).optional(),
+});

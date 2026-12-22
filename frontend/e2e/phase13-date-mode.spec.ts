@@ -122,9 +122,10 @@ test('Phase 13 E2E: Explicit Start Date -> Date Mode -> Fake Call -> End Date (L
   await page.getByTestId('date-confirmed-start-date-btn').click();
   await page.waitForURL((url) => url.pathname.includes('/date-mode/'), { timeout: 10_000 });
 
-  await expect(page.getByTestId('datemode-elapsed-meta')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('datemode-elapsed-meta')).toContainText('Third Wave Coffee', {
+    timeout: 10_000,
+  });
   const meta = await page.getByTestId('datemode-elapsed-meta').textContent();
-  expect(meta).toContain('Third Wave Coffee');
   expect(meta).not.toContain('Public Café');
 
   // Fake Call works locally
@@ -147,6 +148,8 @@ test('Phase 13 E2E: Explicit Start Date -> Date Mode -> Fake Call -> End Date (L
   await page.getByTestId('datemode-feedback-btn').click();
   await expect(page.getByTestId('date-feedback-title')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText('Invitation declined')).toBeHidden();
+  await page.getByTestId('date-feedback-meet-again-YES').click();
+  await page.getByTestId('date-feedback-respectful-yes').click();
   await page.getByText('Submit Feedback', { exact: true }).click();
   await expect(page.getByTestId('date-feedback-submitted')).toBeVisible({ timeout: 10_000 });
 

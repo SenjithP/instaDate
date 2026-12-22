@@ -8,19 +8,33 @@ import {
   useFonts,
 } from '@expo-google-fonts/nunito';
 import NetInfo from '@react-native-community/netinfo';
-import { Button, Pressable, Text, View } from 'react-native';
-import { Stack, router, usePathname, type ErrorBoundaryProps } from 'expo-router';
+import { AppState, Button, Pressable, Text, View } from 'react-native';
+import { Stack, router, useGlobalSearchParams, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { DiscoveryProvider } from '../context/DiscoveryContext';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { AccessibilityProvider } from '../providers/AccessibilityProvider';
+import { NetworkProvider, useNetwork } from '../providers/NetworkProvider';
 import { ApiError } from '../services/apiClient';
+import {
+  appVersionApi,
+  getInstalledAppVersion,
+  onVersionPolicyResolved,
+  type AppVersionPolicy,
+} from '../services/appVersionApi';
 import { flushAllPendingCompassStops } from '../services/compassRevocation';
 import { datingApi } from '../services/datingApi';
 import { draftStorage, isAllowedRecoveryRoute } from '../services/draftStorage';
 import { proximityApi } from '../services/proximityApi';
+import {
+  buildReturnRoute,
+  onServiceUnavailable,
+  setServiceOutageReturnRoute,
+} from '../services/serviceHealth';
 import { flushPendingSosCancels } from '../services/sosRevocation';
 
 SplashScreen.preventAutoHideAsync();
@@ -230,6 +244,87 @@ function SessionRecoveryCoordinator() {
   );
 }
 
+function AppServiceAndVersionGate() {
+  const pathname = usePathname();
+  const globalParams = useGlobalSearchParams<Record<string, string | string[] | undefined>>();
+  const returnRoute = buildReturnRoute(pathname || '/', globalParams);
+  const returnRouteRef = useRef(returnRoute);
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    returnRouteRef.current = returnRoute;
+  }, [pathname, returnRoute]);
+
+  const { isOnline, reconnectGeneration } = useNetwork();
+  const [forcedUpdate, setForcedUpdate] = useState<AppVersionPolicy | null>(null);
+  const hasValidPolicyRef = useRef(false);
+  const inFlightVersionCheckRef = useRef(false);
+
+  const runVersionCheck = React.useCallback(async () => {
+    if (inFlightVersionCheckRef.current) return;
+    inFlightVersionCheckRef.current = true;
+    try {
+      const policy = await appVersionApi.checkMinimumVersion();
+      if (policy) {
+        hasValidPolicyRef.current = true;
+        setForcedUpdate(policy.updateRequired ? policy : null);
+      }
+    } catch {
+      // Retain retry eligibility on network/transient error
+    } finally {
+      inFlightVersionCheckRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubOutage = onServiceUnavailable(() => {
+      const currentPath = pathnameRef.current || '/';
+      if (currentPath !== '/service-unavailable' && currentPath !== '/update-required') {
+        setServiceOutageReturnRoute(returnRouteRef.current || currentPath);
+        router.replace('/service-unavailable' as never);
+      }
+    });
+    const unsubVersion = onVersionPolicyResolved((policy) => {
+      hasValidPolicyRef.current = true;
+      setForcedUpdate(policy.updateRequired ? policy : null);
+    });
+    return () => {
+      unsubOutage();
+      unsubVersion();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOnline && !hasValidPolicyRef.current) {
+      void runVersionCheck();
+    }
+  }, [isOnline, reconnectGeneration, runVersionCheck]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isOnline && !hasValidPolicyRef.current) {
+        void runVersionCheck();
+      }
+    });
+    return () => sub.remove();
+  }, [isOnline, runVersionCheck]);
+
+  useEffect(() => {
+    if (forcedUpdate?.updateRequired && pathname !== '/update-required') {
+      router.replace({
+        pathname: '/update-required',
+        params: {
+          minVersion: forcedUpdate.minSupportedVersion,
+          currentVersion: getInstalledAppVersion(),
+          storeUrl: forcedUpdate.storeUrl,
+        },
+      } as never);
+    }
+  }, [forcedUpdate, pathname]);
+
+  return null;
+}
+
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, padding: 32, justifyContent: 'center', gap: 16 }}>
@@ -262,13 +357,19 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <DiscoveryProvider>
-          <SessionRecoveryCoordinator />
-          <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false }} />
-        </DiscoveryProvider>
-      </AuthProvider>
+      <NetworkProvider>
+        <AuthProvider>
+          <AccessibilityProvider>
+            <DiscoveryProvider>
+              <OfflineBanner />
+              <AppServiceAndVersionGate />
+              <SessionRecoveryCoordinator />
+              <StatusBar style="dark" />
+              <Stack screenOptions={{ headerShown: false }} />
+            </DiscoveryProvider>
+          </AccessibilityProvider>
+        </AuthProvider>
+      </NetworkProvider>
     </SafeAreaProvider>
   );
 }

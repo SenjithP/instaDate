@@ -412,6 +412,9 @@ export const datesRepository = {
     if (!isDatabaseEnabled()) {
       const existing = mockDateInvites.get(dateId);
       if (!existing) return null;
+      if (existing.feedbacks.some((f) => f.userId === entry.userId)) {
+        return existing;
+      }
       const updated: DateInviteRecord = {
         ...existing,
         feedbacks: [...existing.feedbacks, entry],
@@ -421,8 +424,8 @@ export const datesRepository = {
       return updated;
     }
 
-    const doc = await DateInviteModel.findByIdAndUpdate(
-      dateId,
+    const doc = await DateInviteModel.findOneAndUpdate(
+      { _id: dateId, 'feedbacks.userId': { $ne: entry.userId } },
       { $push: { feedbacks: entry } },
       { new: true }
     ).lean();

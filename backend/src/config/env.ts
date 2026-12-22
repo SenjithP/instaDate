@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { isPublicHttpsUrl } from '../utils/publicUrl.js';
 
 const emptyToUndefined = (val: unknown) => {
   if (typeof val === 'string' && val.trim() === '') {
@@ -150,11 +151,25 @@ const envSchema = z
           message: 'CORS_ORIGINS must specify explicit allowed origins (not "*") when NODE_ENV=production',
         });
       }
-      if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(data.SOS_TRACKING_BASE_URL)) {
+      if (!isPublicHttpsUrl(data.SOS_TRACKING_BASE_URL, { requireOriginOnly: true })) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['SOS_TRACKING_BASE_URL'],
-          message: 'SOS_TRACKING_BASE_URL must not point to localhost when NODE_ENV=production',
+          message: 'SOS_TRACKING_BASE_URL must be a valid public HTTPS origin (no path/query/credentials) when NODE_ENV=production',
+        });
+      }
+      if (data.DIDIT_CALLBACK_URL && !isPublicHttpsUrl(data.DIDIT_CALLBACK_URL)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DIDIT_CALLBACK_URL'],
+          message: 'DIDIT_CALLBACK_URL must be a valid public HTTPS URL when NODE_ENV=production',
+        });
+      }
+      if (!isPublicHttpsUrl(data.DIDIT_API_BASE_URL, { requireOriginOnly: true })) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DIDIT_API_BASE_URL'],
+          message: 'DIDIT_API_BASE_URL must be a valid public HTTPS origin when NODE_ENV=production',
         });
       }
     }

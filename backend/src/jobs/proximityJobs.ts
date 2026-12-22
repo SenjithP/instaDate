@@ -10,13 +10,17 @@ import { getDiscoveryCacheKey } from '../modules/discovery/discovery.service.js'
 import { interestsRepository } from '../modules/interests/interests.repository.js';
 import { matchesRepository } from '../modules/matches/matches.repository.js';
 import { meetupsRepository } from '../modules/meetups/meetups.repository.js';
+import { appealService } from '../modules/safety/appeal.service.js';
+import { processPendingExports } from '../modules/exports/export.worker.js';
+import { processPendingAccountDeletions } from '../modules/settings/accountDeletion.worker.js';
 import { userRepository } from '../modules/users/user.repository.js';
 import { emitToMatch, emitToUser } from '../realtime/socket.js';
+import { shouldSendNotification } from '../services/notificationPreferences.service.js';
 import { sendExpoPushNotification } from '../services/pushNotifications.js';
 
-export async function runDiscoveryExpirySweep(_now = new Date()) {
+export async function runDiscoveryExpirySweep(now = new Date()) {
   const { expiredUserIds, warned10MinUserIds } =
-    await discoveryRepository.expireAndWarnSessions();
+    await discoveryRepository.expireAndWarnSessions(now);
 
   for (const userId of warned10MinUserIds) {
     emitToUser(userId, 'discovery_expiring_soon', {
@@ -152,7 +156,10 @@ export async function runMeetupCheckinSweep(
             }
             if (!cur.reminderPushDeliveredAt) {
               const targetUser = await userRepository.getPushNotificationTarget(uid).catch(() => null);
-              if (targetUser?.notificationsEnabled && targetUser.pushToken) {
+              if (
+                targetUser?.notificationsEnabled &&
+                shouldSendNotification(targetUser, 'safety_reminder', { now })
+              ) {
                 const pushClaimed = await meetupsRepository.claimParticipantReminderPush(
                   meetup.id,
                   uid,
@@ -326,6 +333,9 @@ export async function runAllProximityJobs(now = new Date()) {
       runMeetupCheckinSweep(now, { responseWindowMs: DEFAULT_CHECKIN_RESPONSE_WINDOW_MS })
     ),
     runSweep(id, 'proposals', () => expireStaleProposals(now)),
+    runSweep(id, 'appeals', () => appealService.reconcilePendingReportSync(now)),
+    runSweep(id, 'exports', () => processPendingExports()),
+    runSweep(id, 'account_deletions', () => processPendingAccountDeletions(now)),
   ] as const;
   await Promise.allSettled(tasks);
   const [, discovery, interests, locationShares, checkins, expiredProposals] = await Promise.all(tasks);

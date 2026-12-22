@@ -116,7 +116,12 @@ export default function PlanDateRoute() {
     const t = setTimeout(() => {
       void loadSpotsOrMatches();
     }, 0);
-    return () => { clearTimeout(t); spotRequest.current++; };
+    return () => {
+      clearTimeout(t);
+      // Intentionally increment to invalidate any pending request on unmount
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      spotRequest.current++;
+    };
   }, [loadSpotsOrMatches]);
 
   const handleReviewProposal = () => {
@@ -366,7 +371,11 @@ export default function PlanDateRoute() {
                       selected={selectedTime === time}
                       onPress={() => {
                         if (disabled) return;
-                        mode === 'NOW' ? setNowTime(time) : setLaterTime(time);
+                        if (mode === 'NOW') {
+                          setNowTime(time);
+                        } else {
+                          setLaterTime(time);
+                        }
                       }}
                       style={styles.timeChip}
                       disabled={disabled}

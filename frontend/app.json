@@ -15,7 +15,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.instaDate.app",
-      "googleServicesFile": "./GoogleService-Info.plist"
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "location"
+        ]
+      }
     },
     "android": {
       "package": "com.instaDate.app",
@@ -46,7 +51,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow MeetNow to use your location to show people free for instant dates near you."
+          "locationWhenInUsePermission": "Allow MeetNow to use your location to show people free for instant dates near you.",
+          "locationAlwaysAndWhenInUsePermission": "Allow MeetNow to update your Live discovery location in the background during an active 90-minute Live session.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       "expo-notifications",
@@ -55,7 +64,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.876306560009-3gtu30nnl9ku50je0avbughc9od6pgoe"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "router": {

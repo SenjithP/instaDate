@@ -18,6 +18,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useAccessibility } from '../providers/AccessibilityProvider';
 import { colors, fonts, layout } from '../theme/tokens';
 
 interface PrimaryGradientButtonProps {
@@ -39,7 +40,14 @@ export function PrimaryGradientButton({
   accessibilityLabel,
   testID,
 }: PrimaryGradientButtonProps) {
-  const reducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
+  const {
+    reducedMotion: userReducedMotion,
+    textScale,
+    highContrast,
+    hapticsEnabled,
+  } = useAccessibility();
+  const reducedMotion = Boolean(systemReducedMotion || userReducedMotion);
   const scale = useSharedValue(1);
   const shimmerX = useSharedValue(-160);
 
@@ -103,7 +111,14 @@ export function PrimaryGradientButton({
   return (
     <Animated.View style={[styles.wrapper, animatedStyle]}>
       <Pressable
-        onPress={onPress}
+        onPress={() => {
+          if (hapticsEnabled && Platform.OS !== 'web') {
+            void import('expo-haptics')
+              .then((Haptics) => Haptics.selectionAsync())
+              .catch(() => {});
+          }
+          onPress();
+        }}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         disabled={isActuallyDisabled}
@@ -111,7 +126,11 @@ export function PrimaryGradientButton({
         accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ disabled: isActuallyDisabled, busy: isLoading }}
         testID={testID}
-        style={[styles.pressable, isMuted && styles.muted]}
+        style={[
+          styles.pressable,
+          highContrast && { borderWidth: 2, borderColor: colors.white },
+          isMuted && styles.muted,
+        ]}
       >
         <LinearGradient
           colors={gradientColors}
@@ -135,7 +154,10 @@ export function PrimaryGradientButton({
           {isLoading ? (
             <ActivityIndicator color={colors.white} size="small" />
           ) : (
-            <Text style={styles.label} maxFontSizeMultiplier={1.2}>
+            <Text
+              style={[styles.label, { fontSize: Math.round(16 * textScale) }]}
+              maxFontSizeMultiplier={1.2}
+            >
               {label}
             </Text>
           )}

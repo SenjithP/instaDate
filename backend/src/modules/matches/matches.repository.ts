@@ -18,6 +18,8 @@ export interface MatchRecord {
   confirmedAt?: Date;
   firstMessageSentAt?: Date;
   unmatchedBy?: string;
+  unmatchReason?: string;
+  unmatchedAt?: Date;
   locationConsent?: Record<string, boolean>;
   locationShareExpiresAt?: Date;
   createdAt: Date;
@@ -323,7 +325,7 @@ export const matchesRepository = {
     );
   },
 
-  async unmatch(matchId: string, userId: string): Promise<MatchRecord | null> {
+  async unmatch(matchId: string, userId: string, reason?: string): Promise<MatchRecord | null> {
     const now = new Date();
     if (!isDatabaseEnabled()) {
       const existing = mockMatches.get(matchId);
@@ -332,6 +334,8 @@ export const matchesRepository = {
         ...existing,
         status: 'UNMATCHED',
         unmatchedBy: userId,
+        ...(reason ? { unmatchReason: reason } : {}),
+        unmatchedAt: now,
         locationConsent: {},
         updatedAt: now,
       };
@@ -350,6 +354,8 @@ export const matchesRepository = {
         $set: {
           status: 'UNMATCHED',
           unmatchedBy: userId,
+          ...(reason ? { unmatchReason: reason } : {}),
+          unmatchedAt: now,
           locationConsent: {},
         },
         $unset: { locationShareExpiresAt: 1 },

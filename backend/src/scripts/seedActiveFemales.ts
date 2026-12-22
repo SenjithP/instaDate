@@ -4,6 +4,7 @@ import { EmergencyContactModel } from '../modules/emergencyContact/emergencyCont
 import { UserLiveLocationModel } from '../modules/radar/radar.model.js';
 import { encodeGeohash } from '../modules/radar/radar.service.js';
 import { UserModel } from '../modules/users/user.model.js';
+import { assertSafeSeedDatabaseTarget } from './seedGuard.js';
 
 const ACTIVE_FEMALES = [
   { name: 'Riya Kapoor', occupation: 'UX Designer', vibe: 'Coffee now', distMeters: 240, angleDeg: 15 },
@@ -43,6 +44,7 @@ function offsetLatLng(
 }
 
 async function run() {
+  assertSafeSeedDatabaseTarget('seedActiveFemales');
   await connectDatabase();
 
   const realUser = await UserModel.findOne({
@@ -67,9 +69,7 @@ async function run() {
     }
   }
 
-  console.log(
-    `Seeding 10 active female profiles on Discovery/Radar around lat=${centerLat}, lng=${centerLng} (user=${realUser?.displayName ?? 'default'})`
-  );
+  console.log('Seeding 10 active female development profiles on Discovery/Radar');
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 12 * 60 * 60 * 1000);

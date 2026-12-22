@@ -196,11 +196,21 @@ test('Phase 10 E2E: Plan Date -> Review -> Pending -> Counter -> Accept -> Confi
     await expect(page.getByTestId('proposal-review-card')).toBeVisible();
     await page.getByLabel('Send invite').click({ force: true });
     await expect(page.getByTestId('proposal-sent-state')).toBeVisible();
+    // Proposer opens chat so real-time decline transitions proposer to Declined outcome too
+    await page.goto(`/chat/${encodeURIComponent(matchId)}`);
+    await expect(page.getByPlaceholder('Type a message...')).toBeVisible();
 
     await pageB.goto(`/chat/${encodeURIComponent(matchId)}`);
     await expect(pageB.getByTestId('chat-invite-banner')).toBeVisible();
     await pageB.getByTestId('chat-invite-decline').click();
     await expect(pageB.getByTestId('date-outcome-title')).toHaveText('Invitation declined');
+
+    // Proposer (User A) also sees declined outcome and retains active chat & empty upcoming dates
+    await expect(page.getByTestId('date-outcome-title')).toHaveText('Invitation declined');
+    await page.goto('/upcoming-dates');
+    await expect(page.getByTestId('upcoming-dates-empty')).toBeVisible();
+    await page.goto(`/chat/${encodeURIComponent(matchId)}`);
+    await expect(page.getByPlaceholder('Type a message...')).toBeVisible();
   } finally {
     await contextB.close();
     const cleanupConn = await mongoose.createConnection(getMongoUri()).asPromise();

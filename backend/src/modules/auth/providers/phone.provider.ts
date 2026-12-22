@@ -43,26 +43,30 @@ class TwilioPhoneProvider implements PhoneOtpProvider {
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      logger.error(
-        { status: response.status, body: text },
-        'Twilio SMS delivery failed'
-      );
-
+      let providerErrorCode: number | string | undefined;
       let twilioDetail = '';
-      if (!env.isProduction && text) {
+      if (text) {
         try {
           const parsed = JSON.parse(text) as {
             code?: number;
             message?: string;
-            more_info?: string;
           };
-          if (parsed.message) {
+          providerErrorCode = parsed.code;
+          if (!env.isProduction && parsed.message) {
             twilioDetail = ` (${parsed.code ?? response.status}: ${parsed.message})`;
           }
         } catch {
           // Ignore non-JSON error body
         }
       }
+      logger.error(
+        {
+          status: response.status,
+          providerErrorCode,
+          providerRequestId: response.headers.get('twilio-request-id') ?? undefined,
+        },
+        'Twilio SMS delivery failed'
+      );
 
       throw new ServiceUnavailableError(
         `Failed to deliver SMS verification code${twilioDetail}`,

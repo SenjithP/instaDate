@@ -68,24 +68,34 @@ class MetaCloudWhatsAppProvider implements WhatsAppOtpProvider {
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      logger.error(
-        { status: response.status, body: text },
-        'WhatsApp Cloud API delivery failed'
-      );
-
+      let providerErrorCode: number | undefined;
+      let providerErrorSubcode: number | undefined;
+      let fbTraceId: string | undefined;
       let metaDetail = '';
-      if (!env.isProduction && text) {
+      if (text) {
         try {
           const parsed = JSON.parse(text) as {
-            error?: { code?: number; message?: string };
+            error?: { code?: number; error_subcode?: number; fbtrace_id?: string; message?: string };
           };
-          if (parsed.error?.message) {
+          providerErrorCode = parsed.error?.code;
+          providerErrorSubcode = parsed.error?.error_subcode;
+          fbTraceId = parsed.error?.fbtrace_id;
+          if (!env.isProduction && parsed.error?.message) {
             metaDetail = ` (${parsed.error.code ?? response.status}: ${parsed.error.message})`;
           }
         } catch {
           // Ignore non-JSON error body
         }
       }
+      logger.error(
+        {
+          status: response.status,
+          providerErrorCode,
+          providerErrorSubcode,
+          providerRequestId: response.headers.get('x-fb-request-id') ?? fbTraceId,
+        },
+        'WhatsApp Cloud API delivery failed'
+      );
 
       throw new ServiceUnavailableError(
         `Failed to deliver WhatsApp verification code${metaDetail}`,

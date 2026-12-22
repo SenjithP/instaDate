@@ -3,6 +3,7 @@ import { authStorage } from './authStorage';
 import { draftStorage } from './draftStorage';
 import { updateSocketToken } from './socketClient';
 import { router } from 'expo-router';
+import { notifyServiceUnavailable } from './serviceHealth';
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -194,12 +195,17 @@ export async function apiRequest<T>(
 
   let response = await performFetch(accessToken);
 
+  const shouldNotifyOutage = !path.startsWith('/api/v1/auth/');
+
   if (authenticated && response.status === 401) {
     const refreshResult = await tryRefreshAccessToken();
     if (refreshResult.status === 'REFRESHED') {
       response = await performFetch(refreshResult.accessToken);
     } else if (refreshResult.status === 'TRANSIENT_ERROR') {
       // Preserve tokens and drafts on offline/timeout/5xx refresh failure
+      if (refreshResult.error.status === 503 && shouldNotifyOutage) {
+        notifyServiceUnavailable();
+      }
       throw refreshResult.error;
     } else {
       // Terminal session expiry - preserve eligible drafts, mark recovery pending,
@@ -224,6 +230,9 @@ export async function apiRequest<T>(
     parsed = JSON.parse(rawText) as ApiEnvelope<T>;
     if (!parsed || typeof parsed !== "object") throw new Error("Invalid envelope");
   } catch {
+    if (response.status === 503 && shouldNotifyOutage) {
+      notifyServiceUnavailable();
+    }
     throw new ApiError(
       'Something went wrong on our end. Please try again in a moment.',
       response.status,
@@ -232,6 +241,9 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || !parsed.success || parsed.data === undefined) {
+    if (response.status === 503 && shouldNotifyOutage) {
+      notifyServiceUnavailable();
+    }
     let message = parsed.error?.message || 'Something went wrong. Please try again.';
     if (
       parsed.error?.code === 'VALIDATION_ERROR' &&

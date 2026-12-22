@@ -72,6 +72,10 @@ export function authGuard(req: Request, _res: Response, next: NextFunction): voi
       }
 
       const authUser = await userRepository.findById(decoded.sub);
+      if (!authUser || !authUser.isActive || authUser.deletedAt) {
+        next(new UnauthorizedError('Account has been deleted or disabled', 'ACCOUNT_DELETED'));
+        return;
+      }
       if (authUser?.isUnderageBlocked) {
         const fullPath = `${req.baseUrl}${req.path}`;
         const isAllowedUnderageRoute =

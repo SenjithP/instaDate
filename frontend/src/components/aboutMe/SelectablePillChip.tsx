@@ -8,6 +8,7 @@ import Animated, {
   withSequence,
   withSpring,
 } from 'react-native-reanimated';
+import { useAccessibility } from '../../providers/AccessibilityProvider';
 import { colors, fonts, layout } from '../../theme/tokens';
 
 interface SelectablePillChipProps {
@@ -27,7 +28,13 @@ export function SelectablePillChip({
   fullWidth = false,
   style,
 }: SelectablePillChipProps) {
-  const reducedMotion = useReducedMotion();
+  const systemReducedMotion = useReducedMotion();
+  const {
+    reducedMotion: userReducedMotion,
+    textScale,
+    highContrast,
+  } = useAccessibility();
+  const reducedMotion = Boolean(systemReducedMotion || userReducedMotion);
   const scale = useSharedValue(1);
   const wasSelectedRef = useRef(selected);
 
@@ -72,6 +79,7 @@ export function SelectablePillChip({
         style={[
           styles.chip,
           selected ? styles.chipSelectedShadow : styles.chipUnselected,
+          highContrast && { borderWidth: 2, borderColor: colors.brandPrimary },
           disabled && !selected && styles.chipDisabled,
         ]}
       >
@@ -82,12 +90,18 @@ export function SelectablePillChip({
             end={{ x: 1, y: 0.5 }}
             style={styles.selectedGradient}
           >
-            <Text style={styles.textSelected} maxFontSizeMultiplier={1.2}>
+            <Text
+              style={[styles.textSelected, { fontSize: Math.round(13.5 * textScale) }]}
+              maxFontSizeMultiplier={1.2}
+            >
               {label}
             </Text>
           </LinearGradient>
         ) : (
-          <Text style={styles.textUnselected} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={[styles.textUnselected, { fontSize: Math.round(13.5 * textScale) }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {label}
           </Text>
         )}

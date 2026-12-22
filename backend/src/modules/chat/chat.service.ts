@@ -1,4 +1,5 @@
 import { emitToMatch, emitToUser } from '../../realtime/socket.js';
+import { shouldSendNotification } from '../../services/notificationPreferences.service.js';
 import { sendExpoPushNotification } from '../../services/pushNotifications.js';
 import { datePlanRepository } from '../dates/datePlan.repository.js';
 import { matchesRepository } from '../matches/matches.repository.js';
@@ -180,15 +181,12 @@ export const chatService = {
     emitToMatch(matchId, 'new_message', payload);
     emitToUser(peerId, 'new_message', payload);
 
-    const mutedMatchIds = peer?.settings?.notifications?.mutedMatchIds ?? [];
-    const isMuted = mutedMatchIds.includes(matchId);
-
-    if (peer?.pushToken && peer.settings?.notifications?.messages !== false && !isMuted) {
+    if (shouldSendNotification(peer, 'messages', { matchId })) {
       void sendExpoPushNotification({
-        pushToken: peer.pushToken,
+        pushToken: peer!.pushToken!,
         title: senderName,
         body: message.text,
-        data: { matchId, senderId: userId },
+        data: { matchId, senderId: userId, messageId: message.id },
       });
     }
 

@@ -4,7 +4,9 @@ import { logger } from './logger.js';
 
 let connected = false;
 
-export async function connectDatabase(): Promise<void> {
+export async function connectDatabase(
+  options: { readOnly?: boolean } = {}
+): Promise<void> {
   if (!env.MONGODB_URI) {
     logger.warn(
       'MONGODB_URI is not set; running with in-memory dev store (AUTH_MOCK_MODE=true)'
@@ -12,7 +14,11 @@ export async function connectDatabase(): Promise<void> {
     return;
   }
 
-  mongoose.set('autoIndex', !env.isProduction);
+  const readOnly = Boolean(options.readOnly);
+  const allowAutoSchema = !readOnly && !env.isProduction;
+
+  mongoose.set('autoIndex', allowAutoSchema);
+  mongoose.set('autoCreate', allowAutoSchema);
   mongoose.set('strictQuery', true);
 
   mongoose.connection.on('connected', () => {
@@ -30,6 +36,8 @@ export async function connectDatabase(): Promise<void> {
   });
 
   await mongoose.connect(env.MONGODB_URI, {
+    autoIndex: allowAutoSchema,
+    autoCreate: allowAutoSchema,
     maxPoolSize: env.MONGODB_MAX_POOL_SIZE,
     minPoolSize: env.MONGODB_MIN_POOL_SIZE,
     serverSelectionTimeoutMS: 5000,

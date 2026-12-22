@@ -24,6 +24,7 @@ export function redactUrlForLog(rawUrl: string | undefined): string | undefined 
   let sanitized = rawUrl
     .replace(/(\/sos\/live\/)([^/?#]+)/gi, '$1[REDACTED]')
     .replace(/(\/share-date\/)([^/?#]+)/gi, '$1[REDACTED]')
+    .replace(/(\/safety\/share\/)([^/?#]+)/gi, '$1[REDACTED]')
     .replace(/(\/emergency-contact\/confirm\/)([^/?#]+)/gi, '$1[REDACTED]')
     .replace(/(\/trusted-contacts\/confirm\/)([^/?#]+)/gi, '$1[REDACTED]');
 

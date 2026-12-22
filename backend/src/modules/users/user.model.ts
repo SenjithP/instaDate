@@ -82,6 +82,9 @@ const userSchema = new Schema(
     photoVerifiedAt: {
       type: Date,
     },
+    verifiedPrimaryPhotoId: {
+      type: String,
+    },
     isAgeVerified: {
       type: Boolean,
       default: false,
@@ -173,6 +176,24 @@ const userSchema = new Schema(
       type: String,
       trim: true,
     },
+    accountDeletion: {
+      type: new Schema(
+        {
+          status: {
+            type: String,
+            enum: ['ACTIVE', 'PENDING_DELETION', 'PURGED'],
+            default: 'ACTIVE',
+          },
+          requestedAt: { type: Date },
+          purgeAfterAt: { type: Date },
+          exitReason: { type: String, trim: true },
+          pendingMediaCleanup: { type: [String], default: [] },
+          cleanupAttempts: { type: Number, default: 0 },
+          nextCleanupAttemptAt: { type: Date },
+        },
+        { _id: false }
+      ),
+    },
     settings: {
       type: new Schema(
         {
@@ -180,12 +201,38 @@ const userSchema = new Schema(
             matches: { type: Boolean, default: true },
             invites: { type: Boolean, default: true },
             messages: { type: Boolean, default: true },
+            promotions: { type: Boolean, default: false },
             mutedMatchIds: { type: [String], default: [] },
+            quietHours: {
+              enabled: { type: Boolean, default: false },
+              startHour: { type: Number, default: 22, min: 0, max: 23 },
+              startMinute: { type: Number, default: 0, min: 0, max: 59 },
+              endHour: { type: Number, default: 7, min: 0, max: 23 },
+              endMinute: { type: Number, default: 0, min: 0, max: 59 },
+              timezone: { type: String, default: 'UTC', trim: true },
+            },
           },
           privacy: {
             hideAge: { type: Boolean, default: false },
             hideDistance: { type: Boolean, default: false },
             incognito: { type: Boolean, default: false },
+            invisibleMode: { type: Boolean, default: false },
+            visibility: {
+              type: String,
+              enum: ['public', 'contacts-only', 'hidden'],
+              default: 'public',
+            },
+            showLastActive: { type: Boolean, default: false },
+          },
+          accessibility: {
+            reducedMotion: { type: Boolean, default: false },
+            textSize: {
+              type: String,
+              enum: ['small', 'medium', 'large'],
+              default: 'medium',
+            },
+            highContrast: { type: Boolean, default: false },
+            hapticsEnabled: { type: Boolean, default: true },
           },
           verifiedOnly: { type: Boolean, default: false },
           womenFirstOnly: { type: Boolean, default: false },
@@ -229,22 +276,22 @@ const userSchema = new Schema(
                 },
                 drinking: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Never', 'Socially', 'Regularly', 'Sober'],
                 },
                 smoking: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Non-smoker', 'Social smoker', 'Smoker', 'Trying to quit'],
                 },
                 workout: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Every day', 'Often', 'Sometimes', 'Never'],
                 },
                 pets: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Dog', 'Cat', 'Both', 'Other pets', 'Pet-free', 'Want pets'],
                 },
                 diet: {
@@ -255,12 +302,12 @@ const userSchema = new Schema(
                   type: String,
                   enum: ['Introvert', 'Extrovert', 'Ambivert'],
                 },
-                occupation: { type: String, required: true, trim: true },
-                livesIn: { type: String, required: true, trim: true },
+                occupation: { type: String, required: false, trim: true },
+                livesIn: { type: String, required: false, trim: true },
                 languages: {
                   type: [String],
-                  required: true,
-                  default: [],
+                  required: false,
+                  default: undefined,
                 },
               },
               { _id: false }
@@ -272,7 +319,7 @@ const userSchema = new Schema(
               {
                 idealFirstDate: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: [
                     'Coffee',
                     'Walk',
@@ -284,37 +331,37 @@ const userSchema = new Schema(
                 },
                 bestTimeOfDay: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Morning', 'Afternoon', 'Evening', 'Late night'],
                 },
                 budgetVibe: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Chill', 'Nice', 'Treat'],
                 },
                 travelDistance: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Under 2 km', '2-5 km', '5-10 km', 'Any distance'],
                 },
                 whoPays: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ["I'll pay", 'Split it', 'Take turns', 'Open to talk'],
                 },
                 meetingPlace: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Public place', 'Casual spot', 'Outdoors', 'Open to ideas'],
                 },
                 readyWithin: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['30 min', '1 hour', 'Tonight', 'This week'],
                 },
-                perfectFirstDate: { type: String, required: true, trim: true },
-                goToDateSpot: { type: String, required: true, trim: true },
-                winMeOver: { type: String, required: true, trim: true },
+                perfectFirstDate: { type: String, required: false, trim: true },
+                goToDateSpot: { type: String, required: false, trim: true },
+                winMeOver: { type: String, required: false, trim: true },
               },
               { _id: false }
             ),
@@ -325,7 +372,7 @@ const userSchema = new Schema(
               {
                 topics: {
                   type: [String],
-                  required: true,
+                  required: false,
                   enum: [
                     'Movies',
                     'Music',
@@ -340,26 +387,26 @@ const userSchema = new Schema(
                     'Art',
                     'Memes',
                   ],
-                  default: [],
+                  default: undefined,
                 },
                 chatPreference: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Quick replies', 'Deep talks', 'Voice notes', 'Video first'],
                 },
                 replySpeed: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Instantly', 'Within an hour', 'Same day', 'Whenever'],
                 },
                 humor: {
                   type: String,
-                  required: true,
+                  required: false,
                   enum: ['Dry', 'Silly', 'Sarcastic', 'Wholesome'],
                 },
-                askMeAbout: { type: String, required: true, trim: true },
-                debateMeOn: { type: String, required: true, trim: true },
-                talkForHoursAbout: { type: String, required: true, trim: true },
+                askMeAbout: { type: String, required: false, trim: true },
+                debateMeOn: { type: String, required: false, trim: true },
+                talkForHoursAbout: { type: String, required: false, trim: true },
               },
               { _id: false }
             ),

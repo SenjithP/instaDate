@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { createRateLimiters } from '../middlewares/rateLimiter.js';
 import { createAuthRouter } from '../modules/auth/auth.routes.js';
+import { createAppVersionRouter } from '../modules/appVersion/appVersion.routes.js';
 import { createChatRouter } from '../modules/chat/chat.routes.js';
 import { createDatesRouter } from '../modules/dates/dates.routes.js';
 import { createDiscoverRouter } from '../modules/discover/discover.routes.js';
 import { createDiscoveryRouter } from '../modules/discovery/discovery.routes.js';
 import { createEmergencyContactRouter } from '../modules/emergencyContact/emergencyContact.routes.js';
+import { createExportsRouter } from '../modules/exports/export.routes.js';
 import { createInterestsRouter } from '../modules/interests/interests.routes.js';
 import { createMatchesRouter } from '../modules/matches/matches.routes.js';
 import { createMeetupsRouter } from '../modules/meetups/meetups.routes.js';
@@ -48,7 +50,9 @@ export function createApiV1Router(): Router {
   router.use('/premium', createPremiumRouter());
   router.use('/safety', createSafetyRouter());
   router.use('/settings', createSettingsRouter());
+  router.use('/exports', createExportsRouter());
   router.use('/support', createSupportRouter());
+  router.use('/app-version', createAppVersionRouter());
 
   return router;
 }

@@ -110,18 +110,30 @@ export const dateCheckInSchema = z.object({
   status: z.enum(['GOING_GREAT', 'NEED_A_CALL', 'SOS']),
 });
 
-export const dateFeedbackSchema = z.object({
-  wouldMeetAgain: z.boolean(),
-  vibeRating: z
-    .string()
-    .transform((v) => sanitizePromptText(v))
-    .pipe(z.string().min(2).max(60)),
-  notes: z
-    .string()
-    .transform((v) => sanitizePromptText(v))
-    .pipe(z.string().max(400))
-    .optional(),
-});
+export const dateFeedbackSchema = z
+  .object({
+    meetAgain: z.enum(['YES', 'MAYBE', 'NO']).optional(),
+    wouldMeetAgain: z.boolean().optional(),
+    respectful: z.boolean().optional(),
+    vibeRating: z
+      .string()
+      .transform((v) => sanitizePromptText(v))
+      .pipe(z.string().min(2).max(60))
+      .optional(),
+    notes: z
+      .string()
+      .transform((v) => sanitizePromptText(v))
+      .pipe(z.string().max(400))
+      .optional(),
+  })
+  .refine(
+    (v) => v.meetAgain !== undefined || v.wouldMeetAgain !== undefined,
+    { message: 'Please indicate whether you would meet again', path: ['meetAgain'] }
+  )
+  .refine(
+    (v) => v.respectful !== undefined || v.vibeRating !== undefined,
+    { message: 'Please answer the respectful feedback question', path: ['respectful'] }
+  );
 
 export const arrivalStatusSchema = z.object({
   status: z.enum(['NONE', 'EN_ROUTE', 'ARRIVED', 'CANCELLED']),

@@ -22,13 +22,18 @@ export function createHealthRouter(): Router {
       cache.checkHealth(),
     ]);
 
-    const ready = dbStatus !== 'down';
+    const cacheRequiredDown = Boolean(env.REDIS_URL) && cacheStatus !== 'redis+l1';
+    const ready = dbStatus !== 'down' && !cacheRequiredDown;
     res.status(ready ? 200 : 503).json({
       status: ready ? 'ready' : 'degraded',
       mockMode: env.isMockMode,
       dependencies: {
         database: dbStatus,
         cache: cacheStatus,
+      },
+      mandatoryDependencies: {
+        database: dbStatus !== 'down' ? 'ok' : 'down',
+        cache: env.REDIS_URL ? (cacheStatus === 'redis+l1' ? 'ok' : 'down') : 'optional_in_memory',
       },
       timestamp: new Date().toISOString(),
     });

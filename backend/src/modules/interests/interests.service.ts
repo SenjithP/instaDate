@@ -1,4 +1,6 @@
 import { emitToUser } from '../../realtime/socket.js';
+import { shouldSendNotification } from '../../services/notificationPreferences.service.js';
+import { sendExpoPushNotification } from '../../services/pushNotifications.js';
 import {
   BadRequestError,
   ConflictError,
@@ -326,8 +328,10 @@ export const interestsService = {
     const icebreakers = buildIcebreakers(fromUser, toUser!);
     const sharedInterests = getSharedInterests(fromUser, toUser!);
 
+    const matchNotificationId = `match:${match.id}`;
     const matchPayload = {
       matchId: match.id,
+      notificationId: matchNotificationId,
       icebreakers,
       sharedInterests,
     };
@@ -341,6 +345,32 @@ export const interestsService = {
         ...matchPayload,
         partnerUserId: interest.fromUserId,
       });
+      if (shouldSendNotification(fromUser, 'matches', { matchId: match.id })) {
+        void sendExpoPushNotification({
+          pushToken: fromUser!.pushToken!,
+          title: "It's a Match!",
+          body: `You matched with ${toUser?.displayName ?? 'someone nearby'}.`,
+          data: {
+            matchId: match.id,
+            notificationId: matchNotificationId,
+            partnerUserId: responderId,
+            notificationType: 'MATCH_CREATED',
+          },
+        });
+      }
+      if (shouldSendNotification(toUser, 'matches', { matchId: match.id })) {
+        void sendExpoPushNotification({
+          pushToken: toUser!.pushToken!,
+          title: "It's a Match!",
+          body: `You matched with ${fromUser?.displayName ?? 'someone nearby'}.`,
+          data: {
+            matchId: match.id,
+            notificationId: matchNotificationId,
+            partnerUserId: interest.fromUserId,
+            notificationType: 'MATCH_CREATED',
+          },
+        });
+      }
     }
 
     return {

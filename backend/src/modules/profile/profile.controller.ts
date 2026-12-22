@@ -24,6 +24,14 @@ export const profileController = {
     res.status(200).json({ success: true, data: signaturePayload });
   },
 
+  async cleanupAbandonedMedia(req: Request, res: Response): Promise<void> {
+    const result = await profileService.cleanupAbandonedMedia(
+      req.auth!.userId,
+      req.body.publicIds
+    );
+    res.status(200).json({ success: true, data: result });
+  },
+
   async saveMediaAndPrompts(req: Request, res: Response): Promise<void> {
     const user = await profileService.saveMediaAndPrompts(
       req.auth!.userId,

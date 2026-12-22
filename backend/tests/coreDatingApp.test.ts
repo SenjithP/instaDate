@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { matchesRepository } from '../src/modules/matches/matches.repository.js';
+import { datePlanRepository } from '../src/modules/dates/datePlan.repository.js';
 import {
   resetPlaceValidatorForTests,
   resetPlacesServiceForTests,
@@ -437,6 +438,11 @@ describe('Core Dating App Modules A–E Suite', () => {
     assert.equal(checkInRes.status, 200);
     assert.equal((checkInRes.json.data as { urgent: boolean }).urgent, false);
 
+    const planForFeedback = await datePlanRepository.findByLegacySource('dateinvites', dateId);
+    if (planForFeedback) {
+      await datePlanRepository.updatePlan(planForFeedback.id, { status: 'COMPLETED' });
+    }
+
     const fbRes = await requestJson(`/api/v1/dates/${dateId}/feedback`, {
       method: 'POST',
       token: alice.token,
@@ -599,9 +605,18 @@ describe('Core Dating App Modules A–E Suite', () => {
     assert.equal(settingsRes.status, 200);
     assert.equal((settingsRes.json.data as { isPaused: boolean }).isPaused, true);
 
+    const reauthDelRes = await requestJson('/api/v1/auth/reauthenticate', {
+      method: 'POST',
+      token: userA.token,
+      body: { action: 'DELETE_ACCOUNT', password: 'Password123!' },
+    });
+    assert.equal(reauthDelRes.status, 200);
+    const reauthToken = (reauthDelRes.json.data as { reauthToken: string }).reauthToken;
+
     const deleteRes = await requestJson('/api/v1/settings/account', {
       method: 'DELETE',
       token: userA.token,
+      body: { reauthToken },
     });
     assert.equal(deleteRes.status, 200);
     assert.equal((deleteRes.json.data as { deleted: boolean }).deleted, true);

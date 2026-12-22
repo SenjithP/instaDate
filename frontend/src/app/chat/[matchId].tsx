@@ -415,7 +415,7 @@ export default function ChatRoomRoute() {
       mounted = false;
       cleanup?.();
     };
-  }, [matchId, user?.id]);
+  }, [matchId, user?.id, peerName]);
 
   const emitTypingStatus = (isTyping: boolean) => {
     if (!matchId || !socketRef.current) return;

@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -26,7 +27,7 @@ import {
   type LetsChatAboutDetails,
   type LetsChatAboutDraft,
 } from '../../schemas/mediaPromptsSchema';
-import { colors } from '../../theme/tokens';
+import { colors, fonts } from '../../theme/tokens';
 import { MediaPromptsBackground } from '../MediaPromptsBackground';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
 import { BackArrowIcon } from '../aboutMe/AboutMeIcons';
@@ -92,10 +93,8 @@ export function LetsChatFlowModal({
     });
   };
 
-  const isStep1Valid = draft.topics.length >= 1 && draft.topics.length <= 5;
-  const isStep2Valid = Boolean(
-    draft.chatPreference && draft.replySpeed && draft.humor
-  );
+  const isStep1Valid = draft.topics.length <= 5;
+  const isStep2Valid = true;
   const isStep3Valid = useMemo(
     () => letsChatAboutDetailsSchema.safeParse(draft).success,
     [draft]
@@ -252,6 +251,15 @@ export function LetsChatFlowModal({
                 isDisabledStyle={!isCurrentStepValid}
                 disabled={!isCurrentStepValid}
               />
+              <Pressable
+                onPress={onClose}
+                testID="lets-chat-skip-btn"
+                style={{ alignItems: 'center', paddingVertical: 10 }}
+              >
+                <Text style={{ fontFamily: fonts.semiBold, fontSize: 13, color: colors.brandPrimary }}>
+                  Skip
+                </Text>
+              </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>

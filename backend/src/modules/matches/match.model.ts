@@ -32,6 +32,13 @@ const matchSchema = new Schema(
     unmatchedBy: {
       type: String,
     },
+    unmatchReason: {
+      type: String,
+      trim: true,
+    },
+    unmatchedAt: {
+      type: Date,
+    },
     locationConsent: {
       type: Map,
       of: Boolean,

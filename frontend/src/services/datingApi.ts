@@ -366,9 +366,21 @@ export const datingApi = {
 
   async submitDateFeedback(
     dateId: string,
-    input: { wouldMeetAgain: boolean; vibeRating: string; notes?: string }
+    input: {
+      meetAgain?: 'YES' | 'MAYBE' | 'NO';
+      wouldMeetAgain?: boolean;
+      respectful?: boolean;
+      vibeRating?: string;
+      notes?: string;
+    }
   ) {
-    return apiRequest<{ recorded: boolean }>(
+    return apiRequest<{
+      recorded: boolean;
+      dateKey?: string;
+      meetAgain?: 'YES' | 'MAYBE' | 'NO';
+      wouldMeetAgain?: boolean;
+      respectful?: boolean;
+    }>(
       `/api/v1/dates/${encodeURIComponent(dateId)}/feedback`,
       {
         method: 'POST',
@@ -376,6 +388,31 @@ export const datingApi = {
         body: input,
       }
     );
+  },
+
+  async getDateHistory() {
+    return apiRequest<
+      {
+        planId: string;
+        dateId: string;
+        matchId: string;
+        matchStatus: string | null;
+        peerUserId: string;
+        peerName: string;
+        spotName: string;
+        activity: string;
+        budgetTier: string;
+        scheduledFor: string;
+        scheduledTime: string;
+        status: 'COMPLETED' | 'CANCELLED' | 'EXPIRED' | 'NO_SHOW';
+        myFeedbackSubmitted: boolean;
+        canLeaveFeedback: boolean;
+        canReport: boolean;
+      }[]
+    >('/api/v1/dates/history', {
+      method: 'GET',
+      authenticated: true,
+    });
   },
 
   async updateArrivalStatus(
@@ -526,15 +563,40 @@ export const datingApi = {
 
   // Module D & E: Edit Profile, Settings & Safety
   async editProfile(input: {
+    displayName?: string;
+    gender?: string;
+    showGenderOnProfile?: boolean;
+    interestedIn?: string;
     media?: MediaItemPayload[];
-    about_me?: AboutMeDetails;
-    date_vibes?: DateVibesDetails;
-    lets_chat_about?: LetsChatAboutDetails;
+    about_me?: AboutMeDetails | null;
+    date_vibes?: DateVibesDetails | null;
+    lets_chat_about?: LetsChatAboutDetails | null;
   }) {
     return apiRequest<{ user: Record<string, unknown> }>('/api/v1/profile/edit', {
       method: 'PATCH',
       authenticated: true,
       body: input,
+    });
+  },
+
+  async cleanupAbandonedMedia(publicIds: string[]) {
+    if (publicIds.length === 0) {
+      return {
+        deletedCount: 0,
+        deletedIds: [] as string[],
+        failedIds: [] as string[],
+        protectedIds: [] as string[],
+      };
+    }
+    return apiRequest<{
+      deletedCount: number;
+      deletedIds: string[];
+      failedIds: string[];
+      protectedIds: string[];
+    }>('/api/v1/profile/media/cleanup', {
+      method: 'POST',
+      authenticated: true,
+      body: { publicIds },
     });
   },
 
@@ -545,12 +607,28 @@ export const datingApi = {
           matches: boolean;
           invites: boolean;
           messages: boolean;
+          promotions?: boolean;
           mutedMatchIds?: string[];
+          quietHours?: {
+            enabled: boolean;
+            startHour: number;
+            startMinute: number;
+            endHour: number;
+            endMinute: number;
+            timezone: string;
+          };
         };
-        privacy: { hideAge: boolean; hideDistance: boolean; incognito: boolean };
-        isPaused: boolean;
-        isPhotoVerified: boolean;
+        privacy: {
+          hideAge: boolean;
+          hideDistance: boolean;
+          incognito: boolean;
+          invisibleMode?: boolean;
+          visibility?: 'public' | 'contacts-only' | 'hidden';
+          showLastActive?: boolean;
+        };
       };
+      isPaused: boolean;
+      isPhotoVerified?: boolean;
     }>('/api/v1/settings', {
       method: 'GET',
       authenticated: true,
@@ -580,10 +658,18 @@ export const datingApi = {
     });
   },
 
-  async deleteAccount() {
-    return apiRequest<{ deleted: boolean }>('/api/v1/settings/account', {
+  async deleteAccount(reauthToken: string, exitReason?: string) {
+    return apiRequest<{
+      deleted: boolean;
+      gracePeriodDays?: number;
+      purgeAfterAt?: string;
+    }>('/api/v1/settings/account', {
       method: 'DELETE',
       authenticated: true,
+      body: {
+        reauthToken,
+        ...(exitReason ? { exitReason } : {}),
+      },
     });
   },
 
@@ -766,16 +852,121 @@ export const datingApi = {
 
   async reportUser(input: {
     targetUserId: string;
+    matchId?: string;
+    datePlanId?: string;
+    clientSubmissionId?: string;
     reason: 'Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other';
     details?: string;
+    evidenceUrls?: string[];
   }) {
     return apiRequest<{
-      reported: boolean;
-      targetUserId: string;
+      id: string;
+      reported?: boolean;
+      reportedUserId?: string;
+      targetUserId?: string;
+      status?: string;
     }>('/api/v1/safety/report', {
       method: 'POST',
       authenticated: true,
       body: input,
+    });
+  },
+
+  async getEvidenceUploadSignature(
+    category: 'safety-evidence' | 'moderation-appeals'
+  ) {
+    return apiRequest<{
+      signature: string;
+      timestamp: number;
+      cloudName: string;
+      apiKey: string;
+      folder: string;
+      resourceType: 'image' | 'video';
+      uploadUrl: string;
+      expiresAt: number;
+    }>('/api/v1/safety/evidence/upload-signature', {
+      method: 'POST',
+      authenticated: true,
+      body: { category },
+    });
+  },
+
+  async getMySafetyReports() {
+    return apiRequest<
+      {
+        id: string;
+        reportedUserId: string;
+        matchId?: string;
+        datePlanId?: string;
+        reason: string;
+        details?: string;
+        evidenceUrls: string[];
+        status: 'RECEIVED' | 'UNDER_REVIEW' | 'RESOLVED' | 'APPEALED' | 'APPEAL_DECIDED';
+        moderationDecision?: string;
+        reviewStartedAt?: string;
+        resolvedAt?: string;
+        reviewedAt?: string;
+        createdAt: string;
+        updatedAt: string;
+      }[]
+    >('/api/v1/safety/reports', {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  async getModerationActions() {
+    return apiRequest<
+      {
+        reportId: string;
+        status: string;
+        moderationDecision: string | null;
+        publicExplanation: string | null;
+        appealable: boolean;
+        reviewedAt: string | null;
+        createdAt: string;
+      }[]
+    >('/api/v1/safety/moderation-actions', {
+      method: 'GET',
+      authenticated: true,
+    });
+  },
+
+  async submitModerationAppeal(input: {
+    reportId: string;
+    clientAppealId?: string;
+    reason: string;
+    evidenceUrls?: string[];
+  }) {
+    return apiRequest<{
+      id: string;
+      reportId: string;
+      status: string;
+      reason: string;
+      evidenceUrls: string[];
+      createdAt: string;
+    }>('/api/v1/safety/appeals', {
+      method: 'POST',
+      authenticated: true,
+      body: input,
+    });
+  },
+
+  async getMyAppeals() {
+    return apiRequest<
+      {
+        id: string;
+        reportId: string;
+        reason: string;
+        evidenceUrls: string[];
+        status: 'SUBMITTED' | 'UNDER_REVIEW' | 'UPHELD' | 'OVERTURNED';
+        decisionNotes?: string;
+        reviewedAt?: string;
+        createdAt: string;
+      }[]
+    >('/api/v1/safety/appeals', {
+      method: 'GET',
+      authenticated: true,
     });
   },
 

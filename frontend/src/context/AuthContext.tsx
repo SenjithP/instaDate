@@ -22,7 +22,69 @@ import {
 import { authStorage } from '../services/authStorage';
 import { draftStorage, type DraftData } from '../services/draftStorage';
 import { datingApi } from '../services/datingApi';
-import { clearUserLocalCache } from '../utils/localCache';
+import {
+  clearUserLocalCache,
+  recordUserLegacyContextIds,
+  retryPendingUserCleanups,
+  type LegacyUserContextIds,
+} from '../utils/localCache';
+
+async function syncLegacyContextIds(
+  targetUserId: string
+): Promise<LegacyUserContextIds> {
+  const legacyContextIds: LegacyUserContextIds = {};
+  try {
+    const [matchesRes, historyRes, reportsRes] = await Promise.race([
+      Promise.allSettled([
+        datingApi.getMatches(),
+        datingApi.getDateHistory(),
+        datingApi.getMySafetyReports(),
+      ]),
+      new Promise<never>((_res, rej) =>
+        setTimeout(() => rej(new Error('timeout')), 1500)
+      ),
+    ]);
+    const matchIds = new Set<string>();
+    const peerIds = new Set<string>();
+    const dateIds = new Set<string>();
+    const reportIds = new Set<string>();
+
+    if (matchesRes.status === 'fulfilled') {
+      for (const m of matchesRes.value.activeMatches ?? []) {
+        if (m.id) matchIds.add(m.id);
+        if (m.peer?.id) peerIds.add(m.peer.id);
+      }
+      for (const d of matchesRes.value.confirmedDates ?? []) {
+        if (d.id) matchIds.add(d.id);
+        if (d.peer?.id) peerIds.add(d.peer.id);
+      }
+    }
+    if (historyRes.status === 'fulfilled') {
+      for (const h of historyRes.value ?? []) {
+        if (h.dateId) dateIds.add(h.dateId);
+        if (h.planId) dateIds.add(h.planId);
+        if (h.matchId) matchIds.add(h.matchId);
+        if (h.peerUserId) peerIds.add(h.peerUserId);
+      }
+    }
+    if (reportsRes.status === 'fulfilled') {
+      for (const r of reportsRes.value ?? []) {
+        if (r.id) reportIds.add(r.id);
+        if (r.reportedUserId) peerIds.add(r.reportedUserId);
+        if (r.matchId) matchIds.add(r.matchId);
+        if (r.datePlanId) dateIds.add(r.datePlanId);
+      }
+    }
+    legacyContextIds.matchIds = Array.from(matchIds);
+    legacyContextIds.peerIds = Array.from(peerIds);
+    legacyContextIds.dateIds = Array.from(dateIds);
+    legacyContextIds.reportIds = Array.from(reportIds);
+    await recordUserLegacyContextIds(targetUserId, legacyContextIds);
+  } catch {
+    // Best-effort context collection; offline logout continues immediately.
+  }
+  return legacyContextIds;
+}
 
 type DraftValue = Record<string, unknown> | unknown;
 
@@ -171,6 +233,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const epoch = authEpochRef.current;
 
       try {
+        await retryPendingUserCleanups().catch(() => undefined);
         const tokens = await authStorage.getTokens();
         if (!tokens) {
           if (active && authEpochRef.current === epoch) {
@@ -184,6 +247,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(profile);
           setProfileData(storedProfile);
           setAuthStatus('authenticated');
+          void syncLegacyContextIds(profile.id);
         }
       } catch (err) {
         // P2-FINAL-02 & RC-01: ONLY clear tokens on terminal auth errors (401/403/SESSION_EXPIRED).
@@ -401,6 +465,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEpochRef.current += 1;
     bootstrapAutoRetryCountRef.current = 0;
     resetSessionExpiryGuard();
+
+    const legacyContextIds = outgoingUserId
+      ? await syncLegacyContextIds(outgoingUserId)
+      : {};
+
     try {
       await authApi.logout();
     } catch {
@@ -414,7 +483,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authStorage.clearPendingOtpChallenge(),
         authStorage.clearPhoneAuthDraft(),
         draftStorage.clearRecoveryContext(),
-        clearUserLocalCache(outgoingUserId),
+        clearUserLocalCache(outgoingUserId, legacyContextIds),
+        retryPendingUserCleanups(),
         signOutFirebaseAndGoogle(),
       ]);
     }

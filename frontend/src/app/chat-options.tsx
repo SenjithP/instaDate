@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   Switch,
   useWindowDimensions,
@@ -15,9 +16,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
+import { SuccessState } from '../components/recovery/SuccessState';
+import { EvidenceUploader } from '../components/safety/EvidenceUploader';
+import { useAuth } from '../context/AuthContext';
+import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import { datingApi } from '../services/datingApi';
 import { proximityApi } from '../services/proximityApi';
 import { colors, fonts } from '../theme/tokens';
+
+const REPORT_REASONS: ('Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other')[] = [
+  'Unsafe',
+  'Rude',
+  'Fake profile',
+  'Spam',
+  'Other',
+];
+
+function createClientSubmissionId(): string {
+  return `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export default function ChatOptionsRoute() {
   const { peerId, peerName, matchId } = useLocalSearchParams<{
@@ -25,13 +42,13 @@ export default function ChatOptionsRoute() {
     peerName?: string;
     matchId?: string;
   }>();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
   const [isMuted, setIsMuted] = useState(false);
   const [loadingMute, setLoadingMute] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [reporting, setReporting] = useState(false);
   const [unmatching, setUnmatching] = useState(false);
   const [matchVerified, setMatchVerified] = useState(false);
   const [resolvedPeerId, setResolvedPeerId] = useState<string>(peerId ?? '');
@@ -39,11 +56,51 @@ export default function ChatOptionsRoute() {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
-    action: 'report' | 'block' | 'unmatch';
+    action: 'block' | 'unmatch';
     title: string;
     message: string;
     confirmLabel: string;
   } | null>(null);
+
+  // Track checkbox state in block modal
+  const [includeReportInBlock, setIncludeReportInBlock] = useState(false);
+
+  // Report modal state (reused from Safety Center)
+  const [reportOpen, setReportOpen] = useState(false);
+  const reportDraftKey =
+    user?.id && (peerId || resolvedPeerId || matchId)
+      ? `draft_chat_report_${user.id}_${matchId || peerId || resolvedPeerId}`
+      : null;
+  const {
+    draft: reportDraft,
+    setDraft: setReportDraft,
+    clearDraft: clearReportDraft,
+    draftSaveError: reportDraftSaveError,
+  } = useRecoverableDraft<{
+    reason: 'Fake profile' | 'Rude' | 'Unsafe' | 'Spam' | 'Other';
+    details: string;
+    evidenceUrls: string[];
+    clientSubmissionId: string;
+  }>(
+    reportDraftKey,
+    () => ({
+      reason: 'Unsafe',
+      details: '',
+      evidenceUrls: [],
+      clientSubmissionId: createClientSubmissionId(),
+    }),
+    { userId: user?.id }
+  );
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [hasFailedEvidence, setHasFailedEvidence] = useState(false);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+  // Track if we're in "block with report" flow - report will be submitted, then block
+  const [blockWithReport, setBlockWithReport] = useState(false);
+  // Track unmatch reason & post-unmatch reporting state
+  const [unmatchReason, setUnmatchReason] = useState('');
+  const [unmatchedPeerId, setUnmatchedPeerId] = useState<string | null>(null);
+  const [canUndoMute, setCanUndoMute] = useState(false);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
@@ -91,6 +148,7 @@ export default function ChatOptionsRoute() {
     }
     setErrorMsg(null);
     setFeedbackMsg(null);
+    setCanUndoMute(false);
     setLoadingMute(true);
     try {
       const currentSettings = await datingApi.getSettings();
@@ -108,6 +166,7 @@ export default function ChatOptionsRoute() {
         },
       });
       setIsMuted(!isMuted);
+      setCanUndoMute(true);
       setFeedbackMsg(!isMuted ? 'Notifications muted for this chat.' : 'Notifications unmuted.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Please try again.';
@@ -118,26 +177,49 @@ export default function ChatOptionsRoute() {
     }
   };
 
-  const executeReport = async () => {
-    const targetId = peerId || resolvedPeerId;
-    if (!targetId || reporting) return;
-    setErrorMsg(null);
-    setFeedbackMsg(null);
-    setReporting(true);
+  const openReportModal = () => {
+    const targetId = unmatchedPeerId || peerId || resolvedPeerId;
+    if (!targetId) return;
+    setReportFeedback(null);
+    setReportOpen(true);
+  };
+
+  const handleSubmitReport = async () => {
+    const targetId = unmatchedPeerId || peerId || resolvedPeerId;
+    if (!targetId || submittingReport || uploadingEvidence || hasFailedEvidence) return;
+    setSubmittingReport(true);
+    setReportFeedback(null);
     try {
       await datingApi.reportUser({
         targetUserId: targetId,
-        reason: 'Unsafe',
-        details: 'Reported from chat options',
+        ...(matchId ? { matchId } : {}),
+        clientSubmissionId: reportDraft.clientSubmissionId,
+        reason: reportDraft.reason,
+        ...(reportDraft.details.trim() ? { details: reportDraft.details.trim() } : {}),
+        ...(reportDraft.evidenceUrls.length > 0
+          ? { evidenceUrls: reportDraft.evidenceUrls }
+          : {}),
       });
+      await clearReportDraft();
+      setReportDraft({
+        reason: 'Unsafe',
+        details: '',
+        evidenceUrls: [],
+        clientSubmissionId: createClientSubmissionId(),
+      });
+      setReportOpen(false);
       setFeedbackMsg('Thank you for reporting. Our team will review.');
       Alert.alert('Reported', 'Thank you for reporting. Our team will review.');
+      // If we're in "block with report" flow, proceed to block
+      if (blockWithReport) {
+        setBlockWithReport(false);
+        await executeBlock();
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to submit report.';
-      setErrorMsg(msg);
-      Alert.alert('Report failed', msg);
+      setReportFeedback(msg);
     } finally {
-      setReporting(false);
+      setSubmittingReport(false);
     }
   };
 
@@ -148,9 +230,10 @@ export default function ChatOptionsRoute() {
     setFeedbackMsg(null);
     setBlocked(true);
     try {
+      const blockReason = 'Blocked from chat options';
       await datingApi.blockUser({
         targetUserId: targetId,
-        reason: 'Blocked from chat options',
+        reason: blockReason,
       });
       Alert.alert('Blocked', 'This person has been hidden from your Discover, Likes, and Chats.');
       router.replace('/(tabs)/chats');
@@ -169,9 +252,11 @@ export default function ChatOptionsRoute() {
     setFeedbackMsg(null);
     setUnmatching(true);
     try {
-      await proximityApi.unmatch(matchId);
-      Alert.alert('Unmatched', 'You are no longer matched.');
-      router.replace('/(tabs)/chats');
+      const trimmedReason = unmatchReason.trim() || undefined;
+      const res = await proximityApi.unmatch(matchId, trimmedReason);
+      const preservedPeer = res.peerUserId ?? (peerId || resolvedPeerId);
+      setUnmatchedPeerId(preservedPeer || null);
+      setFeedbackMsg('Unmatched. You can still report this former match below if needed.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to unmatch.';
       setErrorMsg(msg);
@@ -183,22 +268,19 @@ export default function ChatOptionsRoute() {
 
   const handleReport = () => {
     const targetId = peerId || resolvedPeerId;
-    if (!targetId || reporting) return;
-    setPendingConfirm({
-      action: 'report',
-      title: 'Report User',
-      message: `Report ${resolvedPeerName} for inappropriate behavior?`,
-      confirmLabel: 'Report',
-    });
+    if (!targetId) return;
+    setBlockWithReport(false);
+    openReportModal();
   };
 
   const handleBlock = () => {
     const targetId = peerId || resolvedPeerId;
     if (!targetId || blocked) return;
+    setIncludeReportInBlock(false);
     setPendingConfirm({
       action: 'block',
       title: 'Block User',
-      message: `Block ${resolvedPeerName}? They will no longer see you in Discover, Likes, or Chats.`,
+      message: `Block ${resolvedPeerName}? They will no longer see you in Discover, Likes, and Chats.`,
       confirmLabel: 'Block',
     });
   };
@@ -216,10 +298,22 @@ export default function ChatOptionsRoute() {
   const handleConfirmAction = async () => {
     if (!pendingConfirm) return;
     const action = pendingConfirm.action;
+    const shouldReport = includeReportInBlock;
     setPendingConfirm(null);
-    if (action === 'report') await executeReport();
-    else if (action === 'block') await executeBlock();
-    else if (action === 'unmatch') await executeUnmatch();
+    setIncludeReportInBlock(false);
+    // Reset blockWithReport so handleBlock opens a fresh confirmation
+    setBlockWithReport(false);
+    if (action === 'block') {
+      // If user wants to report as part of blocking, open report modal first
+      if (shouldReport) {
+        setBlockWithReport(true);
+        openReportModal();
+      } else {
+        await executeBlock();
+      }
+    } else if (action === 'unmatch') {
+      await executeUnmatch();
+    }
   };
 
   return (
@@ -254,9 +348,26 @@ export default function ChatOptionsRoute() {
         ]}
       >
         {feedbackMsg ? (
-          <View style={styles.feedbackBanner}>
-            <Text style={styles.feedbackText}>{feedbackMsg}</Text>
-          </View>
+          <SuccessState
+            message={feedbackMsg}
+            onUndo={
+              canUndoMute
+                ? () => {
+                    void handleMuteToggle();
+                  }
+                : undefined
+            }
+            onDone={() => {
+              setFeedbackMsg(null);
+              setCanUndoMute(false);
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)/chats');
+              }
+            }}
+            testID="chat-options-success-state"
+          />
         ) : null}
         {errorMsg ? (
           <View style={styles.errorBanner}>
@@ -291,7 +402,6 @@ export default function ChatOptionsRoute() {
             testID="chat-options-report-btn"
             onPress={handleReport}
             style={styles.optionRow}
-            disabled={reporting}
           >
             <Text style={styles.optionText}>Report</Text>
             <Text style={styles.optionSub}>Report inappropriate behavior</Text>
@@ -310,24 +420,47 @@ export default function ChatOptionsRoute() {
         <View style={styles.divider} />
 
         <View style={styles.section}>
-          <Pressable
-            testID="chat-options-unmatch-btn"
-            onPress={handleUnmatch}
-            style={[styles.optionRow, styles.destructiveRow]}
-            disabled={unmatching}
-          >
-            <Text
-              style={[
-                styles.optionText,
-                unmatching ? styles.disabledText : styles.destructiveText,
-              ]}
+          {unmatchedPeerId ? (
+            <View testID="chat-options-unmatched-state" style={{ gap: 10 }}>
+              <Text style={styles.optionText}>You have unmatched with {resolvedPeerName}.</Text>
+              <Text style={styles.optionSub}>
+                The connection is ended and cannot be restored, but you can still submit a safety report if needed.
+              </Text>
+              <Pressable
+                testID="chat-options-post-unmatch-report-btn"
+                onPress={openReportModal}
+                style={styles.optionRow}
+              >
+                <Text style={styles.optionText}>Report Former Match</Text>
+              </Pressable>
+              <Pressable
+                testID="chat-options-back-to-chats-btn"
+                onPress={() => router.replace('/(tabs)/chats')}
+                style={styles.smallPrimaryBtn}
+              >
+                <Text style={styles.smallPrimaryText}>Back to Chats</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              testID="chat-options-unmatch-btn"
+              onPress={handleUnmatch}
+              style={[styles.optionRow, styles.destructiveRow]}
+              disabled={unmatching}
             >
-              Unmatch
-            </Text>
-            <Text style={styles.optionSub}>
-              Permanently end this match
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.optionText,
+                  unmatching ? styles.disabledText : styles.destructiveText,
+                ]}
+              >
+                Unmatch
+              </Text>
+              <Text style={styles.optionSub}>
+                Permanently end this match
+              </Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
 
@@ -341,6 +474,37 @@ export default function ChatOptionsRoute() {
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{pendingConfirm?.title}</Text>
             <Text style={styles.modalMessage}>{pendingConfirm?.message}</Text>
+            {pendingConfirm?.action === 'unmatch' && (
+              <View style={{ gap: 8, marginBottom: 10 }}>
+                <TextInput
+                  testID="chat-options-unmatch-reason-input"
+                  value={unmatchReason}
+                  onChangeText={setUnmatchReason}
+                  placeholder="Optional reason for unmatching..."
+                  maxLength={300}
+                  style={styles.input}
+                />
+                <Text style={styles.itemSub}>
+                  You can still report this person after unmatching.
+                </Text>
+              </View>
+            )}
+            {pendingConfirm?.action === 'block' && (
+              <View style={styles.checkboxRow}>
+                <Pressable
+                  testID="chat-options-report-with-block-toggle"
+                  onPress={() => setIncludeReportInBlock(!includeReportInBlock)}
+                  style={styles.checkbox}
+                >
+                  <View style={[styles.checkboxBox, includeReportInBlock && styles.checkboxBoxChecked]}>
+                    {includeReportInBlock && (
+                      <Text style={styles.checkboxText}>✓</Text>
+                    )}
+                  </View>
+                  <Text style={styles.checkboxLabel}>Also report this user?</Text>
+                </Pressable>
+              </View>
+            )}
             <View style={styles.modalActions}>
               <Pressable
                 testID="chat-options-cancel-btn"
@@ -357,6 +521,76 @@ export default function ChatOptionsRoute() {
                 <Text style={styles.modalConfirmText}>
                   {pendingConfirm?.confirmLabel ?? 'Confirm'}
                 </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Report Modal (reused from Safety Center) */}
+      <Modal
+        visible={reportOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReportOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Report a user</Text>
+            <Text style={styles.itemSub}>Reason:</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {REPORT_REASONS.map((r) => (
+                <Pressable
+                  key={r}
+                  onPress={() => setReportDraft((prev) => ({ ...prev, reason: r }))}
+                  style={[
+                    styles.reasonPill,
+                    reportDraft.reason === r && styles.reasonPillActive,
+                  ]}
+                >
+                  <Text style={styles.itemSub}>{r}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={reportDraft.details}
+              onChangeText={(text) =>
+                setReportDraft((prev) => ({ ...prev, details: text }))
+              }
+              placeholder="Optional details..."
+              multiline
+              style={styles.input}
+            />
+            <EvidenceUploader
+              category="safety-evidence"
+              evidenceUrls={reportDraft.evidenceUrls}
+              onChange={(urls) =>
+                setReportDraft((prev) => ({ ...prev, evidenceUrls: urls }))
+              }
+              onUploadingChange={setUploadingEvidence}
+              onFailedUploadChange={setHasFailedEvidence}
+              contextKey={reportDraftKey ?? 'none'}
+              testIDPrefix="chat-options-evidence"
+            />
+            {reportDraftSaveError ? (
+              <Text style={styles.errorText} testID="chat-options-draft-warning">
+                {reportDraftSaveError}
+              </Text>
+            ) : null}
+            {reportFeedback ? <Text style={styles.errorText}>{reportFeedback}</Text> : null}
+            <View style={styles.actionRow}>
+              <Pressable
+                onPress={() => void handleSubmitReport()}
+                disabled={submittingReport || uploadingEvidence || hasFailedEvidence}
+                style={styles.smallPrimaryBtn}
+                testID="chat-options-report-submit-btn"
+              >
+                <Text style={styles.smallPrimaryText}>
+                  {submittingReport ? 'Submitting...' : 'Submit Report'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => setReportOpen(false)}>
+                <Text style={styles.unblockText}>Cancel</Text>
               </Pressable>
             </View>
           </View>
@@ -536,5 +770,106 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: 14,
     color: '#FFFFFF',
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+    marginTop: 8,
+  },
+  checkbox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: '#9CA4AF',
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxBoxChecked: {
+    borderColor: colors.brandPrimary,
+    backgroundColor: colors.brandPrimary,
+  },
+  checkboxText: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: '#FFFFFF',
+    lineHeight: 18,
+  },
+  checkboxLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  itemSub: {
+    marginTop: 2,
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    color: colors.textSecondary,
+  },
+  itemTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    color: colors.brandPrimary,
+  },
+  input: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2C9F9',
+    backgroundColor: '#FAF5FF',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontFamily: fonts.medium,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+    marginBottom: 16,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 4,
+  },
+  smallPrimaryBtn: {
+    borderRadius: 999,
+    backgroundColor: colors.brandPrimary,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  smallPrimaryText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    color: '#BE123C',
+    marginBottom: 8,
+  },
+  unblockText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: colors.brandSecondary,
+  },
+  reasonPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2C9F9',
+    backgroundColor: '#FAF5FF',
+  },
+  reasonPillActive: {
+    borderColor: colors.brandPrimary,
+    backgroundColor: '#F3E8FF',
   },
 });

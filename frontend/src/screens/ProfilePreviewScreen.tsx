@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   NativeScrollEvent,
@@ -31,19 +32,24 @@ import { colors, fonts } from '../theme/tokens';
 
 interface ProfilePreviewScreenProps {
   onBack?: () => void;
+  onEdit?: () => void;
   onLooksGood: () => void;
+  isPostOnboarding?: boolean;
 }
 
 function formatAboutMeSummary(
   aboutMe: ProfilePreviewResponse['about_me']
 ): string {
-  if (!aboutMe) return 'Your answer';
+  if (!aboutMe) return '';
+  const langs = Array.isArray(aboutMe.languages) ? aboutMe.languages : [];
   const parts = [
     aboutMe.relationshipGoal,
     aboutMe.workout ? `Works out ${aboutMe.workout.toLowerCase()}` : null,
     aboutMe.drinking ? `Drinks ${aboutMe.drinking.toLowerCase()}` : null,
     aboutMe.pets,
-    aboutMe.languages.length > 0 ? aboutMe.languages.slice(0, 2).join(', ') : null,
+    aboutMe.occupation,
+    aboutMe.livesIn,
+    langs.length > 0 ? langs.slice(0, 2).join(', ') : null,
   ].filter(Boolean);
   return parts.join(' · ');
 }
@@ -51,7 +57,7 @@ function formatAboutMeSummary(
 function formatDateVibesSummary(
   dateVibes: ProfilePreviewResponse['date_vibes']
 ): string {
-  if (!dateVibes) return 'Coffee + walk · Evenings · Nice';
+  if (!dateVibes) return '';
   return [
     dateVibes.idealFirstDate,
     dateVibes.bestTimeOfDay,
@@ -66,13 +72,19 @@ function formatLetsChatSummary(
   letsChat: ProfilePreviewResponse['lets_chat_about']
 ): string {
   if (!letsChat) return '';
-  const topics = letsChat.topics.slice(0, 3).join(', ');
-  return [topics, letsChat.chatPreference].filter(Boolean).join(' · ');
+  const topics = Array.isArray(letsChat.topics)
+    ? letsChat.topics.slice(0, 3).join(', ')
+    : '';
+  return [topics, letsChat.chatPreference, letsChat.askMeAbout]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function ProfilePreviewScreen({
   onBack,
+  onEdit,
   onLooksGood,
+  isPostOnboarding = false,
 }: ProfilePreviewScreenProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -90,32 +102,49 @@ export function ProfilePreviewScreen({
   const cardWidth = Math.max(260, width - horizontalPadding * 2);
   const mediaCardHeight = Math.min(360, Math.round(cardWidth * 1.05));
 
+  const requestSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const hasMountedEffectRef = useRef(false);
+
   const loadPreview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const reqId = ++requestSeqRef.current;
     try {
       const data = await authApi.fetchProfilePreview();
+      if (!isMountedRef.current || reqId !== requestSeqRef.current) return;
       setPreview(data);
+      setError(null);
+      setActivePhotoIndex((prev) =>
+        data.media.length === 0 ? 0 : Math.min(prev, data.media.length - 1)
+      );
     } catch (err) {
+      if (!isMountedRef.current || reqId !== requestSeqRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : 'Unable to load your profile preview right now.'
       );
     } finally {
-      setLoading(false);
+      if (isMountedRef.current && reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
+    isMountedRef.current = true;
+    const reqId = ++requestSeqRef.current;
     void authApi
       .fetchProfilePreview()
       .then((data) => {
-        if (active) setPreview(data);
+        if (!isMountedRef.current || reqId !== requestSeqRef.current) return;
+        setPreview(data);
+        setError(null);
+        setActivePhotoIndex((prev) =>
+          data.media.length === 0 ? 0 : Math.min(prev, data.media.length - 1)
+        );
       })
       .catch((err) => {
-        if (!active) return;
+        if (!isMountedRef.current || reqId !== requestSeqRef.current) return;
         setError(
           err instanceof Error
             ? err.message
@@ -123,12 +152,24 @@ export function ProfilePreviewScreen({
         );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (isMountedRef.current && reqId === requestSeqRef.current) {
+          setLoading(false);
+        }
       });
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasMountedEffectRef.current) {
+        hasMountedEffectRef.current = true;
+        return;
+      }
+      void loadPreview();
+    }, [loadPreview])
+  );
 
   const handleMediaScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;
@@ -327,59 +368,80 @@ export function ProfilePreviewScreen({
             </Animated.View>
 
             {/* 3. About me Card */}
-            <Animated.View
-              entering={
-                reducedMotion
-                  ? undefined
-                  : FadeInUp.delay(190).duration(320).easing(Easing.out(Easing.cubic))
-              }
-              style={styles.infoCard}
-            >
-              <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                About me
-              </Text>
-              <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                {formatAboutMeSummary(preview?.about_me ?? null)}
-              </Text>
-            </Animated.View>
+            {(() => {
+              const aboutSummary = formatAboutMeSummary(preview?.about_me ?? null);
+              if (!aboutSummary) return null;
+              return (
+                <Animated.View
+                  entering={
+                    reducedMotion
+                      ? undefined
+                      : FadeInUp.delay(190).duration(320).easing(Easing.out(Easing.cubic))
+                  }
+                  style={styles.infoCard}
+                  testID="profile-preview-about-me-card"
+                >
+                  <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
+                    About me
+                  </Text>
+                  <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
+                    {aboutSummary}
+                  </Text>
+                </Animated.View>
+              );
+            })()}
 
             {/* 4. Date vibes Card */}
-            <Animated.View
-              entering={
-                reducedMotion
-                  ? undefined
-                  : FadeInUp.delay(250).duration(320).easing(Easing.out(Easing.cubic))
-              }
-              style={styles.infoCard}
-            >
-              <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                Date vibes
-              </Text>
-              <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                {formatDateVibesSummary(preview?.date_vibes ?? null)}
-              </Text>
-            </Animated.View>
+            {(() => {
+              const dateVibesSummary = formatDateVibesSummary(preview?.date_vibes ?? null);
+              if (!dateVibesSummary) return null;
+              return (
+                <Animated.View
+                  entering={
+                    reducedMotion
+                      ? undefined
+                      : FadeInUp.delay(250).duration(320).easing(Easing.out(Easing.cubic))
+                  }
+                  style={styles.infoCard}
+                  testID="profile-preview-date-vibes-card"
+                >
+                  <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
+                    Date vibes
+                  </Text>
+                  <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
+                    {dateVibesSummary}
+                  </Text>
+                </Animated.View>
+              );
+            })()}
 
             {/* 5. Let's chat about Card (below the fold) */}
-            {preview?.lets_chat_about && (
-              <Animated.View
-                entering={
-                  reducedMotion
-                    ? undefined
-                    : FadeInUp.delay(300)
-                        .duration(320)
-                        .easing(Easing.out(Easing.cubic))
-                }
-                style={styles.infoCard}
-              >
-                <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                  Let&apos;s chat about
-                </Text>
-                <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                  {formatLetsChatSummary(preview.lets_chat_about)}
-                </Text>
-              </Animated.View>
-            )}
+            {(() => {
+              const letsChatSummary = formatLetsChatSummary(
+                preview?.lets_chat_about ?? null
+              );
+              if (!letsChatSummary) return null;
+              return (
+                <Animated.View
+                  entering={
+                    reducedMotion
+                      ? undefined
+                      : FadeInUp.delay(300)
+                          .duration(320)
+                          .easing(Easing.out(Easing.cubic))
+                  }
+                  style={styles.infoCard}
+                  testID="profile-preview-lets-chat-card"
+                >
+                  <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
+                    Let&apos;s chat about
+                  </Text>
+                  <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
+                    {letsChatSummary}
+                  </Text>
+                </Animated.View>
+              );
+            })()}
           </View>
         )}
       </ScrollView>
@@ -391,11 +453,30 @@ export function ProfilePreviewScreen({
           {
             paddingHorizontal: horizontalPadding,
             paddingBottom: Math.max(insets.bottom, 16) + 14,
+            gap: 10,
           },
         ]}
       >
+        {isPostOnboarding && onEdit ? (
+          <Pressable
+            onPress={onEdit}
+            testID="profile-preview-edit-btn"
+            style={{
+              borderWidth: 1.5,
+              borderColor: colors.brandPrimary,
+              borderRadius: 24,
+              paddingVertical: 12,
+              alignItems: 'center',
+              backgroundColor: 'rgba(255, 255, 255, 0.92)',
+            }}
+          >
+            <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.brandPrimary }}>
+              Edit Profile
+            </Text>
+          </Pressable>
+        ) : null}
         <PrimaryGradientButton
-          label="Looks good"
+          label={isPostOnboarding ? 'Done' : 'Looks good'}
           onPress={onLooksGood}
           disabled={loading}
           isDisabledStyle={loading}

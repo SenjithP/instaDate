@@ -388,14 +388,21 @@ describe('Phase 13 — Date Mode', () => {
     }
 
     // 3. DateFeedbackRoute shows Private Date Feedback (never Invitation declined) and submits
+    // Note: "Would you meet again?" switch requires explicit selection (no preselect)
     (useLocalSearchParams as jest.Mock).mockReturnValue({ dateId: 'date-fb', meetupId: 'meetup-fb', peerName: 'Bob' });
     const fbSpy = jest.spyOn(datingApi, 'submitDateFeedback').mockResolvedValue({ recorded: true });
     const fbView = await render(<DateFeedbackRoute />);
     expect(fbView.getByTestId('date-feedback-title')).toBeTruthy();
     expect(fbView.queryByText('Invitation declined')).toBeNull();
+    // Select both Meet Again and Respectful explicitly (neither starts preselected)
+    await fireEvent.press(fbView.getByTestId('date-feedback-meet-again-YES'));
+    await fireEvent.press(fbView.getByTestId('date-feedback-respectful-yes'));
     await fireEvent.press(fbView.getByText('Submit Feedback'));
     await waitFor(() => {
-      expect(fbSpy).toHaveBeenCalledWith('date-fb', expect.objectContaining({ wouldMeetAgain: true }));
+      expect(fbSpy).toHaveBeenCalledWith(
+        'date-fb',
+        expect.objectContaining({ meetAgain: 'YES', wouldMeetAgain: true, respectful: true })
+      );
       expect(fbView.getByTestId('date-feedback-submitted')).toBeTruthy();
     });
     await fbView.unmount();

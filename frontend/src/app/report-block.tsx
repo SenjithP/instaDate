@@ -16,23 +16,44 @@ import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { SelectablePillChip } from '../components/aboutMe/SelectablePillChip';
+import { EvidenceUploader } from '../components/safety/EvidenceUploader';
+import { useAuth } from '../context/AuthContext';
+import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import { datingApi } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
 
 const REASONS = ['Fake profile', 'Rude', 'Unsafe', 'Spam', 'Other'] as const;
 
 export default function ReportBlockRoute() {
-  const { targetUserId: rawTargetUserId, userId } = useLocalSearchParams<{
+  const { targetUserId: rawTargetUserId, userId, matchId, datePlanId } = useLocalSearchParams<{
     targetUserId?: string;
     userId?: string;
+    matchId?: string;
+    datePlanId?: string;
   }>();
   const targetUserId = rawTargetUserId ?? userId;
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  const [reason, setReason] = useState<(typeof REASONS)[number]>('Fake profile');
-  const [details, setDetails] = useState('');
+  const { draft, setDraft, clearDraft, draftSaveError } = useRecoverableDraft<{
+    reason: (typeof REASONS)[number];
+    details: string;
+    evidenceUrls: string[];
+    clientSubmissionId: string;
+  }>(
+    user?.id && targetUserId ? `draft_report_${targetUserId}` : null,
+    () => ({
+      reason: 'Fake profile',
+      details: '',
+      evidenceUrls: [],
+      clientSubmissionId: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    }),
+    { userId: user?.id }
+  );
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [hasFailedEvidence, setHasFailedEvidence] = useState(false);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
@@ -43,15 +64,20 @@ export default function ReportBlockRoute() {
     if (!targetUserId || submitting) return;
     setSubmitting(true);
     try {
-      await datingApi.reportAndBlock({
+      // Report only - does NOT block. User can block separately if desired.
+      await datingApi.reportUser({
         targetUserId,
-        reason,
-        ...(details.trim() ? { details: details.trim() } : {}),
-        blockUser: true,
+        ...(matchId ? { matchId } : {}),
+        ...(datePlanId ? { datePlanId } : {}),
+        clientSubmissionId: draft.clientSubmissionId,
+        reason: draft.reason,
+        ...(draft.details.trim() ? { details: draft.details.trim() } : {}),
+        ...(draft.evidenceUrls.length > 0 ? { evidenceUrls: draft.evidenceUrls } : {}),
       });
+      await clearDraft();
       Alert.alert(
-        'Reported & Blocked',
-        'This person has been hidden from your Discover, Likes, and Chats.'
+        'Report Submitted',
+        'Your safety report has been received for review. Blocking is separate if you also want to hide this person.'
       );
       router.replace('/(tabs)');
     } catch (err) {
@@ -104,8 +130,8 @@ export default function ReportBlockRoute() {
                 <SelectablePillChip
                   key={r}
                   label={r}
-                  selected={reason === r}
-                  onPress={() => setReason(r)}
+                  selected={draft.reason === r}
+                  onPress={() => setDraft((prev) => ({ ...prev, reason: r }))}
                   style={styles.chip}
                 />
               ))}
@@ -115,8 +141,8 @@ export default function ReportBlockRoute() {
           <View style={styles.section}>
             <Text style={styles.label}>2. Details (optional)</Text>
             <TextInput
-              value={details}
-              onChangeText={setDetails}
+              value={draft.details}
+              onChangeText={(text) => setDraft((prev) => ({ ...prev, details: text }))}
               placeholder="What happened?"
               placeholderTextColor="#9A71C4"
               multiline
@@ -124,14 +150,36 @@ export default function ReportBlockRoute() {
               style={styles.textArea}
             />
           </View>
+
+          <View style={styles.section}>
+            <EvidenceUploader
+              category="safety-evidence"
+              evidenceUrls={draft.evidenceUrls}
+              onChange={(urls) => setDraft((prev) => ({ ...prev, evidenceUrls: urls }))}
+              onUploadingChange={setUploadingEvidence}
+              onFailedUploadChange={setHasFailedEvidence}
+              contextKey={
+                user?.id && targetUserId
+                  ? `draft_report_${user.id}_${targetUserId}`
+                  : 'none'
+              }
+              testIDPrefix="report-block-evidence"
+            />
+          </View>
         </View>
+
+        {draftSaveError ? (
+          <Text style={{ color: '#991B1B', fontSize: 12 }} testID="report-draft-warning">
+            {draftSaveError}
+          </Text>
+        ) : null}
 
         <PrimaryGradientButton
           label="Submit"
           onPress={() => void handleSubmit()}
           isLoading={submitting}
-          disabled={!targetUserId || submitting}
-          isDisabledStyle={!targetUserId}
+          disabled={!targetUserId || submitting || uploadingEvidence || hasFailedEvidence}
+          isDisabledStyle={!targetUserId || uploadingEvidence || hasFailedEvidence}
         />
       </ScrollView>
     </LinearGradient>

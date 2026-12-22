@@ -117,6 +117,7 @@ describe('Media & Prompts Onboarding Suite', () => {
     }),
     deleteAsset: async (publicId, resourceType) => {
       deletedAssets.push({ publicId, resourceType });
+      return { publicId, status: 'deleted' };
     },
   };
 
@@ -346,7 +347,6 @@ describe('Media & Prompts Onboarding Suite', () => {
       { ...VALID_PROMPTS, about_me: { ...VALID_ABOUT_ME, diet: 'Keto' } },
       { ...VALID_PROMPTS, about_me: { ...VALID_ABOUT_ME, occupation: 'A' } },
       { ...VALID_PROMPTS, about_me: { ...VALID_ABOUT_ME, livesIn: 'X' } },
-      { ...VALID_PROMPTS, about_me: { ...VALID_ABOUT_ME, languages: [] } },
       {
         ...VALID_PROMPTS,
         about_me: {
@@ -364,7 +364,6 @@ describe('Media & Prompts Onboarding Suite', () => {
       { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, perfectFirstDate: 'Hi' } },
       { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, goToDateSpot: 'A' } },
       { ...VALID_PROMPTS, date_vibes: { ...VALID_DATE_VIBES, winMeOver: 'No' } },
-      { ...VALID_PROMPTS, lets_chat_about: { ...VALID_LETS_CHAT_ABOUT, topics: [] } },
       {
         ...VALID_PROMPTS,
         lets_chat_about: {

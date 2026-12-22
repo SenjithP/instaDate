@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as SMS from 'expo-sms';
 import { useNetInfo } from '@react-native-community/netinfo';
@@ -232,23 +232,23 @@ describe('Phase 12 — Safety Infrastructure', () => {
       expect(reportSpy).toHaveBeenCalledWith(expect.objectContaining({ targetUserId: 'peer-1', reason: 'Unsafe' }));
     });
 
-    // 2.5s hold: early release at 1000ms does NOT trigger SOS
+    // 2.5s hold: early release at exact 2000ms does NOT trigger SOS
     jest.useFakeTimers();
     const holdBtn = getByTestId('safety-sos-hold-btn');
     await fireEvent(holdBtn, 'pressIn');
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      jest.advanceTimersByTime(2000);
     });
     await fireEvent(holdBtn, 'pressOut');
     await act(async () => {
-      jest.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(1000);
     });
     expect(sosSpy).not.toHaveBeenCalled();
 
-    // Full 2.5s hold triggers SOS
+    // Exact 2500ms hold triggers SOS once
     await fireEvent(holdBtn, 'pressIn');
     await act(async () => {
-      jest.advanceTimersByTime(2600);
+      jest.advanceTimersByTime(2500);
     });
     jest.useRealTimers();
     await waitFor(() => {
@@ -351,6 +351,54 @@ describe('Phase 12 — Safety Infrastructure', () => {
     await waitFor(() => {
       expect(dateMode.getByTestId('fake-caller-name').props.children).toBe('No Trusted Contact Configured');
     });
+
+    // Now render Safety Center offline with 1 confirmed contact, fail SOS network request,
+    // invoke offline SMS composer with cancelled result, and verify no false success + Retry & Call remain
+    await dateMode.unmount();
+    jest.spyOn(datingApi, 'getTrustedContacts').mockResolvedValue({
+      contacts: [
+        {
+          id: 'c-sms',
+          name: 'Sam',
+          phone: '+14155550200',
+          relation: 'Friend',
+          consentConfirmed: true,
+        },
+      ],
+    } as never);
+    jest.spyOn(datingApi, 'triggerSos').mockRejectedValue(new Error('Offline'));
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    const safety = await render(<SafetyCenterRoute />);
+    await waitFor(() => {
+      expect(safety.getByTestId('safety-sos-hold-btn')).toBeTruthy();
+    });
+    jest.useFakeTimers();
+    try {
+      await fireEvent(safety.getByTestId('safety-sos-hold-btn'), 'pressIn');
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2600);
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+
+    await waitFor(() => {
+      expect(safety.getByTestId('safety-sos-failure-card')).toBeTruthy();
+      expect(safety.getByTestId('safety-sos-offline-sms-btn')).toBeTruthy();
+    });
+
+    await fireEvent.press(safety.getByTestId('safety-sos-offline-sms-btn'));
+    await waitFor(() => {
+      expect(SMS.sendSMSAsync).toHaveBeenCalledTimes(1);
+      expect(
+        safety.getByText('Offline SMS was cancelled and not sent. Retry or call emergency services.')
+      ).toBeTruthy();
+    });
+    expect(alertSpy).not.toHaveBeenCalledWith('Offline SMS Sent', expect.anything());
+    expect(safety.getByTestId('safety-sos-failure-retry-btn')).toBeTruthy();
+    expect(safety.getByTestId('safety-call-emergency-btn')).toBeTruthy();
+    await safety.unmount();
   });
 
   test('12D-REGRESSION: simultaneous offline SOS cancellations preserve all items and handle storage failure', async () => {

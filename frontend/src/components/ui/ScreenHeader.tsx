@@ -1,6 +1,14 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, shadows, spacing } from '../../theme/tokens';
+import { useAccessibility } from '../../providers/AccessibilityProvider';
+import {
+  colors,
+  fonts,
+  getAccessibleColors,
+  scaleFont,
+  shadows,
+  spacing,
+} from '../../theme/tokens';
 import { BackArrowIcon } from '../aboutMe/AboutMeIcons';
 import { AnimatedPressable } from './AnimatedPressable';
 
@@ -17,21 +25,44 @@ export function ScreenHeader({
   onBack,
   rightSlot,
 }: ScreenHeaderProps) {
+  const { textScale, highContrast } = useAccessibility();
+  const a11y = getAccessibleColors(highContrast);
+
   return (
     <View style={styles.header}>
       {onBack ? (
         <AnimatedPressable
           onPress={onBack}
-          style={[styles.backBtn, shadows.card]}
+          style={[
+            styles.backBtn,
+            shadows.card,
+            { borderColor: a11y.cardBorder },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <BackArrowIcon size={20} color={colors.brandPrimary} />
+          <BackArrowIcon size={20} color={a11y.textPrimary} />
         </AnimatedPressable>
       ) : null}
       <View style={styles.titleWrap}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <Text
+          style={[
+            styles.title,
+            { fontSize: scaleFont(22, textScale), color: a11y.textPrimary },
+          ]}
+        >
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text
+            style={[
+              styles.subtitle,
+              { fontSize: scaleFont(13, textScale), color: a11y.textSecondary },
+            ]}
+          >
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       {rightSlot ?? null}
     </View>

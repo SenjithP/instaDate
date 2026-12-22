@@ -232,11 +232,10 @@ export const discoveryRepository = {
     return userIds.length;
   },
 
-  async expireAndWarnSessions(): Promise<{
+  async expireAndWarnSessions(now: Date = new Date()): Promise<{
     expiredUserIds: string[];
     warned10MinUserIds: string[];
   }> {
-    const now = new Date();
     const tenMinFromNow = new Date(now.getTime() + 10 * 60_000);
     const expiredUserIds: string[] = [];
     const warned10MinUserIds: string[] = [];

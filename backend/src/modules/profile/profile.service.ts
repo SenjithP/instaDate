@@ -69,6 +69,30 @@ interface StoredVerificationChallenge {
   expiresAt: string;
 }
 
+const editProfileLocks = new Map<string, Promise<unknown>>();
+
+async function withEditProfileLock<T>(
+  userId: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  const prev = editProfileLocks.get(userId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => current);
+  editProfileLocks.set(userId, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (editProfileLocks.get(userId) === chained) {
+      editProfileLocks.delete(userId);
+    }
+  }
+}
+
 export function getVerificationChallengeCacheKey(userId: string): string {
   return `verify:challenge:${userId}`;
 }
@@ -138,6 +162,37 @@ function assertValidUserMedia(
       throw new ForbiddenError(
         'Media URL must be an HTTPS Cloudinary URL',
         'INVALID_MEDIA_URL'
+      );
+    }
+
+    const segments = parsedUrl.pathname.split('/').filter(Boolean);
+    const configuredCloud = env.CLOUDINARY_CLOUD_NAME?.trim();
+    const allowedClouds = new Set(
+      [configuredCloud, ...(env.NODE_ENV === 'test' ? ['demo'] : [])].filter(
+        (v): v is string => Boolean(v)
+      )
+    );
+    if (
+      segments.length < 4 ||
+      (allowedClouds.size > 0 && !allowedClouds.has(segments[0]!)) ||
+      segments[1] !== item.type ||
+      segments[2] !== 'upload'
+    ) {
+      throw new ForbiddenError(
+        'Media URL does not match authorized Cloudinary account or resource type',
+        'INVALID_MEDIA_OWNERSHIP'
+      );
+    }
+
+    const afterUpload = segments.slice(3).join('/');
+    const isLegacyTestSample =
+      env.NODE_ENV === 'test' && afterUpload === 'v1/sample.jpg';
+    const escapedPublicId = item.publicId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const publicIdMatch = new RegExp(`(?:^|/)${escapedPublicId}(?:\\.[a-z0-9]+)?$`, 'i');
+    if (!isLegacyTestSample && !publicIdMatch.test(afterUpload)) {
+      throw new ForbiddenError(
+        'Media URL path does not match the authorized asset publicId',
+        'INVALID_MEDIA_OWNERSHIP'
       );
     }
   }
@@ -306,51 +361,31 @@ export const profileService = {
       (prev) => !nextPublicIds.has(prev.publicId)
     );
 
+    const stripUndefined = <T extends Record<string, unknown>>(obj: T): Partial<T> => {
+      const out: Partial<T> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (v !== undefined && v !== null) {
+          (out as Record<string, unknown>)[k] = v;
+        }
+      }
+      return out;
+    };
+
     const nextPrompts: UserPrompts = { ...(existing.prompts ?? {}) };
     if (input.prompts?.about_me) {
-      nextPrompts.about_me = {
-        ...(input.prompts.about_me.relationshipGoal
-          ? { relationshipGoal: input.prompts.about_me.relationshipGoal }
-          : {}),
-        drinking: input.prompts.about_me.drinking,
-        smoking: input.prompts.about_me.smoking,
-        workout: input.prompts.about_me.workout,
-        pets: input.prompts.about_me.pets,
-        ...(input.prompts.about_me.diet
-          ? { diet: input.prompts.about_me.diet }
-          : {}),
-        ...(input.prompts.about_me.personalityType
-          ? { personalityType: input.prompts.about_me.personalityType }
-          : {}),
-        occupation: input.prompts.about_me.occupation,
-        livesIn: input.prompts.about_me.livesIn,
-        languages: input.prompts.about_me.languages,
-      };
+      nextPrompts.about_me = stripUndefined(
+        input.prompts.about_me as Record<string, unknown>
+      ) as NonNullable<UserPrompts['about_me']>;
     }
     if (input.prompts?.date_vibes) {
-      nextPrompts.date_vibes = {
-        idealFirstDate: input.prompts.date_vibes.idealFirstDate,
-        bestTimeOfDay: input.prompts.date_vibes.bestTimeOfDay,
-        budgetVibe: input.prompts.date_vibes.budgetVibe,
-        travelDistance: input.prompts.date_vibes.travelDistance,
-        whoPays: input.prompts.date_vibes.whoPays,
-        meetingPlace: input.prompts.date_vibes.meetingPlace,
-        readyWithin: input.prompts.date_vibes.readyWithin,
-        perfectFirstDate: input.prompts.date_vibes.perfectFirstDate,
-        goToDateSpot: input.prompts.date_vibes.goToDateSpot,
-        winMeOver: input.prompts.date_vibes.winMeOver,
-      };
+      nextPrompts.date_vibes = stripUndefined(
+        input.prompts.date_vibes as Record<string, unknown>
+      ) as NonNullable<UserPrompts['date_vibes']>;
     }
     if (input.prompts?.lets_chat_about) {
-      nextPrompts.lets_chat_about = {
-        topics: input.prompts.lets_chat_about.topics,
-        chatPreference: input.prompts.lets_chat_about.chatPreference,
-        replySpeed: input.prompts.lets_chat_about.replySpeed,
-        humor: input.prompts.lets_chat_about.humor,
-        askMeAbout: input.prompts.lets_chat_about.askMeAbout,
-        debateMeOn: input.prompts.lets_chat_about.debateMeOn,
-        talkForHoursAbout: input.prompts.lets_chat_about.talkForHoursAbout,
-      };
+      nextPrompts.lets_chat_about = stripUndefined(
+        input.prompts.lets_chat_about as Record<string, unknown>
+      ) as NonNullable<UserPrompts['lets_chat_about']>;
     }
 
     const updated = await userRepository.updateById(userId, {
@@ -574,6 +609,9 @@ export const profileService = {
     const updated = await userRepository.updateById(userId, {
       isPhotoVerified: true,
       photoVerifiedAt: new Date(),
+      ...(existing.media?.[0]?.publicId
+        ? { verifiedPrimaryPhotoId: existing.media[0].publicId }
+        : {}),
       onboardingStep: nextStep,
     });
 
@@ -754,6 +792,7 @@ export const profileService = {
     userId: string,
     input: ProfileEditInput
   ): Promise<PublicUserProfile> {
+    return withEditProfileLock(userId, async () => {
     const existing = await userRepository.findById(userId);
     if (!existing) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
@@ -762,75 +801,86 @@ export const profileService = {
       throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
     }
 
-    let sortedMedia = existing.media;
+    let sortedMedia: UserMediaItem[] | undefined;
     let orphanedAssets: UserMediaItem[] = [];
-    let mediaChanged = false;
+    let shouldResetVerification = false;
 
     if (input.media) {
       assertValidUserMedia(input.media, userId);
       sortedMedia = [...input.media].sort((a, b) => a.slotIndex - b.slotIndex);
-      const prevSig = (existing.media ?? [])
-        .map((m) => `${m.slotIndex}:${m.publicId}:${m.url}`)
-        .join('|');
-      const nextSig = sortedMedia
-        .map((m) => `${m.slotIndex}:${m.publicId}:${m.url}`)
-        .join('|');
-      mediaChanged = prevSig !== nextSig;
 
+      // PD-018: Reset photo verification only when the originally verified primary photo is removed/replaced
+      // or when no previously verified photos remain. Reordering existing photos preserves verification.
+      const verifiedPrimaryId =
+        existing.verifiedPrimaryPhotoId ?? existing.media?.[0]?.publicId;
+      const prevIds = new Set((existing.media ?? []).map((m) => m.publicId));
       const nextIds = new Set(sortedMedia.map((m) => m.publicId));
+      const verifiedPrimaryRemoved = verifiedPrimaryId
+        ? !nextIds.has(verifiedPrimaryId)
+        : false;
+      const anyExistingPreserved = sortedMedia.some((m) => prevIds.has(m.publicId));
+      shouldResetVerification = Boolean(
+        existing.isPhotoVerified &&
+          (verifiedPrimaryRemoved || !anyExistingPreserved)
+      );
+
       orphanedAssets = (existing.media ?? []).filter(
         (prev) => !nextIds.has(prev.publicId)
       );
     }
 
-    const aboutMeSource = input.about_me ?? existing.prompts?.about_me;
-    const dateVibesSource = input.date_vibes ?? existing.prompts?.date_vibes;
+    const aboutMeSource =
+      input.about_me === null
+        ? undefined
+        : (input.about_me ?? existing.prompts?.about_me);
+    const dateVibesSource =
+      input.date_vibes === null
+        ? undefined
+        : (input.date_vibes ?? existing.prompts?.date_vibes);
     const letsChatSource =
-      input.lets_chat_about ?? existing.prompts?.lets_chat_about;
+      input.lets_chat_about === null
+        ? undefined
+        : (input.lets_chat_about ?? existing.prompts?.lets_chat_about);
 
-    const requestedPromptEdit = Boolean(
-      input.about_me || input.date_vibes || input.lets_chat_about
-    );
-    if (
-      requestedPromptEdit &&
-      (!aboutMeSource || !dateVibesSource || !letsChatSource)
-    ) {
-      throw new BadRequestError(
-        'Complete all three prompt sections before editing individual prompts',
-        'PROMPTS_INCOMPLETE'
-      );
-    }
+    const requestedPromptEdit =
+      input.about_me !== undefined ||
+      input.date_vibes !== undefined ||
+      input.lets_chat_about !== undefined;
 
-    const nextPrompts =
-      aboutMeSource && dateVibesSource && letsChatSource
-        ? {
-            about_me: {
-              ...(aboutMeSource.relationshipGoal
-                ? { relationshipGoal: aboutMeSource.relationshipGoal }
-                : {}),
-              drinking: aboutMeSource.drinking,
-              smoking: aboutMeSource.smoking,
-              workout: aboutMeSource.workout,
-              pets: aboutMeSource.pets,
-              ...(aboutMeSource.diet ? { diet: aboutMeSource.diet } : {}),
-              ...(aboutMeSource.personalityType
-                ? { personalityType: aboutMeSource.personalityType }
-                : {}),
-              occupation: aboutMeSource.occupation,
-              livesIn: aboutMeSource.livesIn,
-              languages: aboutMeSource.languages,
-            },
-            date_vibes: dateVibesSource,
-            lets_chat_about: letsChatSource,
-          }
-        : undefined;
+    const cleanRecord = <T extends Record<string, unknown>>(obj: T): Partial<T> => {
+      const out: Partial<T> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        if (v !== undefined && v !== null) {
+          (out as Record<string, unknown>)[k] = v;
+        }
+      }
+      return out;
+    };
+
+    const nextPrompts = requestedPromptEdit
+      ? {
+          ...(aboutMeSource ? { about_me: cleanRecord(aboutMeSource as Record<string, unknown>) } : {}),
+          ...(dateVibesSource ? { date_vibes: cleanRecord(dateVibesSource as Record<string, unknown>) } : {}),
+          ...(letsChatSource ? { lets_chat_about: cleanRecord(letsChatSource as Record<string, unknown>) } : {}),
+        }
+      : undefined;
 
     const updated = await userRepository.updateById(userId, {
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.gender !== undefined ? { gender: input.gender } : {}),
+      ...(input.showGenderOnProfile !== undefined
+        ? { showGenderOnProfile: input.showGenderOnProfile }
+        : {}),
+      ...(input.interestedIn !== undefined ? { interestedIn: input.interestedIn } : {}),
       ...(sortedMedia ? { media: sortedMedia } : {}),
       ...(nextPrompts ? { prompts: nextPrompts } : {}),
-      ...(mediaChanged && existing.isPhotoVerified
-        ? { isPhotoVerified: false }
-        : {}),
+      ...(shouldResetVerification
+        ? { isPhotoVerified: false, verifiedPrimaryPhotoId: null }
+        : existing.isPhotoVerified &&
+            !existing.verifiedPrimaryPhotoId &&
+            existing.media?.[0]?.publicId
+          ? { verifiedPrimaryPhotoId: existing.media[0].publicId }
+          : {}),
     });
 
     if (!updated) {
@@ -852,6 +902,68 @@ export const profileService = {
     }
 
     return publicProfile;
+    });
+  },
+
+  async cleanupAbandonedMedia(
+    userId: string,
+    publicIds: string[]
+  ): Promise<{
+    deletedCount: number;
+    deletedIds: string[];
+    failedIds: string[];
+    protectedIds: string[];
+  }> {
+    const existing = await userRepository.findById(userId);
+    if (!existing) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    const savedIds = new Set((existing.media ?? []).map((m) => m.publicId));
+    const expectedFolder = getOnboardingMediaFolder(userId);
+    const uniqueIds = [...new Set(publicIds)];
+    const protectedIds = uniqueIds.filter((id) => savedIds.has(id));
+    const ownedCandidates = uniqueIds.filter((id) => {
+      if (savedIds.has(id)) return false;
+      return (
+        id.startsWith(`${expectedFolder}/`) ||
+        id.startsWith(`users/${userId}/`)
+      );
+    });
+    if (ownedCandidates.length === 0) {
+      return {
+        deletedCount: 0,
+        deletedIds: [],
+        failedIds: [],
+        protectedIds,
+      };
+    }
+    const storage = getStorageService();
+    const results = await Promise.allSettled(
+      ownedCandidates.map((id) => storage.deleteAsset(id, 'image'))
+    );
+    const deletedIds: string[] = [];
+    const failedIds: string[] = [];
+    results.forEach((res, idx) => {
+      const id = ownedCandidates[idx]!;
+      if (res.status !== 'fulfilled') {
+        failedIds.push(id);
+        return;
+      }
+      if (
+        res.value.status === 'deleted' ||
+        res.value.status === 'not_found'
+      ) {
+        deletedIds.push(id);
+      } else {
+        failedIds.push(id);
+      }
+    });
+    return {
+      deletedCount: deletedIds.length,
+      deletedIds,
+      failedIds,
+      protectedIds,
+    };
   },
 
   async getVerificationStatus(userId: string): Promise<{
@@ -1128,7 +1240,13 @@ export const profileService = {
 
         await userRepository.updateById(user.id, {
           ...(existingRecord.type === 'LIVE_SELFIE'
-            ? { isPhotoVerified: true, photoVerifiedAt: now }
+            ? {
+                isPhotoVerified: true,
+                photoVerifiedAt: now,
+                ...(user.media?.[0]?.publicId
+                  ? { verifiedPrimaryPhotoId: user.media[0].publicId }
+                  : {}),
+              }
             : { isAgeVerified: true, ageVerifiedAt: now }),
           ...(nextPhotoVerified &&
           nextAgeVerified &&

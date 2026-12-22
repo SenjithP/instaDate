@@ -63,6 +63,8 @@ export interface BlockRecord {
   actorUserId: string;
   targetUserId: string;
   reason?: string;
+  cleanupCompletedAt?: Date;
+  cleanupInFlight?: boolean;
   legacySource?: string;
   legacySourceId?: string;
   createdAt: Date;
@@ -75,10 +77,21 @@ export interface SafetyReportRecord {
   reportedUserId: string;
   matchId?: string;
   datePlanId?: string;
+  clientSubmissionId?: string;
   reason: string;
   details?: string;
   evidenceUrls: string[];
+  severity?: 'LOW' | 'MEDIUM' | 'HIGH';
+  priorityFlagged?: boolean;
   status: SafetyReportStatus;
+  moderationDecision?: string;
+  moderationNotes?: string;
+  publicExplanation?: string;
+  reviewedBy?: string;
+  reviewStartedAt?: Date;
+  resolvedAt?: Date;
+  reviewedAt?: Date;
+  appealable?: boolean;
   appeal?: {
     reason: string;
     evidenceUrls: string[];
@@ -114,6 +127,7 @@ function mapBlockDoc(doc: BlockDocument | any): BlockRecord {
     actorUserId: doc.actorUserId,
     targetUserId: doc.targetUserId,
     reason: doc.reason,
+    ...(doc.cleanupCompletedAt ? { cleanupCompletedAt: doc.cleanupCompletedAt } : {}),
     legacySource: doc.legacySource,
     legacySourceId: doc.legacySourceId,
     createdAt: doc.createdAt,
@@ -128,10 +142,21 @@ function mapReportDoc(doc: SafetyReportDocument | any): SafetyReportRecord {
     reportedUserId: doc.reportedUserId,
     matchId: doc.matchId,
     datePlanId: doc.datePlanId,
+    ...(doc.clientSubmissionId ? { clientSubmissionId: doc.clientSubmissionId } : {}),
     reason: doc.reason,
     details: doc.details,
     evidenceUrls: doc.evidenceUrls ?? [],
+    ...(doc.severity ? { severity: doc.severity } : {}),
+    ...(doc.priorityFlagged !== undefined ? { priorityFlagged: Boolean(doc.priorityFlagged) } : {}),
     status: doc.status,
+    ...(doc.moderationDecision ? { moderationDecision: doc.moderationDecision } : {}),
+    ...(doc.moderationNotes ? { moderationNotes: doc.moderationNotes } : {}),
+    ...(doc.publicExplanation ? { publicExplanation: doc.publicExplanation } : {}),
+    ...(doc.reviewedBy ? { reviewedBy: doc.reviewedBy } : {}),
+    ...(doc.reviewStartedAt ? { reviewStartedAt: doc.reviewStartedAt } : {}),
+    ...(doc.resolvedAt ? { resolvedAt: doc.resolvedAt } : {}),
+    ...(doc.reviewedAt ? { reviewedAt: doc.reviewedAt } : {}),
+    ...(doc.appealable !== undefined ? { appealable: Boolean(doc.appealable) } : {}),
     appeal: doc.appeal,
     legacySource: doc.legacySource,
     legacySourceId: doc.legacySourceId,
@@ -571,6 +596,66 @@ export const safetyRepository = {
     return result.block;
   },
 
+  async claimBlockCleanup(blockId: string): Promise<boolean> {
+    if (!isDatabaseEnabled()) {
+      for (const [key, block] of mockBlocks.entries()) {
+        if (block.id === blockId) {
+          if (block.cleanupCompletedAt || block.cleanupInFlight) return false;
+          mockBlocks.set(key, { ...block, cleanupInFlight: true });
+          return true;
+        }
+      }
+      return false;
+    }
+    const res = await BlockModel.updateOne(
+      {
+        _id: blockId,
+        cleanupCompletedAt: { $exists: false },
+        cleanupInFlight: { $ne: true },
+      },
+      { $set: { cleanupInFlight: true } }
+    );
+    return (res.modifiedCount ?? 0) > 0;
+  },
+
+  async releaseBlockCleanup(blockId: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      for (const [key, block] of mockBlocks.entries()) {
+        if (block.id === blockId) {
+          mockBlocks.set(key, { ...block, cleanupInFlight: false });
+          break;
+        }
+      }
+      return;
+    }
+    await BlockModel.updateOne(
+      { _id: blockId },
+      { $set: { cleanupInFlight: false } }
+    );
+  },
+
+  async markBlockCleanupCompleted(blockId: string): Promise<void> {
+    const now = new Date();
+    if (!isDatabaseEnabled()) {
+      for (const [key, block] of mockBlocks.entries()) {
+        if (block.id === blockId) {
+          mockBlocks.set(key, {
+            ...block,
+            cleanupInFlight: false,
+            cleanupCompletedAt: now,
+            updatedAt: now,
+          });
+          break;
+        }
+      }
+      return;
+    }
+    await BlockModel.updateOne(
+      { _id: blockId },
+      { $set: { cleanupInFlight: false, cleanupCompletedAt: now } }
+    );
+  },
+
   async findBlock(
     actorUserId: string,
     targetUserId: string
@@ -675,15 +760,45 @@ export const safetyRepository = {
   async createSafetyReport(input: {
     reporterUserId: string;
     reportedUserId: string;
+    matchId?: string;
+    datePlanId?: string;
+    clientSubmissionId?: string;
     reason: string;
     details?: string;
     evidenceUrls?: string[];
     legacySourceId?: string;
   }): Promise<SafetyReportRecord> {
+    if (input.clientSubmissionId) {
+      if (!isDatabaseEnabled()) {
+        for (const existing of mockReports.values()) {
+          if (
+            existing.reporterUserId === input.reporterUserId &&
+            existing.clientSubmissionId === input.clientSubmissionId
+          ) {
+            return existing;
+          }
+        }
+      } else {
+        const existing = await SafetyReportModel.findOne({
+          reporterUserId: input.reporterUserId,
+          clientSubmissionId: input.clientSubmissionId,
+        }).lean();
+        if (existing) {
+          return mapReportDoc(existing);
+        }
+      }
+    }
+
+    const severity: 'LOW' | 'MEDIUM' | 'HIGH' =
+      input.reason === 'Unsafe' ? 'HIGH' : 'MEDIUM';
+    const priorityFlagged = severity === 'HIGH';
+
     if (!isDatabaseEnabled()) {
       const record: SafetyReportRecord = {
         id: randomUUID(),
         ...input,
+        severity,
+        priorityFlagged,
         evidenceUrls: input.evidenceUrls ?? [],
         status: 'RECEIVED',
         createdAt: new Date(),
@@ -693,12 +808,25 @@ export const safetyRepository = {
       return record;
     }
 
-    const created = await SafetyReportModel.create({
-      ...input,
-      evidenceUrls: input.evidenceUrls ?? [],
-      status: 'RECEIVED',
-    });
-    return mapReportDoc(created);
+    try {
+      const created = await SafetyReportModel.create({
+        ...input,
+        severity,
+        priorityFlagged,
+        evidenceUrls: input.evidenceUrls ?? [],
+        status: 'RECEIVED',
+      });
+      return mapReportDoc(created);
+    } catch (err: any) {
+      if (err?.code === 11000 && input.clientSubmissionId) {
+        const existing = await SafetyReportModel.findOne({
+          reporterUserId: input.reporterUserId,
+          clientSubmissionId: input.clientSubmissionId,
+        }).lean();
+        if (existing) return mapReportDoc(existing);
+      }
+      throw err;
+    }
   },
 
   async findSafetyReport(
@@ -751,19 +879,79 @@ export const safetyRepository = {
 
   async updateSafetyReportStatus(
     reportId: string,
-    status: SafetyReportStatus
+    status: SafetyReportStatus,
+    allowedFromStatuses?: SafetyReportStatus[]
   ): Promise<SafetyReportRecord | null> {
     if (!isDatabaseEnabled()) {
       const existing = mockReports.get(reportId);
       if (!existing) return null;
+      if (allowedFromStatuses && !allowedFromStatuses.includes(existing.status)) {
+        return null;
+      }
       const updated: SafetyReportRecord = { ...existing, status, updatedAt: new Date() };
       mockReports.set(reportId, updated);
       return updated;
     }
 
+    const filter: Record<string, unknown> = { _id: reportId };
+    if (allowedFromStatuses && allowedFromStatuses.length > 0) {
+      filter.status = { $in: allowedFromStatuses };
+    }
+    const doc = await SafetyReportModel.findOneAndUpdate(
+      filter,
+      { $set: { status, updatedAt: new Date() } },
+      { new: true }
+    ).lean();
+    return doc ? mapReportDoc(doc) : null;
+  },
+
+  async listAllReportsForModeration(
+    status?: SafetyReportStatus
+  ): Promise<SafetyReportRecord[]> {
+    if (!isDatabaseEnabled()) {
+      let filtered = [...mockReports.values()];
+      if (status) filtered = filtered.filter((r) => r.status === status);
+      return filtered.sort((a, b) => {
+        const priDiff = Number(Boolean(b.priorityFlagged)) - Number(Boolean(a.priorityFlagged));
+        if (priDiff !== 0) return priDiff;
+        return b.createdAt.getTime() - a.createdAt.getTime();
+      });
+    }
+    const query: any = status ? { status } : {};
+    const docs = await SafetyReportModel.find(query)
+      .sort({ priorityFlagged: -1, createdAt: -1 })
+      .lean();
+    return docs.map(mapReportDoc);
+  },
+
+  async applyModerationReview(
+    reportId: string,
+    patch: {
+      status: SafetyReportStatus;
+      reviewedBy: string;
+      reviewStartedAt?: Date;
+      resolvedAt?: Date;
+      reviewedAt?: Date;
+      moderationDecision?: string;
+      moderationNotes?: string;
+      publicExplanation?: string;
+      appealable?: boolean;
+    }
+  ): Promise<SafetyReportRecord | null> {
+    if (!isDatabaseEnabled()) {
+      const existing = mockReports.get(reportId);
+      if (!existing) return null;
+      const updated: SafetyReportRecord = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date(),
+      };
+      mockReports.set(reportId, updated);
+      return updated;
+    }
     const doc = await SafetyReportModel.findByIdAndUpdate(
       reportId,
-      { $set: { status, updatedAt: new Date() } },
+      { $set: { ...patch, updatedAt: new Date() } },
       { new: true }
     ).lean();
     return doc ? mapReportDoc(doc) : null;

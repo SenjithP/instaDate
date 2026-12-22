@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   type PressableProps,
@@ -8,10 +9,10 @@ import {
 } from 'react-native';
 import Animated, {
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { useAccessibility } from '../../providers/AccessibilityProvider';
 
 interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
@@ -25,12 +26,13 @@ export function AnimatedPressable({
   style,
   scaleTo = 0.97,
   disabled,
+  onPress,
   onPressIn,
   onPressOut,
   children,
   ...rest
 }: AnimatedPressableProps) {
-  const reducedMotion = useReducedMotion();
+  const { reducedMotion, hapticsEnabled } = useAccessibility();
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
 
@@ -55,6 +57,14 @@ export function AnimatedPressable({
     <Pressable
       disabled={disabled}
       style={outerLayoutStyle}
+      onPress={(e) => {
+        if (hapticsEnabled && !disabled && Platform.OS !== 'web') {
+          void import('expo-haptics')
+            .then((Haptics) => Haptics.selectionAsync())
+            .catch(() => {});
+        }
+        onPress?.(e);
+      }}
       onPressIn={(e) => {
         if (!reducedMotion && !disabled) {
           scale.set(withSpring(scaleTo, SPRING_CONFIG));

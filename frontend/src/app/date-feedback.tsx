@@ -2,11 +2,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -16,10 +14,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { useAuth } from '../context/AuthContext';
+import { useRecoverableDraft } from '../hooks/useRecoverableDraft';
 import { datingApi } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
 
-const VIBE_OPTIONS = ['Great vibe', 'Good', 'Okay', 'Not a match'] as const;
+const MEET_AGAIN_CHOICES: { label: string; value: 'YES' | 'MAYBE' | 'NO' }[] = [
+  { label: 'Yes', value: 'YES' },
+  { label: 'Maybe', value: 'MAYBE' },
+  { label: 'No', value: 'NO' },
+];
+
+const RESPECTFUL_CHOICES: { label: string; value: boolean }[] = [
+  { label: 'Yes', value: true },
+  { label: 'No', value: false },
+];
 
 export default function DateFeedbackRoute() {
   const { dateId, meetupId, peerName } = useLocalSearchParams<{
@@ -30,30 +39,52 @@ export default function DateFeedbackRoute() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  const [wouldMeetAgain, setWouldMeetAgain] = useState(true);
-  const [vibeRating, setVibeRating] = useState<string>('Great vibe');
-  const [notes, setNotes] = useState('');
+  const { user } = useAuth();
+  const targetId = dateId?.trim() || meetupId?.trim() || '';
+  const { draft, setDraft, clearDraft, draftSaveError } = useRecoverableDraft<{
+    meetAgain: 'YES' | 'MAYBE' | 'NO' | null;
+    respectful: boolean | null;
+    notes: string;
+  }>(
+    user?.id && targetId ? `draft_feedback_${user.id}_${targetId}` : null,
+    () => ({
+      meetAgain: null,
+      respectful: null,
+      notes: '',
+    }),
+    { userId: user?.id }
+  );
+
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide ? Math.max(36, Math.round((width - 420) / 2)) : 22;
 
+  const canSubmit = draft.meetAgain !== null && draft.respectful !== null && !submitting;
+
   const handleSubmit = async () => {
-    const targetId = dateId?.trim() || meetupId?.trim();
     if (!targetId || submitting) return;
+    if (draft.meetAgain === null || draft.respectful === null) {
+      setErrorMsg('Please answer both questions before submitting.');
+      return;
+    }
     setSubmitting(true);
+    setErrorMsg(null);
     try {
       await datingApi.submitDateFeedback(targetId, {
-        wouldMeetAgain,
-        vibeRating,
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        meetAgain: draft.meetAgain,
+        wouldMeetAgain: draft.meetAgain === 'YES',
+        respectful: draft.respectful,
+        vibeRating: draft.respectful ? 'Respectful' : 'Not respectful',
+        ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
       });
+      await clearDraft();
       setSubmitted(true);
     } catch (err) {
-      Alert.alert(
-        'Could not save feedback',
-        err instanceof Error ? err.message : 'Please try again.'
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not save feedback. Please retry.'
       );
     } finally {
       setSubmitting(false);
@@ -95,56 +126,90 @@ export default function DateFeedbackRoute() {
             </View>
           ) : (
             <>
-              <View style={styles.switchRow}>
-                <Text style={styles.label}>Would you meet again?</Text>
-                <Switch
-                  value={wouldMeetAgain}
-                  onValueChange={setWouldMeetAgain}
-                  testID="date-feedback-meet-again-switch"
-                />
-              </View>
-
-              <Text style={styles.label}>How was the vibe?</Text>
+              <Text style={styles.label}>1. Would you meet again?</Text>
               <View style={styles.chips}>
-                {VIBE_OPTIONS.map((opt) => (
+                {MEET_AGAIN_CHOICES.map((opt) => (
                   <Pressable
-                    key={opt}
-                    onPress={() => setVibeRating(opt)}
+                    key={opt.value}
+                    onPress={() =>
+                      setDraft((prev) => ({ ...prev, meetAgain: opt.value }))
+                    }
                     style={[
                       styles.chip,
-                      vibeRating === opt ? styles.chipActive : null,
+                      draft.meetAgain === opt.value ? styles.chipActive : null,
                     ]}
-                    testID={`date-feedback-vibe-${opt}`}
+                    testID={`date-feedback-meet-again-${opt.value}`}
                   >
                     <Text
                       style={[
                         styles.chipText,
-                        vibeRating === opt ? styles.chipTextActive : null,
+                        draft.meetAgain === opt.value ? styles.chipTextActive : null,
                       ]}
                     >
-                      {opt}
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>2. Was your date respectful?</Text>
+              <View style={styles.chips}>
+                {RESPECTFUL_CHOICES.map((opt) => (
+                  <Pressable
+                    key={String(opt.value)}
+                    onPress={() =>
+                      setDraft((prev) => ({ ...prev, respectful: opt.value }))
+                    }
+                    style={[
+                      styles.chip,
+                      draft.respectful === opt.value ? styles.chipActive : null,
+                    ]}
+                    testID={`date-feedback-respectful-${opt.value ? 'yes' : 'no'}`}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        draft.respectful === opt.value ? styles.chipTextActive : null,
+                      ]}
+                    >
+                      {opt.label}
                     </Text>
                   </Pressable>
                 ))}
               </View>
 
               <TextInput
-                value={notes}
-                onChangeText={setNotes}
+                value={draft.notes}
+                onChangeText={(text) =>
+                  setDraft((prev) => ({ ...prev, notes: text }))
+                }
                 placeholder="Optional private notes..."
+                placeholderTextColor="#9A71C4"
                 multiline
+                maxLength={400}
                 style={styles.input}
-                testID="date-feedback-notes-input"
+                testID="date-feedback-notes"
               />
 
+              {draftSaveError ? (
+                <View style={styles.errorBox} testID="date-feedback-draft-warning">
+                  <Text style={styles.errorText}>{draftSaveError}</Text>
+                </View>
+              ) : null}
+
+              {errorMsg ? (
+                <View style={styles.errorBox} testID="date-feedback-error">
+                  <Text style={styles.errorText}>{errorMsg}</Text>
+                </View>
+              ) : null}
+
               <PrimaryGradientButton
-                label={submitting ? 'Submitting...' : 'Submit Feedback'}
+                label={errorMsg ? 'Retry Submit' : 'Submit Feedback'}
                 onPress={() => void handleSubmit()}
+                isLoading={submitting}
+                disabled={!canSubmit}
               />
-              <SecondaryButton
-                label="Skip"
-                onPress={() => router.replace('/(tabs)')}
-              />
+              <SecondaryButton label="Skip" onPress={() => router.back()} />
             </>
           )}
         </View>
@@ -161,30 +226,22 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 22,
     gap: 14,
-    borderWidth: 1,
-    borderColor: '#E2C9F9',
   },
   title: {
     fontFamily: fonts.extraBold,
     fontSize: 24,
     color: colors.brandPrimary,
-    textAlign: 'center',
   },
   subtitle: {
     fontFamily: fonts.medium,
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  switchRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    lineHeight: 20,
   },
   label: {
-    fontFamily: fonts.semiBold,
-    fontSize: 15,
-    color: colors.textPrimary,
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.brandPrimary,
   },
   chips: {
     flexDirection: 'row',
@@ -196,8 +253,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#E2C9F9',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#D8B4FE',
+    backgroundColor: '#FAF5FF',
   },
   chipActive: {
     backgroundColor: colors.brandPrimary,
@@ -206,31 +263,35 @@ const styles = StyleSheet.create({
   chipText: {
     fontFamily: fonts.semiBold,
     fontSize: 13,
-    color: colors.textPrimary,
+    color: colors.brandPrimary,
   },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
+  chipTextActive: { color: '#FFFFFF' },
   input: {
     borderWidth: 1,
     borderColor: '#E2C9F9',
     borderRadius: 14,
     padding: 12,
-    minHeight: 80,
+    minHeight: 88,
     textAlignVertical: 'top',
-    fontFamily: fonts.regular,
+    fontFamily: fonts.medium,
     fontSize: 14,
     color: colors.textPrimary,
     backgroundColor: '#FFFFFF',
   },
-  doneBox: {
-    gap: 14,
-    alignItems: 'center',
+  errorBox: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    padding: 10,
   },
+  errorText: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: '#B91C1C',
+  },
+  doneBox: { gap: 14, paddingTop: 6 },
   doneText: {
     fontFamily: fonts.semiBold,
     fontSize: 15,
-    color: colors.textPrimary,
-    textAlign: 'center',
+    color: '#065F46',
   },
 });

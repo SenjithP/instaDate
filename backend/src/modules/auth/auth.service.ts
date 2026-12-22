@@ -531,7 +531,11 @@ export const authService = {
     return issueAuthSession(user, meta, existing.familyId);
   },
 
-  async logout(userId: string, refreshToken?: string): Promise<void> {
+  async logout(
+    userId: string,
+    refreshToken?: string,
+    sessionId?: string
+  ): Promise<void> {
     if (refreshToken) {
       const existing = await authRepository.findSessionByTokenHash(sha256(refreshToken));
       if (existing && existing.userId === userId) {
@@ -539,7 +543,13 @@ export const authService = {
         return;
       }
     }
-    await authRepository.revokeAllUserSessions(userId);
+    if (sessionId) {
+      const current = await authRepository.findSessionById(sessionId);
+      if (current && current.userId === userId) {
+        await authRepository.revokeSessionById(current.id);
+        return;
+      }
+    }
   },
 
   async getUserSessions(

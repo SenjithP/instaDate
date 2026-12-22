@@ -45,6 +45,7 @@ describe('P1-FINAL Independent Audit Corrections (A, B, C, D)', () => {
     setAlertDispatcherForTests({
       async sendSosAlert(params) {
         sentToPhones.push(params.toPhone);
+        return { providerMessageId: 'test-sid', ackAt: new Date().toISOString() };
       },
       async sendSosCancelled() {},
     });
@@ -241,7 +242,7 @@ describe('P1-FINAL Independent Audit Corrections (A, B, C, D)', () => {
     await datesService.respondToInvite(userB, invite.id, {
       action: 'RESCHEDULE',
       version: 1,
-      scheduledTime: '2026-12-21T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + 72 * 3600_000).toISOString(),
     });
 
     // 3. User B CANNOT self-accept their own reschedule!

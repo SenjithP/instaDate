@@ -14,6 +14,7 @@ import {
   intentionsUpdateSchema,
   kycSessionSchema,
   kycSubmitSchema,
+  mediaCleanupSchema,
   mediaPromptsSchema,
   mediaUploadSignatureSchema,
   onboardingProfileSchema,
@@ -84,6 +85,13 @@ export function createProfileRouter(): Router {
     authLimiter,
     validate({ body: mediaUploadSignatureSchema }),
     asyncHandler(profileController.createMediaUploadSignature)
+  );
+
+  router.post(
+    '/media/cleanup',
+    authLimiter,
+    validate({ body: mediaCleanupSchema }),
+    asyncHandler(profileController.cleanupAbandonedMedia)
   );
 
   router.patch(

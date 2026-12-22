@@ -5,6 +5,8 @@ const blockSchema = new Schema(
     actorUserId: { type: String, required: true },
     targetUserId: { type: String, required: true },
     reason: { type: String, trim: true },
+    cleanupCompletedAt: { type: Date },
+    cleanupInFlight: { type: Boolean, default: false },
     legacySource: { type: String, trim: true },
     legacySourceId: { type: String, trim: true },
   },

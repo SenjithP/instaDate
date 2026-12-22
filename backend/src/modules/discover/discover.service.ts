@@ -115,6 +115,7 @@ export interface DiscoverCard {
   isFreeNow: boolean;
   freeNowMinutesLeft: number | null;
   isBoosted: boolean;
+  lastActiveAt: string | null;
   intentions: R1IntentionOption[];
   relationshipStructure?: RelationshipStructureOption;
   availabilityWindow?: AvailabilityWindowOption;
@@ -162,6 +163,14 @@ export function toDiscoverCard(
     isFreeNow: freeNow,
     freeNowMinutesLeft,
     isBoosted: isUserBoosted(candidate, nowMs),
+    lastActiveAt:
+      candidate.settings?.privacy?.showLastActive === true &&
+      candidate.settings?.privacy?.visibility !== 'hidden' &&
+      !candidate.settings?.privacy?.incognito &&
+      !candidate.settings?.privacy?.invisibleMode &&
+      candidate.lastLoginAt
+        ? new Date(candidate.lastLoginAt).toISOString()
+        : null,
     intentions: [...(candidate.intentions ?? [])],
     ...(candidate.relationshipStructure
       ? { relationshipStructure: candidate.relationshipStructure }
@@ -243,7 +252,14 @@ export const discoverService = {
       const candLiveLoc = candLiveLocs[i] ?? null;
       const candElig = await evaluateUserEligibility(candidate, { checkVerificationRecords: true });
       if (!candElig.eligible) continue;
-      if (candidate.settings?.privacy?.incognito) continue;
+      if (
+        candidate.settings?.privacy?.incognito ||
+        candidate.settings?.privacy?.invisibleMode ||
+        candidate.settings?.privacy?.visibility === 'hidden' ||
+        candidate.settings?.privacy?.visibility === 'contacts-only'
+      ) {
+        continue;
+      }
       if (currentUser.settings?.verifiedOnly && !candidate.isPhotoVerified) {
         continue;
       }

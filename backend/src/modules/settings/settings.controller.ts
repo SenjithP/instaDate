@@ -20,9 +20,15 @@ export const settingsController = {
       typeof req.body?.exitReason === 'string'
         ? req.body.exitReason
         : undefined;
+    const reauthToken =
+      typeof req.body?.reauthToken === 'string'
+        ? req.body.reauthToken
+        : undefined;
     const data = await settingsService.deleteAccount(
       req.auth!.userId,
-      exitReason
+      reauthToken,
+      exitReason,
+      req.auth?.sessionId
     );
     res.status(200).json({ success: true, data });
   },

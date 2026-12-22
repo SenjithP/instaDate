@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -8,6 +8,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useAccessibility } from '../providers/AccessibilityProvider';
 
 interface PurpleToggleSwitchProps {
   value: boolean;
@@ -28,7 +29,9 @@ export function PurpleToggleSwitch({
   disabled = false,
   accessibilityLabel,
 }: PurpleToggleSwitchProps) {
-  const reducedMotion = useReducedMotion();
+  const deviceReducedMotion = useReducedMotion();
+  const { reducedMotion: appReducedMotion, hapticsEnabled } = useAccessibility();
+  const reducedMotion = Boolean(deviceReducedMotion || appReducedMotion);
   const progress = useSharedValue(value ? 1 : 0);
 
   useEffect(() => {
@@ -60,7 +63,14 @@ export function PurpleToggleSwitch({
 
   return (
     <Pressable
-      onPress={() => onValueChange(!value)}
+      onPress={() => {
+        if (hapticsEnabled && !disabled && Platform.OS !== 'web') {
+          void import('expo-haptics')
+            .then((Haptics) => Haptics.selectionAsync())
+            .catch(() => {});
+        }
+        onValueChange(!value);
+      }}
       disabled={disabled}
       hitSlop={8}
       accessibilityRole="switch"

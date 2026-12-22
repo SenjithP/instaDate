@@ -94,6 +94,9 @@ export const reportBlockSchema = z.object({
 // New independent report endpoint
 export const reportSchema = z.object({
   targetUserId: z.string().trim().min(1, 'targetUserId is required'),
+  matchId: z.string().trim().min(1).optional(),
+  datePlanId: z.string().trim().min(1).optional(),
+  clientSubmissionId: z.string().trim().min(1).max(120).optional(),
   reason: z.enum(['Fake profile', 'Rude', 'Unsafe', 'Spam', 'Other']),
   details: z
     .string()
@@ -102,6 +105,51 @@ export const reportSchema = z.object({
     .optional(),
   evidenceUrls: z
     .array(z.string().url())
+    .max(5, 'At most 5 evidence files may be attached')
+    .optional(),
+});
+
+export const evidenceSignatureSchema = z.object({
+  category: z.enum(['safety-evidence', 'moderation-appeals']).default('safety-evidence'),
+});
+
+export const moderationReviewSchema = z.object({
+  status: z.enum(['UNDER_REVIEW', 'RESOLVED']),
+  decision: z
+    .enum(['DISMISSED', 'WARNING_ISSUED', 'CONTENT_REMOVED', 'ACCOUNT_SUSPENDED'])
+    .optional(),
+  notes: z
+    .string()
+    .transform((v) => sanitizePromptText(v))
+    .pipe(z.string().max(500))
+    .optional(),
+  publicExplanation: z
+    .string()
+    .transform((v) => sanitizePromptText(v))
+    .pipe(z.string().max(500))
+    .optional(),
+  appealable: z.boolean().optional(),
+});
+
+export const submitAppealSchema = z.object({
+  reportId: z.string().trim().min(1, 'reportId is required'),
+  clientAppealId: z.string().trim().min(1).max(120).optional(),
+  reason: z
+    .string()
+    .transform((v) => sanitizePromptText(v))
+    .pipe(z.string().min(5, 'Appeal reason must be at least 5 characters').max(800)),
+  evidenceUrls: z
+    .array(z.string().url())
+    .max(5, 'At most 5 evidence files may be attached')
+    .optional(),
+});
+
+export const decideAppealSchema = z.object({
+  outcome: z.enum(['UPHELD', 'OVERTURNED']),
+  notes: z
+    .string()
+    .transform((v) => sanitizePromptText(v))
+    .pipe(z.string().max(500))
     .optional(),
 });
 

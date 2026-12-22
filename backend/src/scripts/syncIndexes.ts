@@ -13,9 +13,23 @@ import { VerificationRecordModel } from '../modules/kyc/verificationRecord.model
 import { MatchModel } from '../modules/matches/match.model.js';
 import { MeetupModel } from '../modules/meetups/meetup.model.js';
 import { BlockModel } from '../modules/safety/block.model.js';
+import { ModerationAppealModel } from '../modules/safety/moderationAppeal.model.js';
 import { SafetyReportModel } from '../modules/safety/safetyReport.model.js';
 import { SharedDateLinkModel } from '../modules/safety/sharedDateLink.model.js';
 import { TrustedContactModel } from '../modules/safety/trustedContact.model.js';
+import { MessageModel } from '../modules/chat/message.model.js';
+import { DateFeedbackModel } from '../modules/dates/dateFeedback.model.js';
+import { SwipeModel } from '../modules/discover/swipe.model.js';
+import {
+  AreaNotifyModel,
+  DiscoverySessionModel,
+} from '../modules/discovery/discoverySession.model.js';
+import { EmergencyContactModel } from '../modules/emergencyContact/emergencyContact.model.js';
+import { DataExportRequestModel } from '../modules/exports/export.model.js';
+import { KycVerificationModel } from '../modules/kyc/kyc.model.js';
+import { UserLiveLocationModel } from '../modules/radar/radar.model.js';
+import { SosEventModel } from '../modules/sos/sosEvent.model.js';
+import { SupportTicketModel } from '../modules/support/supportTicket.model.js';
 import { UserModel } from '../modules/users/user.model.js';
 
 export interface SyncIndexesVerificationResult {
@@ -102,8 +116,20 @@ export async function syncAllPhase1Indexes(
     SafetyReportModel.createIndexes(),
     SharedDateLinkModel.createIndexes(),
     BlockModel.createIndexes(),
+    ModerationAppealModel.createIndexes(),
     VerificationRecordModel.createIndexes(),
+    KycVerificationModel.createIndexes(),
     InterestModel.createIndexes(),
+    MessageModel.createIndexes(),
+    DateFeedbackModel.createIndexes(),
+    SwipeModel.createIndexes(),
+    DiscoverySessionModel.createIndexes(),
+    AreaNotifyModel.createIndexes(),
+    EmergencyContactModel.createIndexes(),
+    DataExportRequestModel.createIndexes(),
+    UserLiveLocationModel.createIndexes(),
+    SosEventModel.createIndexes(),
+    SupportTicketModel.createIndexes(),
   ]);
 
   // 5. Direct post-sync MongoDB index verification
@@ -154,17 +180,43 @@ export async function syncAllPhase1Indexes(
   };
 }
 
+export async function runDatabasePreflightChecks() {
+  const [duplicateActiveMeetups, duplicatePendingKeys, interestDryRun] =
+    await Promise.all([
+      detectDuplicateActiveMeetups(),
+      detectDuplicatePendingOperationKeys(),
+      migrateHistoricalInterests({ dryRun: true }),
+    ]);
+
+  return {
+    duplicateActiveMeetups,
+    duplicatePendingKeys,
+    interestDryRun,
+    ok:
+      duplicateActiveMeetups.length === 0 &&
+      duplicatePendingKeys.length === 0,
+  };
+}
+
 async function runCli(): Promise<void> {
   if (!isDatabaseEnabled()) {
     logger.warn('MONGODB_URI not set; skipping index sync');
     return;
   }
-  await connectDatabase();
+  const isPreflightOnly = process.argv.includes('--preflight-only');
+  await connectDatabase({ readOnly: isPreflightOnly });
   try {
-    if (process.argv.includes('--preflight-only')) {
-      const dupes = await detectDuplicateActiveMeetups();
-      logger.info({ duplicateCount: dupes.length, duplicates: dupes }, 'Read-only meetup duplicate preflight complete');
-      if (dupes.length > 0) process.exitCode = 1;
+    if (isPreflightOnly) {
+      const preflight = await runDatabasePreflightChecks();
+      logger.info(
+        {
+          duplicateActiveMeetupsCount: preflight.duplicateActiveMeetups.length,
+          duplicatePendingKeysCount: preflight.duplicatePendingKeys.length,
+          interestDryRun: preflight.interestDryRun,
+        },
+        'Read-only database preflight complete'
+      );
+      if (!preflight.ok) process.exitCode = 1;
       return;
     }
     await syncAllPhase1Indexes({ runInterestMigration: true });

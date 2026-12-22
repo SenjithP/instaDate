@@ -28,24 +28,31 @@ export default function ProfilePreviewRoute() {
     return <Redirect href="/" />;
   }
 
-  if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
-    return <Redirect href="/home" />;
-  }
+  const isPostOnboarding = Boolean(
+    isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED'
+  );
 
-  if (shouldRequireCommunityRules(user)) {
-    return <Redirect href="/community-rules" />;
-  }
-
-  if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {
-    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
-      return <Redirect href="/photo-verification" />;
+  if (!isPostOnboarding) {
+    if (shouldRequireCommunityRules(user)) {
+      return <Redirect href="/community-rules" />;
     }
-    return <Redirect href="/" />;
+
+    if (!isPhotoVerified && onboardingStep !== 'VERIFIED_COMPLETED') {
+      if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
+        return <Redirect href="/photo-verification" />;
+      }
+      return <Redirect href="/" />;
+    }
   }
 
   return (
     <ProfilePreviewScreen
-      onLooksGood={() => router.push('/permissions')}
+      isPostOnboarding={isPostOnboarding}
+      onBack={() => router.back()}
+      onEdit={isPostOnboarding ? () => router.push('/edit-profile') : undefined}
+      onLooksGood={() =>
+        isPostOnboarding ? router.back() : router.push('/permissions')
+      }
     />
   );
 }

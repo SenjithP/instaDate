@@ -6,15 +6,11 @@ import {
   Text,
 } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
-  withRepeat,
   withSequence,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { colors, fonts, layout } from '../theme/tokens';
 

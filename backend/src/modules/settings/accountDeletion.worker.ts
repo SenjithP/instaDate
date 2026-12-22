@@ -1,0 +1,200 @@
+import { model, Schema } from 'mongoose';
+import { isDatabaseEnabled } from '../../config/database.js';
+import { logger } from '../../config/logger.js';
+import { getStorageService } from '../../services/storage.service.js';
+import { UserModel } from '../users/user.model.js';
+import { userRepository } from '../users/user.repository.js';
+
+interface WorkerCursorDoc {
+  _id: string;
+  lastProcessedId: string | null;
+  updatedAt: Date;
+}
+
+const workerCursorSchema = new Schema<WorkerCursorDoc>(
+  {
+    _id: { type: String, required: true },
+    lastProcessedId: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+const AccountDeletionCursorModel = model<WorkerCursorDoc>(
+  'AccountDeletionCursor',
+  workerCursorSchema
+);
+
+const CURSOR_ID = 'account_deletion_worker';
+const BASE_BACKOFF_MS = 30_000;
+const MAX_BACKOFF_MS = 60 * 60_000;
+
+function computeBackoffDate(attempts: number, now: Date): Date {
+  const delayMs = Math.min(
+    MAX_BACKOFF_MS,
+    BASE_BACKOFF_MS * 2 ** Math.min(Math.max(0, attempts - 1), 6)
+  );
+  return new Date(now.getTime() + delayMs);
+}
+
+/**
+ * Processes pending media cleanup for soft-deleted accounts and purges
+ * accounts past their 30-day PD-021 grace period while preserving safety records.
+ * Uses persisted cursor rotation, scheduled retry backoff, and per-account
+ * error isolation so prolonged failures never starve later accounts.
+ */
+export async function processPendingAccountDeletions(
+  now: Date = new Date(),
+  options: { batchSize?: number; maxBatches?: number } = {}
+): Promise<{
+  processed: number;
+  purged: number;
+  failed: number;
+}> {
+  if (!isDatabaseEnabled()) {
+    return { processed: 0, purged: 0, failed: 0 };
+  }
+
+  const batchSize = options.batchSize ?? 50;
+  const maxBatches = options.maxBatches ?? 10;
+  let processed = 0;
+  let purged = 0;
+  let failed = 0;
+
+  const cursorDoc = await AccountDeletionCursorModel.findById(CURSOR_ID).lean();
+  let lastId: string | null = cursorDoc?.lastProcessedId ?? null;
+  let wrapped = false;
+  const storage = getStorageService();
+
+  const eligibilityClause: Record<string, unknown> = {
+    'accountDeletion.status': 'PENDING_DELETION',
+    $and: [
+      {
+        $or: [
+          { 'accountDeletion.pendingMediaCleanup.0': { $exists: true } },
+          { 'accountDeletion.purgeAfterAt': { $lte: now } },
+        ],
+      },
+      {
+        $or: [
+          { 'accountDeletion.nextCleanupAttemptAt': { $exists: false } },
+          { 'accountDeletion.nextCleanupAttemptAt': null },
+          { 'accountDeletion.nextCleanupAttemptAt': { $lte: now } },
+        ],
+      },
+    ],
+  };
+
+  for (let batch = 0; batch < maxBatches; batch += 1) {
+    const query: Record<string, unknown> = { ...eligibilityClause };
+    if (lastId) {
+      query._id = { $gt: lastId };
+    }
+
+    let pendingUsers = await UserModel.find(query)
+      .sort({ _id: 1 })
+      .select('_id accountDeletion')
+      .limit(batchSize)
+      .lean();
+
+    if (pendingUsers.length === 0 && lastId && !wrapped) {
+      // Wrap around from the beginning of the collection
+      lastId = null;
+      wrapped = true;
+      pendingUsers = await UserModel.find(eligibilityClause)
+        .sort({ _id: 1 })
+        .select('_id accountDeletion')
+        .limit(batchSize)
+        .lean();
+    }
+
+    if (pendingUsers.length === 0) {
+      await AccountDeletionCursorModel.findByIdAndUpdate(
+        CURSOR_ID,
+        { $set: { lastProcessedId: null } },
+        { upsert: true }
+      );
+      break;
+    }
+
+    lastId = pendingUsers[pendingUsers.length - 1]!._id.toString();
+    await AccountDeletionCursorModel.findByIdAndUpdate(
+      CURSOR_ID,
+      { $set: { lastProcessedId: lastId } },
+      { upsert: true }
+    );
+
+    for (const doc of pendingUsers) {
+      const userId = doc._id.toString();
+      const prevAttempts =
+        ((doc.accountDeletion as unknown as { cleanupAttempts?: number })
+          ?.cleanupAttempts ?? 0);
+      try {
+        processed += 1;
+        const pendingMedia = doc.accountDeletion?.pendingMediaCleanup ?? [];
+        const remaining: string[] = [];
+
+        if (pendingMedia.length > 0) {
+          for (const publicId of pendingMedia) {
+            try {
+              const res = await storage.deleteAsset(publicId, 'image');
+              if (res.status !== 'deleted' && res.status !== 'not_found') {
+                remaining.push(publicId);
+              }
+            } catch {
+              remaining.push(publicId);
+            }
+          }
+          await userRepository.updatePendingMediaCleanup(userId, remaining);
+          if (remaining.length > 0) {
+            const nextAttempts = prevAttempts + 1;
+            await UserModel.updateOne(
+              { _id: userId },
+              {
+                $set: {
+                  'accountDeletion.cleanupAttempts': nextAttempts,
+                  'accountDeletion.nextCleanupAttemptAt': computeBackoffDate(
+                    nextAttempts,
+                    now
+                  ),
+                },
+              }
+            );
+          }
+        }
+
+        const purgeAfterAt = doc.accountDeletion?.purgeAfterAt;
+        if (purgeAfterAt && purgeAfterAt <= now && remaining.length === 0) {
+          const didPurge = await userRepository.purgeExpiredDeletedAccount(userId);
+          if (didPurge) {
+            purged += 1;
+          }
+        }
+      } catch (err) {
+        failed += 1;
+        const nextAttempts = prevAttempts + 1;
+        await UserModel.updateOne(
+          { _id: userId },
+          {
+            $set: {
+              'accountDeletion.cleanupAttempts': nextAttempts,
+              'accountDeletion.nextCleanupAttemptAt': computeBackoffDate(
+                nextAttempts,
+                now
+              ),
+            },
+          }
+        ).catch(() => {});
+        logger.warn(
+          { userId, err },
+          'Account deletion worker failed for user; scheduled backoff and continuing batch'
+        );
+      }
+    }
+
+    if (pendingUsers.length < batchSize) {
+      break;
+    }
+  }
+
+  return { processed, purged, failed };
+}

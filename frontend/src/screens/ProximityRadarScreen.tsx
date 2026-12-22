@@ -28,6 +28,8 @@ import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
+import { useNetwork } from '../providers/NetworkProvider';
+import { pushCurrentLocationOnce } from '../services/backgroundDiscovery';
 import {
   datingApi,
   type DiscoveryFilters,
@@ -59,12 +61,12 @@ function formatTimer(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function getDotPosition(angleDeg: number, distanceBand: string) {
+function getDotPosition(angleDeg: number, distanceBand: string | null) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
   // Map 0..3000 m onto 3 rings: 500 m (r=46), 1.5 km (r=90), 3 km (r=134)
-  const numericMatch = distanceBand.match(/(\d+(?:\.\d+)?)/);
+  const numericMatch = distanceBand ? distanceBand.match(/(\d+(?:\.\d+)?)/) : null;
   const rawNum = numericMatch ? Number(numericMatch[1]) : 1500;
-  const distM = /km/i.test(distanceBand) ? rawNum * 1000 : rawNum;
+  const distM = distanceBand && /km/i.test(distanceBand) ? rawNum * 1000 : rawNum;
   const clamped = Math.min(3000, Math.max(0, distM));
   let r: number;
   if (clamped <= 500) {
@@ -74,9 +76,12 @@ function getDotPosition(angleDeg: number, distanceBand: string) {
   } else {
     r = 90 + ((clamped - 1500) / 1500) * 44;
   }
+  // When distance is hidden (incognito/hide-distance), center the dot so no
+  // precise position is revealed on the radar.
+  const radius = distanceBand ? r : 0;
   return {
-    left: CENTER + r * Math.cos(rad) - 22,
-    top: CENTER + r * Math.sin(rad) - 22,
+    left: CENTER + radius * Math.cos(rad) - 22,
+    top: CENTER + radius * Math.sin(rad) - 22,
   };
 }
 
@@ -90,6 +95,9 @@ export function ProximityRadarScreen() {
     stopDiscovery,
   } = useDiscovery();
   const reducedMotion = useReducedMotion();
+  const { isOnline, isOffline, reconnectGeneration, needsFreshGps, markGpsValidated } = useNetwork();
+  const isOnlineRef = useRef(isOnline);
+  const reconnectGenRef = useRef(reconnectGeneration);
 
   // Declare all state and refs at the top level
   const [viewMode, setViewMode] = useState<'RADAR' | 'LIST'>('RADAR');
@@ -314,9 +322,59 @@ export function ProximityRadarScreen() {
   }));
 
   const nearbyRequest = useRef(0);
+  const needsFreshGpsRef = useRef(needsFreshGps);
+  const gpsPromiseRef = useRef<{
+    gen: number;
+    promise: Promise<{ latitude: number; longitude: number } | null>;
+  } | null>(null);
+
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+    reconnectGenRef.current = reconnectGeneration;
+    needsFreshGpsRef.current = needsFreshGps;
+    if (!isOnline) {
+      // Immediately invalidate any pending response, clear GPS cache, and clear stale Radar pins
+      nearbyRequest.current += 1;
+      gpsPromiseRef.current = null;
+      void Promise.resolve().then(() => {
+        if (!isOnlineRef.current) {
+          setNearby([]);
+          setSelectedDot(null);
+          setProfileModalPerson(null);
+          setNearbyError('You are offline. Reconnect with fresh GPS to view nearby people.');
+        }
+      });
+    }
+  }, [isOnline, reconnectGeneration, needsFreshGps]);
+
+  const ensureFreshLocation = useCallback(async (): Promise<boolean> => {
+    if (!isOnlineRef.current) return false;
+    if (!needsFreshGpsRef.current) return true;
+    const targetGen = reconnectGenRef.current;
+    if (!gpsPromiseRef.current || gpsPromiseRef.current.gen !== targetGen) {
+      const promise = pushCurrentLocationOnce(true).finally(() => {
+        if (gpsPromiseRef.current?.promise === promise) {
+          gpsPromiseRef.current = null;
+        }
+      });
+      gpsPromiseRef.current = { gen: targetGen, promise };
+    }
+    const coords = await gpsPromiseRef.current.promise;
+    if (!isOnlineRef.current || targetGen !== reconnectGenRef.current) {
+      return false;
+    }
+    if (!coords) {
+      needsFreshGpsRef.current = true;
+      return false;
+    }
+    needsFreshGpsRef.current = false;
+    markGpsValidated(targetGen);
+    return true;
+  }, [markGpsValidated]);
+
   const fetchNearby = useCallback(
     async (overrideFilters?: DiscoveryFilters) => {
-      if (!isDiscoveryOn) return;
+      if (!isDiscoveryOn || !isOnlineRef.current) return;
       if (!filters) return;
       const request = ++nearbyRequest.current;
       const activeFilters = overrideFilters ?? filters;
@@ -325,6 +383,16 @@ export function ProximityRadarScreen() {
         setLoadingNearby(true);
       }
       try {
+        const hasFreshLocation = await ensureFreshLocation();
+        if (request !== nearbyRequest.current || !isDiscoveryOnRef.current || !isOnlineRef.current) return;
+        if (!hasFreshLocation) {
+          setNearby([]);
+          setSelectedDot(null);
+          setProfileModalPerson(null);
+          setNearbyNeedsLocation(true);
+          setNearbyError('Fresh GPS location is required to resume Radar.');
+          return;
+        }
         const res = await proximityApi.getNearby({
           maxDistanceKm: activeFilters.maxDistanceKm,
           minAge: activeFilters.minAge,
@@ -332,7 +400,7 @@ export function ProximityRadarScreen() {
           freeNowOnly: activeFilters.freeNowOnly,
           intentions: activeFilters.intentions,
         });
-        if (request !== nearbyRequest.current || !isDiscoveryOnRef.current) return;
+        if (request !== nearbyRequest.current || !isDiscoveryOnRef.current || !isOnlineRef.current) return;
         const nextList = res.nearby ?? [];
         setNearbyError(null);
         setNearbyNeedsLocation(false);
@@ -359,8 +427,18 @@ export function ProximityRadarScreen() {
         }
       }
     },
-    [filters, isDiscoveryOn, handleLocationFailure]
+    [ensureFreshLocation, filters, isDiscoveryOn, handleLocationFailure]
   );
+
+  useEffect(() => {
+    if (reconnectGeneration > 0 && !isOffline && isDiscoveryOn) {
+      void Promise.resolve().then(() => {
+        if (isOnlineRef.current && isDiscoveryOnRef.current) {
+          void fetchNearby();
+        }
+      });
+    }
+  }, [reconnectGeneration, isOffline, isDiscoveryOn, fetchNearby]);
 
   const handleApplyFilters = useCallback(
     async (nextFilters: DiscoveryFilters) => {
@@ -441,6 +519,7 @@ export function ProximityRadarScreen() {
       void refreshPendingInterests();
     }, 15_000);
     return () => {
+      // Intentionally increment to invalidate any pending request on unmount
       nearbyRequest.current++;
       clearTimeout(initialTimer);
       clearInterval(timer);
@@ -879,8 +958,8 @@ export function ProximityRadarScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.floatingName}>
                           {selectedDot.name}
-                          {selectedDot.age ? `, ${selectedDot.age}` : ''} ·{' '}
-                          {selectedDot.distanceBand}
+                          {selectedDot.age ? `, ${selectedDot.age}` : ''}{' '}
+                          {selectedDot.distanceBand ? `· ${selectedDot.distanceBand}` : ''}
                         </Text>
                         <Text style={styles.floatingVibe}>
                           {selectedDot.vibe} · Tap to view profile
@@ -917,7 +996,8 @@ export function ProximityRadarScreen() {
                         {person.age ? `, ${person.age}` : ''}
                       </Text>
                       <Text style={styles.listMeta}>
-                        {person.distanceBand} · {person.vibe}
+                        {person.distanceBand ? `${person.distanceBand} · ` : ''}
+                        {person.vibe}
                       </Text>
                     </View>
                     <Text style={styles.floatingArrow}>Open</Text>

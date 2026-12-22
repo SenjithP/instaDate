@@ -325,7 +325,7 @@ export function ExploreProfileScreen() {
                       profile.about_me.relationshipGoal,
                       profile.about_me.workout,
                       profile.about_me.pets,
-                      profile.about_me.languages.slice(0, 2).join(', '),
+                      (profile.about_me.languages ?? []).slice(0, 2).join(', '),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -354,7 +354,7 @@ export function ExploreProfileScreen() {
                   <Text style={styles.detailTitle}>Let&apos;s chat about</Text>
                   <Text style={styles.detailBody}>
                     {[
-                      profile.lets_chat_about.topics.slice(0, 3).join(', '),
+                      (profile.lets_chat_about.topics ?? []).slice(0, 3).join(', '),
                       profile.lets_chat_about.chatPreference,
                     ]
                       .filter(Boolean)

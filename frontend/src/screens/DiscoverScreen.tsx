@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -34,6 +34,8 @@ import { FiltersModal } from '../components/discover/FiltersModal';
 import { MatchModal } from '../components/discover/MatchModal';
 import { useAuth } from '../context/AuthContext';
 import { useExploreLocationGuard } from '../hooks/useExploreLocationGuard';
+import { useNetwork } from '../providers/NetworkProvider';
+import { pushCurrentLocationOnce } from '../services/backgroundDiscovery';
 import {
   datingApi,
   type DiscoverCard,
@@ -48,12 +50,38 @@ export function DiscoverScreen() {
   const { width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const { user } = useAuth();
+  const { isOnline, isOffline, reconnectGeneration, needsFreshGps, markGpsValidated } = useNetwork();
+  const isOnlineRef = useRef(isOnline);
+  const reconnectGenRef = useRef(reconnectGeneration);
+  const feedSeqRef = useRef(0);
+  const needsFreshGpsRef = useRef(needsFreshGps);
+  const gpsPromiseRef = useRef<{
+    gen: number;
+    promise: Promise<{ latitude: number; longitude: number } | null>;
+  } | null>(null);
 
   const [profiles, setProfiles] = useState<DiscoverCard[]>([]);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
+
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+    reconnectGenRef.current = reconnectGeneration;
+    needsFreshGpsRef.current = needsFreshGps;
+    if (!isOnline) {
+      // Immediately invalidate pending responses, clear GPS cache, and clear stale profiles
+      feedSeqRef.current += 1;
+      gpsPromiseRef.current = null;
+      void Promise.resolve().then(() => {
+        if (!isOnlineRef.current) {
+          setProfiles([]);
+          setLoadError('You are offline. Reconnect with fresh GPS to browse nearby profiles.');
+        }
+      });
+    }
+  }, [isOnline, reconnectGeneration, needsFreshGps]);
   const [swiping, setSwiping] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<DiscoveryFilters>({
@@ -102,11 +130,55 @@ export function DiscoverScreen() {
     return false;
   }, []);
 
+  const ensureFreshLocation = useCallback(async (): Promise<boolean> => {
+    if (!isOnlineRef.current) {
+      return false;
+    }
+    if (!needsFreshGpsRef.current) {
+      return true;
+    }
+    const targetGen = reconnectGenRef.current;
+    if (!gpsPromiseRef.current || gpsPromiseRef.current.gen !== targetGen) {
+      const promise = pushCurrentLocationOnce(true).finally(() => {
+        if (gpsPromiseRef.current?.promise === promise) {
+          gpsPromiseRef.current = null;
+        }
+      });
+      gpsPromiseRef.current = { gen: targetGen, promise };
+    }
+    const coords = await gpsPromiseRef.current.promise;
+    if (!isOnlineRef.current || targetGen !== reconnectGenRef.current) {
+      return false;
+    }
+    if (!coords) {
+      needsFreshGpsRef.current = true;
+      return false;
+    }
+    needsFreshGpsRef.current = false;
+    markGpsValidated(targetGen);
+    return true;
+  }, [markGpsValidated]);
+
   const loadFeed = useCallback(
     async (overrideFilters?: DiscoveryFilters) => {
+      if (!isOnlineRef.current) {
+        setProfiles([]);
+        setLoadError('You are offline. Reconnect with fresh GPS to browse nearby profiles.');
+        setLoading(false);
+        return;
+      }
+      const seq = ++feedSeqRef.current;
       setLoading(true);
       setLoadError(null);
       try {
+        const hasFreshLocation = await ensureFreshLocation();
+        if (seq !== feedSeqRef.current || !isOnlineRef.current) return;
+        if (!hasFreshLocation) {
+          setProfiles([]);
+          setLoadError('Fresh GPS location is required to resume discovery.');
+          router.replace('/location-unavailable?reason=unavailable&target=explore' as never);
+          return;
+        }
         const clamped = overrideFilters
           ? {
               ...overrideFilters,
@@ -114,6 +186,7 @@ export function DiscoverScreen() {
             }
           : undefined;
         const data = await datingApi.getDiscoverFeed(clamped);
+        if (seq !== feedSeqRef.current || !isOnlineRef.current) return;
         setProfiles(data.profiles);
         setFilters({
           ...data.appliedFilters,
@@ -121,6 +194,7 @@ export function DiscoverScreen() {
         });
         setPhotoIndex(0);
       } catch (err) {
+        if (seq !== feedSeqRef.current || !isOnlineRef.current) return;
         if (handleLocationFailure(err)) return;
         setLoadError(
           err instanceof Error
@@ -128,26 +202,47 @@ export function DiscoverScreen() {
             : 'Unable to load nearby profiles right now.'
         );
       } finally {
-        setLoading(false);
+        if (seq === feedSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [handleLocationFailure]
+    [ensureFreshLocation, handleLocationFailure]
   );
 
   useEffect(() => {
+    if (reconnectGeneration > 0 && !isOffline) {
+      void Promise.resolve().then(() => {
+        if (isOnlineRef.current) {
+          void loadFeed();
+        }
+      });
+    }
+  }, [reconnectGeneration, isOffline, loadFeed]);
+
+  useEffect(() => {
+    if (!isOnlineRef.current) return;
+    const seq = ++feedSeqRef.current;
     let active = true;
-    void datingApi
-      .getDiscoverFeed()
-      .then((data) => {
-        if (!active) return;
+    void (async () => {
+      try {
+        const hasFreshLocation = await ensureFreshLocation();
+        if (!active || seq !== feedSeqRef.current || !isOnlineRef.current) return;
+        if (!hasFreshLocation) {
+          setProfiles([]);
+          setLoadError('Fresh GPS location is required to resume discovery.');
+          router.replace('/location-unavailable?reason=unavailable&target=explore' as never);
+          return;
+        }
+        const data = await datingApi.getDiscoverFeed();
+        if (!active || seq !== feedSeqRef.current || !isOnlineRef.current) return;
         setProfiles(data.profiles);
         setFilters({
           ...data.appliedFilters,
           maxDistanceKm: Math.min(3, Math.max(1, data.appliedFilters.maxDistanceKm)),
         });
         setPhotoIndex(0);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!active) return;
         if (handleLocationFailure(err)) return;
         setLoadError(
@@ -155,19 +250,19 @@ export function DiscoverScreen() {
             ? err.message
             : 'Unable to load nearby profiles right now.'
         );
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
-  }, [handleLocationFailure]);
+  }, [ensureFreshLocation, handleLocationFailure]);
 
   const currentCard = profiles[0] ?? null;
 
   const handleSwipe = async (action: 'LIKE' | 'PASS') => {
-    if (!currentCard || swiping) return;
+    if (!currentCard || swiping || !isOnlineRef.current) return;
     setSwiping(true);
 
     if (!reducedMotion) {
@@ -176,12 +271,16 @@ export function DiscoverScreen() {
       setTimeout(() => target.set(withSpring(1)), 120);
     }
 
+    const swipeSeq = feedSeqRef.current;
     const swipedCard = currentCard;
     setProfiles((prev) => prev.slice(1));
     setPhotoIndex(0);
 
     try {
       const res = await datingApi.swipe(swipedCard.id, action);
+      if (swipeSeq !== feedSeqRef.current || !isOnlineRef.current) {
+        return;
+      }
       if (res.matched && res.match) {
         setMatchState({
           visible: true,
@@ -201,6 +300,9 @@ export function DiscoverScreen() {
         );
       }
     } catch (err) {
+      if (swipeSeq !== feedSeqRef.current || !isOnlineRef.current) {
+        return;
+      }
       if (handleLocationFailure(err)) return;
       setProfiles((prev) => [swipedCard, ...prev]);
     } finally {
@@ -482,7 +584,7 @@ export function DiscoverScreen() {
                       currentCard.about_me.relationshipGoal,
                       currentCard.about_me.workout,
                       currentCard.about_me.pets,
-                      currentCard.about_me.languages.slice(0, 2).join(', '),
+                      (currentCard.about_me.languages ?? []).slice(0, 2).join(', '),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -511,7 +613,7 @@ export function DiscoverScreen() {
                   <Text style={styles.detailTitle}>Let&apos;s chat about</Text>
                   <Text style={styles.detailBody}>
                     {[
-                      currentCard.lets_chat_about.topics.slice(0, 3).join(', '),
+                      (currentCard.lets_chat_about.topics ?? []).slice(0, 3).join(', '),
                       currentCard.lets_chat_about.chatPreference,
                     ]
                       .filter(Boolean)

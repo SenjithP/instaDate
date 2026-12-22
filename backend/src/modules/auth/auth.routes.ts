@@ -16,6 +16,8 @@ import {
   passwordResetValidateSchema,
   phoneRequestOtpSchema,
   phoneVerifyOtpSchema,
+  reauthRequestOtpSchema,
+  reauthenticateSchema,
   refreshTokenSchema,
   whatsappRequestOtpSchema,
   whatsappVerifyOtpSchema,
@@ -128,6 +130,22 @@ export function createAuthRouter(): Router {
     authGuard,
     validate({ body: logoutSchema }),
     asyncHandler(authController.logout)
+  );
+
+  router.post(
+    '/reauthenticate/request-otp',
+    authGuard,
+    otpLimiter,
+    validate({ body: reauthRequestOtpSchema }),
+    asyncHandler(authController.requestReauthOtp)
+  );
+
+  router.post(
+    '/reauthenticate',
+    authGuard,
+    authLimiter,
+    validate({ body: reauthenticateSchema }),
+    asyncHandler(authController.reauthenticate)
   );
 
   router.get('/me', authGuard, asyncHandler(authController.me));

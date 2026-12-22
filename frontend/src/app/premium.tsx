@@ -14,16 +14,27 @@ import { CrownIcon } from '../components/AppIcons';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
-import { colors, fonts } from '../theme/tokens';
+import { useAccessibility } from '../providers/AccessibilityProvider';
+import { colors, fonts, getAccessibleColors, scaleFont } from '../theme/tokens';
 
 export default function GoPremiumRoute() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { textScale, highContrast } = useAccessibility();
+  const a11y = getAccessibleColors(highContrast);
 
   const isWide = width >= 600;
   const horizontalPadding = isWide
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
+
+  const handleDismiss = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/settings' as never);
+    }
+  };
 
   return (
     <LinearGradient
@@ -41,7 +52,7 @@ export default function GoPremiumRoute() {
         ]}
       >
         <Pressable
-          onPress={() => router.back()}
+          onPress={handleDismiss}
           style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.65 }]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
@@ -62,15 +73,34 @@ export default function GoPremiumRoute() {
           <View style={styles.iconCircle}>
             <CrownIcon size={32} color={colors.brandPrimary} />
           </View>
-          <Text style={styles.title}>Everything Is Included</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { fontSize: scaleFont(22, textScale), color: a11y.textPrimary }]}>
+            Everything Is Included
+          </Text>
+          <Text style={[styles.subtitle, { fontSize: scaleFont(15, textScale), color: a11y.textSecondary }]}>
             MeetNow Release 1 has no paywalls, subscriptions, or daily like limits.
             All nearby discovery, likes, messaging, and safety features are completely free.
           </Text>
         </View>
 
+        <View style={styles.previewCard} testID="premium-research-preview-card">
+          <Text style={[styles.previewTitle, { fontSize: scaleFont(17, textScale), color: a11y.textPrimary }]}>
+            Optional Research Preview
+          </Text>
+          <Text style={[styles.previewCopy, { fontSize: scaleFont(14, textScale), color: a11y.textSecondary }]}>
+            Optional future features may be explored in later research previews. Release 1 never
+            requires payment, purchases, or subscriptions to use MeetNow.
+          </Text>
+          <Pressable
+            onPress={handleDismiss}
+            style={styles.previewDismissBtn}
+            testID="premium-preview-dismiss-btn"
+          >
+            <Text style={styles.previewDismissText}>Dismiss</Text>
+          </Pressable>
+        </View>
+
         <View style={styles.ctaWrap}>
-          <PrimaryGradientButton label="Back to App" onPress={() => router.back()} />
+          <PrimaryGradientButton label="Back to App" onPress={handleDismiss} />
         </View>
       </ScrollView>
     </LinearGradient>
@@ -130,5 +160,35 @@ const styles = StyleSheet.create({
   },
   ctaWrap: {
     marginTop: 8,
+  },
+  previewCard: {
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderRadius: 20,
+    padding: 20,
+    gap: 10,
+  },
+  previewTitle: {
+    fontFamily: fonts.bold,
+    color: colors.brandPrimary,
+  },
+  previewCopy: {
+    fontFamily: fonts.regular,
+    lineHeight: 20,
+  },
+  previewDismissBtn: {
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#D8B4FE',
+    backgroundColor: '#FAF5FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    marginTop: 4,
+  },
+  previewDismissText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.brandPrimary,
   },
 });

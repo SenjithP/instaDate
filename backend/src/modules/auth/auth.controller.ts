@@ -1,4 +1,8 @@
 import type { Request, Response } from 'express';
+import {
+  issueReauthToken,
+  requestReauthOtp,
+} from '../../services/reauthentication.service.js';
 import { userService } from '../users/user.service.js';
 import { authService, type RequestMeta } from './auth.service.js';
 
@@ -66,8 +70,31 @@ export const authController = {
   },
 
   async logout(req: Request, res: Response): Promise<void> {
-    await authService.logout(req.auth!.userId, req.body?.refreshToken);
+    await authService.logout(
+      req.auth!.userId,
+      req.body?.refreshToken,
+      req.auth?.sessionId
+    );
     res.status(200).json({ success: true, data: { loggedOut: true } });
+  },
+
+  async requestReauthOtp(req: Request, res: Response): Promise<void> {
+    const result = await requestReauthOtp(req.auth!.userId, req.body.action);
+    res.status(200).json({ success: true, data: result });
+  },
+
+  async reauthenticate(req: Request, res: Response): Promise<void> {
+    const result = await issueReauthToken(
+      req.auth!.userId,
+      req.body.action,
+      {
+        password: req.body.password,
+        otpCode: req.body.otpCode,
+        googleIdToken: req.body.googleIdToken,
+      },
+      req.auth?.sessionId
+    );
+    res.status(200).json({ success: true, data: result });
   },
 
   async requestPasswordReset(req: Request, res: Response): Promise<void> {

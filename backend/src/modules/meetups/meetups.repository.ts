@@ -213,6 +213,17 @@ export const meetupsRepository = {
     return doc ? mapDoc(doc) : null;
   },
 
+  async findByDatePlanId(datePlanId: string): Promise<MeetupRecord | null> {
+    if (!isDatabaseEnabled()) {
+      for (const m of mockMeetups.values()) {
+        if (m.datePlanId === datePlanId) return m;
+      }
+      return null;
+    }
+    const doc = await MeetupModel.findOne({ datePlanId }).sort({ createdAt: -1 }).lean();
+    return doc ? mapDoc(doc) : null;
+  },
+
   async upsertConfirmation(input: {
     matchId: string;
     users: [string, string];
