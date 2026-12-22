@@ -6,6 +6,8 @@ type NotificationsModule = typeof import('expo-notifications');
 let initialized = false;
 let activeChatMatchId: string | null = null;
 const notifiedMessageIds = new Set<string>();
+const remoteDeliveredKeys = new Set<string>();
+const displayedLocalKeys = new Set<string>();
 const pendingLocalDeliveries = new Map<string, Promise<boolean>>();
 const acceptedRequestIds = new Map<string, string>();
 export const LOCAL_DELIVERY_WAIT_TIMEOUT_MS = 1500;
@@ -120,7 +122,8 @@ export function hasNotificationBeenDelivered(data?: Record<string, unknown>): bo
 
 export function markNotificationDelivered(
   data?: Record<string, unknown>,
-  requestIdentifier?: string
+  requestIdentifier?: string,
+  source: 'local' | 'remote' = 'remote'
 ): boolean {
   const key = resolveNotificationDedupeKey(data);
   if (!key) return true;
@@ -129,6 +132,13 @@ export function markNotificationDelivered(
   }
   if (notifiedMessageIds.has(key) || pendingLocalDeliveries.has(key)) return false;
   notifiedMessageIds.add(key);
+  if (source === 'remote') {
+    remoteDeliveredKeys.add(key);
+    if (remoteDeliveredKeys.size > 200) {
+      const oldestRemote = remoteDeliveredKeys.values().next().value;
+      if (oldestRemote) remoteDeliveredKeys.delete(oldestRemote);
+    }
+  }
   if (requestIdentifier) {
     acceptedRequestIds.set(key, requestIdentifier);
     if (acceptedRequestIds.size > 200) {
@@ -145,6 +155,8 @@ export function markNotificationDelivered(
 
 export function clearNotifiedMessageIdsForTests(): void {
   notifiedMessageIds.clear();
+  remoteDeliveredKeys.clear();
+  displayedLocalKeys.clear();
   pendingLocalDeliveries.clear();
   acceptedRequestIds.clear();
   initialized = false;
@@ -193,7 +205,15 @@ export async function initPhoneNotifications(): Promise<void> {
         const key = resolveNotificationDedupeKey(data);
         let isDuplicate = false;
         if (isLocalScheduled) {
-          isDuplicate = Boolean(key && notifiedMessageIds.has(key));
+          if (key && (remoteDeliveredKeys.has(key) || displayedLocalKeys.has(key))) {
+            isDuplicate = true;
+          } else if (key) {
+            displayedLocalKeys.add(key);
+            if (displayedLocalKeys.size > 200) {
+              const oldestLocal = displayedLocalKeys.values().next().value;
+              if (oldestLocal) displayedLocalKeys.delete(oldestLocal);
+            }
+          }
         } else {
           const pendingLocal = key ? pendingLocalDeliveries.get(key) : undefined;
           if (pendingLocal) {
@@ -293,7 +313,7 @@ export async function showPhoneNotification(params: {
     if (dedupeKey) {
       pendingLocalDeliveries.delete(dedupeKey);
     }
-    markNotificationDelivered(params.data);
+    markNotificationDelivered(params.data, undefined, 'local');
     delivered = true;
   } catch {
     // Non-blocking notification helper

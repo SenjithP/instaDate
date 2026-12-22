@@ -449,6 +449,66 @@ describe('Notification Delivery Lifecycle & Deduplication', () => {
     }
   });
 
+  test('allows first display callback when scheduleNotificationAsync resolves before handleNotification, and suppresses subsequent duplicates (message & match)', async () => {
+    for (const payload of [
+      {
+        title: 'Alice',
+        body: 'Async display message',
+        data: { matchId: 'match-post-1', messageId: 'msg-post-1' },
+        localId: 'local-post-msg',
+        remoteId: 'remote-post-msg',
+      },
+      {
+        title: "It's a Match!",
+        body: 'Async display match',
+        data: {
+          matchId: 'match-post-2',
+          notificationId: 'match:match-post-2',
+          notificationType: 'MATCH_CREATED',
+        },
+        localId: 'local-post-match',
+        remoteId: 'remote-post-match',
+      },
+    ]) {
+      clearNotifiedMessageIdsForTests();
+      mockScheduleSpy.mockClear();
+      await initPhoneNotifications();
+
+      let scheduledData: Record<string, unknown> | undefined;
+      mockScheduleSpy.mockImplementationOnce(async (req) => {
+        scheduledData = req.content.data;
+        return { id: payload.localId };
+      });
+
+      // Scheduling completes BEFORE Expo invokes handleNotification
+      await showPhoneNotification({
+        title: payload.title,
+        body: payload.body,
+        data: payload.data,
+      });
+      expect(mockScheduleSpy).toHaveBeenCalledTimes(1);
+      expect(scheduledData?.__localScheduled).toBe(true);
+
+      // First legitimate display callback must be allowed
+      const firstDisplay = await mockRegisteredHandler!({
+        request: { identifier: payload.localId, content: { data: scheduledData } },
+      });
+      expect(firstDisplay.shouldShowBanner).toBe(true);
+      expect(firstDisplay.shouldShowList).toBe(true);
+
+      // Subsequent local or remote duplicates must be suppressed
+      const secondLocalDisplay = await mockRegisteredHandler!({
+        request: { identifier: `${payload.localId}-2`, content: { data: scheduledData } },
+      });
+      expect(secondLocalDisplay.shouldShowBanner).toBe(false);
+
+      const remoteDup = await mockRegisteredHandler!({
+        request: { identifier: payload.remoteId, content: { data: payload.data } },
+      });
+      expect(remoteDup.shouldShowBanner).toBe(false);
+    }
+  });
+
   test('simultaneous local showPhoneNotification calls schedule only once and release pending key on failure', async () => {
     await initPhoneNotifications();
     const matchData = {
