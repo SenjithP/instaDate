@@ -207,23 +207,28 @@ export async function initPhoneNotifications(): Promise<void> {
         if (isLocalScheduled) {
           if (key && (remoteDeliveredKeys.has(key) || displayedLocalKeys.has(key))) {
             isDuplicate = true;
-          } else if (key) {
+          } else if (key && !isViewingThisChat) {
             displayedLocalKeys.add(key);
             if (displayedLocalKeys.size > 200) {
               const oldestLocal = displayedLocalKeys.values().next().value;
               if (oldestLocal) displayedLocalKeys.delete(oldestLocal);
             }
           }
+        } else if (key && displayedLocalKeys.has(key)) {
+          isDuplicate = true;
         } else {
           const pendingLocal = key ? pendingLocalDeliveries.get(key) : undefined;
           if (pendingLocal) {
             const outcome = await waitForPendingLocalWithTimeout(pendingLocal);
-            if (outcome === true) {
+            if (outcome === 'timeout' && key) {
+              pendingLocalDeliveries.delete(key);
+            }
+            if (outcome === true || (key && displayedLocalKeys.has(key))) {
+              if (key) {
+                notifiedMessageIds.add(key);
+              }
               isDuplicate = true;
             } else {
-              if (outcome === 'timeout' && key) {
-                pendingLocalDeliveries.delete(key);
-              }
               isDuplicate = !markNotificationDelivered(data, notification.request.identifier);
             }
           } else {

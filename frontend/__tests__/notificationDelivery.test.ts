@@ -509,6 +509,83 @@ describe('Notification Delivery Lifecycle & Deduplication', () => {
     }
   });
 
+  test('suppresses remote fallback on timeout when local notification was already approved for display (message & match)', async () => {
+    jest.useFakeTimers();
+    try {
+      for (const payload of [
+        {
+          title: 'Alice',
+          body: 'Displayed before delayed resolve (message)',
+          data: { matchId: 'match-delay-1', messageId: 'msg-delay-1' },
+          remoteId: 'remote-delay-msg',
+        },
+        {
+          title: "It's a Match!",
+          body: 'Displayed before delayed resolve (match)',
+          data: {
+            matchId: 'match-delay-2',
+            notificationId: 'match:match-delay-2',
+            notificationType: 'MATCH_CREATED',
+          },
+          remoteId: 'remote-delay-match',
+        },
+      ]) {
+        clearNotifiedMessageIdsForTests();
+        mockScheduleSpy.mockClear();
+        await initPhoneNotifications();
+
+        let finishScheduleResolve!: () => void;
+        const postDisplayDelay = new Promise<void>((resolve) => {
+          finishScheduleResolve = resolve;
+        });
+
+        mockScheduleSpy.mockImplementationOnce(async (req) => {
+          mockSeq += 1;
+          const id = `local-${mockSeq}`;
+          // Display callback succeeds immediately, but scheduleNotificationAsync takes >1.5s to resolve
+          const decision = await mockRegisteredHandler!({
+            request: { identifier: id, content: { data: req.content.data } },
+          });
+          await postDisplayDelay;
+          return { id, decision };
+        });
+
+        const localPromise = showPhoneNotification({
+          title: payload.title,
+          body: payload.body,
+          data: payload.data,
+        });
+
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Overlapping remote push arrives while scheduleNotificationAsync has not yet resolved
+        mockReceivedListener!({
+          request: { identifier: payload.remoteId, content: { data: payload.data } },
+        });
+        const remotePromise = mockRegisteredHandler!({
+          request: { identifier: payload.remoteId, content: { data: payload.data } },
+        });
+
+        await jest.advanceTimersByTimeAsync(LOCAL_DELIVERY_WAIT_TIMEOUT_MS);
+        const remoteDecision = await remotePromise;
+        // Remote fallback MUST be suppressed because local display was already approved
+        expect(remoteDecision.shouldShowBanner).toBe(false);
+        expect(remoteDecision.shouldShowList).toBe(false);
+
+        finishScheduleResolve();
+        await localPromise;
+        const localResult = (await mockScheduleSpy.mock.results[0]!.value) as {
+          id: string;
+          decision?: Awaited<ReturnType<NotificationHandlerFn>>;
+        };
+        expect(localResult.decision?.shouldShowBanner).toBe(true);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('simultaneous local showPhoneNotification calls schedule only once and release pending key on failure', async () => {
     await initPhoneNotifications();
     const matchData = {
