@@ -14,6 +14,7 @@ interface AuthedSocket extends Socket {
 }
 
 let ioInstance: SocketIOServer | null = null;
+let stopAdapter: (() => void) | undefined;
 
 export function getMatchRoom(matchId: string): string {
   return `match:${matchId}`;
@@ -109,29 +110,48 @@ export async function initSocketServer(
     },
   });
 
-  let redisAdapterAttached = false;
+  let stopped = false;
+  let releaseClients: (() => void) | undefined;
+  let retry: NodeJS.Timeout | undefined;
   const attachRedisAdapterIfReady = async () => {
-    if (redisAdapterAttached) return;
+    if (stopped || releaseClients) return;
     const redis = getRedisClient();
     if (!redis) return;
+    clearTimeout(retry);
+    const pubClient = redis.duplicate();
+    const subClient = redis.duplicate();
+    releaseClients = () => {
+      pubClient.disconnect();
+      subClient.disconnect();
+    };
     try {
-      const pubClient = redis.duplicate();
-      const subClient = redis.duplicate();
       await Promise.all([pubClient.connect(), subClient.connect()]);
+      if (stopped) return;
+      // Existing sockets retain their original adapter, even after io.adapter().
+      // Close the old transports so clients reconnect and rejoin on Redis.
+      const previousConnections = Array.from(io.sockets.sockets.values(), socket => socket.conn);
       io.adapter(createAdapter(pubClient, subClient));
-      redisAdapterAttached = true;
+      for (const connection of previousConnections) connection.close(true);
       logger.info('Socket.IO Redis pub/sub adapter attached');
-    } catch (err) {
-      logger.warn(
-        { err },
-        'Failed to attach Socket.IO Redis adapter; using in-memory adapter'
-      );
+    } catch {
+      releaseClients();
+      releaseClients = undefined;
+      if (stopped) return;
+      logger.warn('Socket.IO Redis adapter unavailable; retrying in 5 seconds');
+      retry = setTimeout(attachRedisAdapterIfReady, 5000);
+      retry.unref();
     }
   };
 
   await attachRedisAdapterIfReady();
   const { registerRedisRecoveryHook } = await import('../config/redisLifecycle.js');
-  registerRedisRecoveryHook('socket.io-adapter', attachRedisAdapterIfReady);
+  const unsubscribe = registerRedisRecoveryHook('socket.io-adapter', attachRedisAdapterIfReady);
+  stopAdapter = () => {
+    stopped = true;
+    unsubscribe();
+    clearTimeout(retry);
+    releaseClients?.();
+  };
 
   io.use(async (socket, next) => {
     try {
@@ -150,7 +170,12 @@ export async function initSocketServer(
         return next(new Error('Unauthorized'));
       }
 
+      const adapter = socket.nsp.adapter;
       const { user, userId, sessionId } = await verifyAccessToken(token);
+      if (socket.nsp.adapter !== adapter) {
+        socket.conn.close(true);
+        return;
+      }
       if (user.isUnderageBlocked) return next(new Error('Unauthorized'));
       (socket as AuthedSocket).data = { userId, sessionId };
       return next();
@@ -320,4 +345,6 @@ export async function closeSocketServer(): Promise<void> {
     ioInstance!.close(() => resolve());
   });
   ioInstance = null;
+  stopAdapter?.();
+  stopAdapter = undefined;
 }
