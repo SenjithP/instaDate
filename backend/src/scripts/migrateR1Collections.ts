@@ -1012,16 +1012,25 @@ export async function runR1Migration(options: { dryRun?: boolean } = {}): Promis
   return counts;
 }
 
-if (process.argv[1]?.endsWith('migrateR1Collections.ts')) {
+if (process.argv[1]?.endsWith('migrateR1Collections.ts') ||
+    process.argv[1]?.endsWith('migrateR1Collections.js')) {
   const dryRun = process.argv.includes('--dry-run');
   if (!isDatabaseEnabled()) {
     logger.warn('MONGODB_URI not set; cannot execute live MongoDB migration');
-    process.exit(0);
+    process.exit(1);
   }
-  connectDatabase()
+  connectDatabase({ readOnly: dryRun })
     .then(() => runR1Migration({ dryRun }))
     .then(async (counts) => {
-      logger.info({ dryRun, counts }, 'R1 collection migration completed');
+      const { manualReviewIds, ...sessions } = counts.dateModeSessions;
+      logger.info({
+        dryRun,
+        counts: { ...counts, dateModeSessions: { ...sessions, manualReviewCount: manualReviewIds.length } },
+      }, 'R1 collection migration completed');
+      if (manualReviewIds.length || sessions.conflictRejected || sessions.ambiguous || sessions.orphanSkipped) {
+        logger.error('Unresolved historical sessions require review before release');
+        process.exitCode = 1;
+      }
       await disconnectDatabase();
     })
     .catch(async (err) => {

@@ -4,18 +4,6 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal"
-    },
-    "preview": {
-      "distribution": "internal",
-      "env": {
-        "NODE_ENV": "production",
-        "EXPO_PUBLIC_APP_ENV": "preview",
-        "EXPO_PUBLIC_ISOLATED_E2E": "0"
-      }
-    },
     "production": {
       "autoIncrement": true,
       "env": {

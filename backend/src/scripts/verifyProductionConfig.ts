@@ -194,13 +194,41 @@ export function evaluateProductionConfig(
   return { ok, checks };
 }
 
+export function evaluateReleaseConfig(source = process.env): ProductionPreflightReport {
+  const { checks } = evaluateProductionConfig(source);
+  function requireLink(key: string, valid: (url: URL) => boolean) {
+    let configured = false;
+    try {
+      const url = new URL(source[key]?.trim() ?? '');
+      configured = !url.username && !url.password && !url.port &&
+        (key === 'PASSWORD_RESET_URL_BASE' || url.protocol === 'https:') && valid(url);
+    } catch {
+      // Never include the supplied value in logs.
+    }
+    checks.push({ key, configured, mandatory: true, detail: configured ? 'Configured' : 'Missing or invalid link' });
+  }
+  requireLink('STORE_URL_IOS', url =>
+    url.origin === 'https://apps.apple.com' && /\/id[1-9]\d*\/?$/.test(url.pathname));
+  requireLink('STORE_URL_ANDROID', url =>
+    url.origin === 'https://play.google.com' && url.pathname === '/store/apps/details' &&
+    /^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$/.test(url.searchParams.get('id') ?? ''));
+  requireLink('STORE_URL_WEB', url =>
+    ['https://meetnow.app', 'https://www.meetnow.app'].includes(url.origin));
+  requireLink('PASSWORD_RESET_URL_BASE', url =>
+    !url.search && !url.hash && (url.protocol === 'https:'
+      ? isPublicHttpsUrl(url.href)
+      : /^[a-z][a-z0-9+.-]*:\/\/reset-password\/?$/i.test(url.href) &&
+        !['http:', 'file:', 'javascript:', 'data:'].includes(url.protocol)));
+  return { checks, ok: checks.every(c => !c.mandatory || c.configured) };
+}
+
 const isDirect =
   Boolean(process.argv[1]) &&
   (process.argv[1]!.endsWith('verifyProductionConfig.ts') ||
     process.argv[1]!.endsWith('verifyProductionConfig.js'));
 
 if (isDirect) {
-  const report = evaluateProductionConfig(process.env);
+  const report = evaluateReleaseConfig();
   console.log(JSON.stringify({ env: env.NODE_ENV, ...report }, null, 2));
   if (!report.ok) {
     process.exitCode = 1;

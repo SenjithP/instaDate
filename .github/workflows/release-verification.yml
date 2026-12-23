@@ -1,0 +1,95 @@
+name: Release 1 verification
+on:
+  push:
+    branches: [release-version-1]
+  pull_request:
+    branches: [release-version-1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      MONGOMS_VERSION: '8.3.16'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Keep the regression suite out of the production tree and pin its version.
+      - uses: actions/checkout@v4
+        with:
+          ref: 935b62c7d2f3e3b9ae24c73d4f022c045fca4bb0
+          path: verification-kit
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /backend/tests/
+            /backend/src/scripts/seedGuard.ts
+            /frontend/__tests__/
+            /frontend/e2e/
+            /frontend/eslint.config.js
+            /frontend/jest.config.js
+            /frontend/playwright.config.ts
+            /frontend/scripts/run-phase2-e2e.mjs
+            /scripts/dependency-notices.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix backend --ignore-scripts
+          cd frontend
+          npm ci --ignore-scripts
+      - name: Build the release before adding test support
+        run: |
+          npm run build --prefix backend
+          npm run typecheck --prefix frontend
+          docker build --tag instadate-release:ci backend
+          mkdir -p scripts frontend/scripts
+          cp verification-kit/scripts/dependency-notices.mjs scripts/
+          cp -R verification-kit/backend/tests backend/
+          cp verification-kit/backend/src/scripts/seedGuard.ts backend/src/scripts/
+          cp -R verification-kit/frontend/. frontend/
+      - name: Check dependency metadata
+        run: |
+          node scripts/dependency-notices.mjs
+          npm audit --prefix backend
+          npm audit --prefix frontend
+      - name: Isolated API checks
+        working-directory: backend
+        run: |
+          export NODE_ENV=test AUTH_MOCK_MODE=true
+          export JWT_ACCESS_SECRET="$(openssl rand -hex 32)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 32)"
+          node --import tsx --test --test-reporter=tap --test-concurrency=1 --test-force-exit "tests/**/*.test.ts" | tee "$RUNNER_TEMP/api-tests.log"
+          awk '/^# pass / {count=$3} END {exit(count < 290)}' "$RUNNER_TEMP/api-tests.log"
+          TEST_REDIS_URL=redis://127.0.0.1:6379 node --import tsx tests/load/redis-recovery.mjs
+        shell: bash
+      - name: Client checks
+        working-directory: frontend
+        run: |
+          npx --no-install eslint src
+          npx --no-install jest --ci --runInBand --json --outputFile="$RUNNER_TEMP/frontend-results.json"
+          node -e "if (require(process.env.RUNNER_TEMP + '/frontend-results.json').numPassedTests < 215) process.exit(1)"
+      - name: Chrome without provider uploads
+        working-directory: frontend
+        env:
+          FORCE_COLOR: '0'
+        shell: bash
+        run: |
+          node scripts/run-phase2-e2e.mjs --grep-invert 'E2E-P[34]-01' --reporter=list | tee "$RUNNER_TEMP/browser.log"
+          awk '/^[[:space:]]*[0-9]+ passed/ {count=$1} END {exit(count < 70)}' "$RUNNER_TEMP/browser.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-notices
+          path: dist/compliance/
+          if-no-files-found: error

@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -494,7 +495,7 @@ export default function DateConfirmedRoute() {
                       Browser-accessible link (no app required). Expires {new Date(item.expiresAt).toLocaleString()}.
                     </Text>
                     <Text selectable style={styles.infoSub} testID={idx === 0 ? 'share-link-url' : `share-link-url-${idx}`}>
-                      {item.shareUrl ?? `meetnow://shared-plan?id=${encodeURIComponent(item.shareId)}`}
+                      {item.shareUrl ?? Linking.createURL('shared-plan', { queryParams: { id: item.shareId } })}
                     </Text>
                     {item.deliveryStatus ? (
                       <Text style={styles.infoSub} testID={idx === 0 ? 'share-delivery-status' : `share-delivery-status-${idx}`}>
@@ -533,7 +534,7 @@ export default function DateConfirmedRoute() {
                   Browser-accessible link (no app required). Expires {new Date(link.expiresAt).toLocaleString()}.
                 </Text>
                 <Text selectable style={styles.infoSub} testID="share-link-url">
-                  {link.shareUrl ?? `meetnow://shared-plan?id=${encodeURIComponent(link.shareId)}`}
+                  {link.shareUrl ?? Linking.createURL('shared-plan', { queryParams: { id: link.shareId } })}
                 </Text>
                 {link.deliveryStatus ? (
                   <Text style={styles.infoSub} testID="share-delivery-status">

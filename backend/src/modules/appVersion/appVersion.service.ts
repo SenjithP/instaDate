@@ -45,12 +45,8 @@ export function getAppVersionPolicy(
     web: process.env.LATEST_VERSION_WEB?.trim() || minByPlatform.web,
   };
   const storeByPlatform: Record<AppPlatform, string> = {
-    ios:
-      process.env.STORE_URL_IOS?.trim() ||
-      'https://apps.apple.com/app/meetnow',
-    android:
-      process.env.STORE_URL_ANDROID?.trim() ||
-      'https://play.google.com/store/apps/details?id=com.instaDate.app',
+    ios: process.env.STORE_URL_IOS?.trim() || '',
+    android: process.env.STORE_URL_ANDROID?.trim() || '',
     web: process.env.STORE_URL_WEB?.trim() || 'https://meetnow.app',
   };
 

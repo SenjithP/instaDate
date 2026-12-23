@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import {
   BackHandler,
   Linking,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -28,13 +27,6 @@ export default function UpdateRequiredRoute() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rechecking, setRechecking] = useState(false);
   const minVersion = params.minVersion || 'latest';
-  const defaultStoreUrl =
-    Platform.OS === 'ios'
-      ? 'https://apps.apple.com/app/meetnow'
-      : Platform.OS === 'android'
-        ? 'https://play.google.com/store/apps/details?id=com.instaDate.app'
-        : 'https://meetnow.app';
-  const storeUrl = params.storeUrl || defaultStoreUrl;
 
   // Block hardware back button so mandatory updates cannot be bypassed
   useEffect(() => {
@@ -49,7 +41,8 @@ export default function UpdateRequiredRoute() {
 
   const handleOpenStore = async () => {
     setErrorMsg(null);
-    if (!isValidStoreUrl(storeUrl)) {
+    const storeUrl = params.storeUrl || (await appVersionApi.checkMinimumVersion())?.storeUrl;
+    if (!storeUrl || !isValidStoreUrl(storeUrl)) {
       setErrorMsg('Invalid update store destination. Please update MeetNow from your app store.');
       return;
     }

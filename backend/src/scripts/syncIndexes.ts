@@ -219,8 +219,7 @@ export async function runDatabasePreflightChecks() {
 
 async function runCli(): Promise<void> {
   if (!isDatabaseEnabled()) {
-    logger.warn('MONGODB_URI not set; skipping index sync');
-    return;
+    throw new Error('MONGODB_URI is required for index preflight or synchronization');
   }
   const isPreflightOnly = process.argv.includes('--preflight-only');
   await connectDatabase({ readOnly: isPreflightOnly });

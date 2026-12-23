@@ -15,6 +15,7 @@ import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createApiV1Router } from './routes/index.js';
 import { syncAllPhase1Indexes } from './scripts/syncIndexes.js';
+import { evaluateReleaseConfig } from './scripts/verifyProductionConfig.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import { createRequestDeadlineMiddleware } from './utils/requestDeadline.js';
 
@@ -102,6 +103,14 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
+  if (env.isProduction) {
+    const report = evaluateReleaseConfig();
+    if (!report.ok) {
+      const missing = report.checks.filter(c => c.mandatory && !c.configured).map(c => c.key);
+      logger.error({ missing }, 'Production configuration failed');
+      throw new Error('Production configuration failed');
+    }
+  }
   await Promise.all([initializeRedisDependencies(), connectDatabase()]);
   if (env.hasDatabase && env.autoSyncIndexesOnStartup) {
     await syncAllPhase1Indexes({ runInterestMigration: false });
