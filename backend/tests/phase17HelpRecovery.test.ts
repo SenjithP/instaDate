@@ -298,7 +298,7 @@ describe('Phase 17 — Help, Support Tickets, Health & Minimum Version', () => {
         requestJson(`/api/v1/support/tickets/${raceTicketId}/status`, {
           method: 'PATCH',
           headers: { 'x-moderator-secret': 'test-support-moderator-secret-123' },
-          body: { status: 'IN_PROGRESS' },
+          body: { status: 'RESOLVED' },
         }),
       ]);
       const statuses = [resA.status, resB.status].sort((a, b) => a - b);

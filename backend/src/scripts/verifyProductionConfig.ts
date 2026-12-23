@@ -59,7 +59,7 @@ export function evaluateProductionConfig(
 
   const moderatorSecret = sourceEnv.MODERATOR_API_SECRET?.trim() ?? '';
   const moderatorConfigured =
-    isNonPlaceholder(moderatorSecret) && moderatorSecret.length >= 8;
+    isNonPlaceholder(moderatorSecret) && moderatorSecret.length >= 32;
 
   const checks: ProductionCheckItem[] = [
     {
@@ -186,7 +186,7 @@ export function evaluateProductionConfig(
       configured: moderatorConfigured,
       detail: moderatorConfigured
         ? 'Configured'
-        : 'Missing or placeholder MODERATOR_API_SECRET (>= 8 chars)',
+        : 'Missing or placeholder MODERATOR_API_SECRET (>= 32 chars)',
     },
   ];
 

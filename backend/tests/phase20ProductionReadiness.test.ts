@@ -62,7 +62,7 @@ function validProdEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     FIREBASE_PROJECT_ID: 'meetnow-prod',
     FIREBASE_CLIENT_EMAIL: 'firebase-admin@meetnow-prod.iam.gserviceaccount.com',
     FIREBASE_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nREALKEY\n-----END PRIVATE KEY-----\n',
-    MODERATOR_API_SECRET: 'prod-moderator-secret-min-8',
+    MODERATOR_API_SECRET: 'prod-moderator-secret-min-32-chars-ok',
     ...overrides,
   };
 }
