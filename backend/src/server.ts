@@ -14,6 +14,7 @@ import { sosController } from './modules/sos/sos.controller.js';
 import { closeSocketServer, initSocketServer } from './realtime/socket.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createApiV1Router } from './routes/index.js';
+import { syncAllPhase1Indexes } from './scripts/syncIndexes.js';
 import { asyncHandler } from './utils/asyncHandler.js';
 import { createRequestDeadlineMiddleware } from './utils/requestDeadline.js';
 
@@ -102,6 +103,9 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   await Promise.all([initializeRedisDependencies(), connectDatabase()]);
+  if (env.hasDatabase && env.autoSyncIndexesOnStartup) {
+    await syncAllPhase1Indexes({ runInterestMigration: false });
+  }
 
   const app = createApp();
   server = app.listen(env.PORT, () => {

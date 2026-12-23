@@ -34,6 +34,10 @@ const envSchema = z
     MONGODB_URI: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
     MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(20),
     MONGODB_MIN_POOL_SIZE: z.coerce.number().int().min(0).max(50).default(2),
+    AUTO_SYNC_INDEXES_ON_STARTUP: z
+      .string()
+      .optional()
+      .transform((val) => (val === undefined ? undefined : val === 'true')),
 
     REDIS_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
 
@@ -232,6 +236,8 @@ export const env = {
         !parsed.data.MONGODB_URI &&
         parsed.data.AUTH_MOCK_MODE,
   hasDatabase: Boolean(parsed.data.MONGODB_URI),
+  autoSyncIndexesOnStartup:
+    parsed.data.AUTO_SYNC_INDEXES_ON_STARTUP ?? parsed.data.NODE_ENV === 'production',
   hasRedis: Boolean(parsed.data.REDIS_URL),
   hasFirebaseAdmin: Boolean(
     parsed.data.FIREBASE_PROJECT_ID &&
