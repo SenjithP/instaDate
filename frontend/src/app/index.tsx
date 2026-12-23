@@ -1,11 +1,12 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { AuthSheetModal, type AuthModalMethod } from '../components/AuthSheetModal';
 import { useAuth } from '../context/AuthContext';
 import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
+import AppleLogin from '../components/AppleLogin';
 import { colors } from '../theme/tokens';
 import {
   resolveAuthenticatedEntryRoute,
@@ -86,16 +87,12 @@ export default function IndexRoute() {
   return (
     <>
       <WelcomeScreen
+        nativeLogin={<AppleLogin />}
         onContinueWithWhatsApp={() => setActiveMethod('whatsapp')}
         onContinueWithGoogle={() => setActiveMethod('google')}
         onContinueWithEmail={() => setActiveMethod('email')}
         onContinueWithPhone={() => setActiveMethod('phone')}
-        onPressTermsAndPrivacy={() =>
-          Alert.alert(
-            'Terms & Privacy Policy',
-            'Terms of Service and Privacy Policy will open here.'
-          )
-        }
+        onPressTermsAndPrivacy={() => router.push('/legal')}
         onPressBack={() => {
           if (activeMethod) {
             setActiveMethod(null);

@@ -66,6 +66,21 @@ export function getAppPlatform(): 'ios' | 'android' | 'web' {
 }
 
 export const appVersionApi = {
+  async reportRenderFailure(): Promise<void> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      await fetch(API_BASE_URL + '/api/v1/app-version/client-error', {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: getAppPlatform(), version: getInstalledAppVersion(),
+          event: 'screen_render_failed' }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  },
   /**
    * Checks minimum supported app version against the server.
    * Returns null when offline or on transient/5xx failure so offline users

@@ -36,6 +36,11 @@ export const authController = {
     res.status(200).json({ success: true, data: result });
   },
 
+  async appleSignIn(req: Request, res: Response): Promise<void> {
+    const result = await authService.signInWithApple(req.body, getRequestMeta(req));
+    res.status(200).json({ success: true, data: result });
+  },
+
   async googleSignIn(req: Request, res: Response): Promise<void> {
     const result = await authService.signInWithGoogle(req.body, getRequestMeta(req));
     res.status(200).json({ success: true, data: result });

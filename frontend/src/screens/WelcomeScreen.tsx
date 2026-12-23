@@ -49,6 +49,7 @@ const CHARACTERS_ASPECT_RATIO = 1400 / 958;
 const BRAND_LETTERS = ['M', 'e', 'e', 't', 'N', 'o', 'w'] as const;
 
 export interface WelcomeScreenProps {
+  nativeLogin?: React.ReactNode;
   onContinueWithWhatsApp?: () => void;
   onContinueWithGoogle?: () => void;
   onContinueWithEmail?: () => void;
@@ -60,6 +61,7 @@ export interface WelcomeScreenProps {
 }
 
 export function WelcomeScreen({
+  nativeLogin,
   onContinueWithWhatsApp,
   onContinueWithGoogle,
   onContinueWithEmail,
@@ -551,6 +553,7 @@ export function WelcomeScreen({
                 shimmerDelayMs={1550}
               />
             </Animated.View>
+            {nativeLogin}
             {selectionPrompt ? (
               <Text style={styles.selectionPromptText} accessibilityRole="alert">
                 {selectionPrompt}

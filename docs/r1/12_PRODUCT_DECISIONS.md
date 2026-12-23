@@ -2,7 +2,7 @@
 
 **Document ID:** `12_PRODUCT_DECISIONS`  
 **Phase:** Phase 0 — Section 16  
-**Status:** All recommendations below are **UNAPPROVED** pending explicit user/product sign-off.
+**Status:** Approval is recorded per row. Implementation alone does not confer product sign-off. Obtain explicit approval for unresolved decisions before release.
 
 | ID | Stories | Description & Why It Matters | Current Implementation | Options | Recommended Option & Reason | Needed By | Status |
 |---|---|---|---|---|---|---|---|

@@ -62,6 +62,8 @@ export default function AccessibilityRoute() {
           style={styles.backBtn}
           hitSlop={10}
           testID="accessibility-back-btn"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
           <BackArrowIcon size={22} color={a11y.textPrimary} />
         </Pressable>

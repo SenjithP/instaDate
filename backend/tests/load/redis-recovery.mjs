@@ -11,7 +11,8 @@ assert.ok(url.protocol === 'redis:' && url.hostname === '127.0.0.1',
   'Set TEST_REDIS_URL to a disposable redis://127.0.0.1:port instance');
 
 if (!isMainThread) {
-  Object.assign(process.env, { NODE_ENV: 'test', MONGODB_URI: '', REDIS_URL: url.href });
+  Object.assign(process.env, { NODE_ENV: 'test', MONGODB_URI: '', REDIS_URL: url.href,
+    AUTH_MOCK_MODE: 'true', JWT_ACCESS_SECRET: randomUUID(), JWT_REFRESH_SECRET: randomUUID() });
   const { initCacheAsync, getRedisClient, cache } = await import('../../src/config/cache.ts');
   await initCacheAsync();
   const client = getRedisClient();

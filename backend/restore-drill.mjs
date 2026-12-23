@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat, readdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import mongoose from 'mongoose';
@@ -20,7 +21,18 @@ const dir = await mkdtemp(join(tmpdir(), 'meetnow-restore-'));
 const archive = join(dir, 'snapshot.gz');
 let src, dest;
 const db = 'restore_drill';
-const models = [DatePlanModel, SharedDateLinkModel, AuthChallengeModel];
+// Model modules can import configuration. Prevent accidental use of real services.
+Object.assign(process.env, { NODE_ENV: 'test', MONGODB_URI: '', REDIS_URL: '',
+  JWT_ACCESS_SECRET: randomUUID(), JWT_REFRESH_SECRET: randomUUID(), AUTH_MOCK_MODE: 'true' });
+const moduleRoot = new URL('./src/modules/', import.meta.url);
+for (const folder of await readdir(moduleRoot, { withFileTypes: true })) {
+  if (!folder.isDirectory()) continue;
+  const dirUrl = new URL(folder.name + '/', moduleRoot);
+  for (const file of await readdir(dirUrl)) {
+    if (/\.models?\.ts$/.test(file)) await import(new URL(file, dirUrl).href);
+  }
+}
+const models = Object.values(mongoose.models);
 async function snapshot() {
   const result = {};
   for (const { collection } of models) {
@@ -48,6 +60,13 @@ try {
   });
   await AuthChallengeModel.create({ channel: 'email', target: 'restore@example.invalid',
     codeHash: 'restore-only', consumed: true, expiresAt: when });
+  // Raw BSON markers exercise every other registered collection and its indexes.
+  // These are transport checks, not schema or business validation.
+  for (const { collection } of models) {
+    if (await collection.countDocuments() === 0) {
+      await collection.insertOne({ restoreProbe: collection.name, createdAt: new Date() });
+    }
+  }
   const before = await snapshot();
   await mongoose.disconnect();
   await tool('mongodump', ['--uri=' + src.getUri(db), '--archive=' + archive, '--gzip']);

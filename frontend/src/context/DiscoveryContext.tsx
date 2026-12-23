@@ -397,7 +397,7 @@ export function DiscoveryProvider({
         // Start & validate client GPS tracking BEFORE creating a server session
         // so GPS tracking failures never leave an orphaned active session on the server.
         try {
-          await startBackgroundDiscoveryLocation();
+          await startBackgroundDiscoveryLocation(true);
         } catch (trackErr) {
           await stopBackgroundDiscoveryLocation().catch(() => {});
           setSession(null);

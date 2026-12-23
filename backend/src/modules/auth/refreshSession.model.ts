@@ -28,6 +28,8 @@ const refreshSessionSchema = new Schema(
     revokedAt: {
       type: Date,
     },
+    // Only a consumed refresh can participate in short-lived rotation recovery.
+    rotated: { type: Boolean, default: false },
     lastActiveAt: {
       type: Date,
     },

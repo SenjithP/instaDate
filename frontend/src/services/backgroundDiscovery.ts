@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { proximityApi } from './proximityApi';
 import { acquireBoundedLocation, withLocationTimeout } from './safeLocation';
 import { isApproximatePermission } from '../utils/locationGate';
@@ -275,7 +275,7 @@ export async function pushCurrentLocationOnce(
   return run;
 }
 
-export async function startBackgroundDiscoveryLocation(): Promise<void> {
+export async function startBackgroundDiscoveryLocation(explicitStart = false): Promise<void> {
   const startEpoch = discoverySessionEpoch;
   const fg = await withLocationTimeout(Location.requestForegroundPermissionsAsync(), 8_000);
   if (!fg || fg.status !== 'granted' || isApproximatePermission(fg)) {
@@ -331,7 +331,21 @@ export async function startBackgroundDiscoveryLocation(): Promise<void> {
   if (Platform.OS === 'web') return;
 
   try {
-    const bg = await withLocationTimeout(Location.requestBackgroundPermissionsAsync(), 8_000);
+    // Never prompt during automatic session restoration. Existing foreground
+    // polling remains usable if the optional native permission is declined.
+    let bg = await withLocationTimeout(Location.getBackgroundPermissionsAsync(), 8_000);
+    if (bg?.status !== 'granted') {
+      if (!explicitStart || !bg?.canAskAgain || activeEpoch !== discoverySessionEpoch) return;
+      const allow = await new Promise<boolean>((resolve) => {
+        Alert.alert('Keep Live discovery running?',
+          'MeetNow collects your precise location even when the app is closed or not in use during Live discovery (up to 90 minutes). It sends updates to MeetNow to find people within 3 km. Nearby members see proximity, not your GPS coordinates. Stop Live to stop updates.',
+          [{ text: 'Foreground only', style: 'cancel', onPress: () => resolve(false) },
+           { text: 'Continue', onPress: () => resolve(true) }],
+          { cancelable: true, onDismiss: () => resolve(false) });
+      });
+      if (!allow || !isActiveDiscovery || activeEpoch !== discoverySessionEpoch) return;
+      bg = await withLocationTimeout(Location.requestBackgroundPermissionsAsync(), 8_000);
+    }
     if (!bg || bg.status !== 'granted' || !isActiveDiscovery || activeEpoch !== discoverySessionEpoch) {
       return;
     }
@@ -348,7 +362,7 @@ export async function startBackgroundDiscoveryLocation(): Promise<void> {
         distanceInterval: 25,
         showsBackgroundLocationIndicator: true,
         foregroundService: {
-          notificationTitle: 'InstaDate Discovery is ON',
+          notificationTitle: 'MeetNow Discovery is ON',
           notificationBody: 'Discovery is ON — auto-off in 90 min',
           notificationColor: '#55109B',
         },

@@ -30,7 +30,7 @@ import { userService, type PublicUserProfile } from '../users/user.service.js';
 import { authRepository } from './auth.repository.js';
 import { isSessionInvalidatedByPasswordReset } from './sessionAuthz.js';
 import { getEmailProvider } from './providers/email.provider.js';
-import { verifyGoogleIdToken } from './providers/google.provider.js';
+import { verifyAppleIdToken, verifyGoogleIdToken } from './providers/google.provider.js';
 import { getWhatsAppProvider } from './providers/whatsapp.provider.js';
 import { getPhoneProvider } from './providers/phone.provider.js';
 
@@ -255,6 +255,19 @@ export const authService = {
       (await userRepository.updateById(user.id, { lastLoginAt: new Date() })) ?? user;
     await userService.invalidateProfileCache(user.id);
     return issueAuthSession(updated, meta);
+  },
+
+  async signInWithApple(input: { idToken: string }, meta: RequestMeta): Promise<AuthResponse> {
+    const identity = await verifyAppleIdToken(input.idToken);
+    let user = await userRepository.findByAppleId(identity.appleId);
+    if (!user) {
+      // Never merge identities solely because an email address matches.
+      if (await userRepository.findByEmail(identity.email)) {
+        throw new ConflictError('Please use the original sign-in method for this email.', 'EMAIL_ALREADY_EXISTS');
+      }
+      user = await userRepository.create({ ...identity, emailVerified: true, providers: ['apple'] });
+    }
+    return issueAuthSession(user, meta);
   },
 
   async signInWithGoogle(
@@ -492,6 +505,9 @@ export const authService = {
     }
 
     if (existing.revoked) {
+      if (!existing.rotated) {
+        throw new UnauthorizedError('Session has been revoked or expired', 'SESSION_REVOKED');
+      }
       const revokedAgoMs = existing.revokedAt
         ? Date.now() - existing.revokedAt.getTime()
         : Infinity;
@@ -559,6 +575,10 @@ export const authService = {
 
     const consumed = await authRepository.consumeSessionIfActive(existing.id);
     if (!consumed) {
+      const latest = await authRepository.findSessionByTokenHash(tokenHash);
+      if (!latest?.rotated) {
+        throw new UnauthorizedError('Session has been revoked or expired', 'SESSION_REVOKED');
+      }
       throw new ConflictError(
         'Refresh already in progress',
         'REFRESH_CONCURRENT'

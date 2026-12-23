@@ -5,6 +5,18 @@
 
 ## 1. Health & Readiness Endpoints
 
+Production returns only status to unauthenticated probes. For job and dependency
+detail, send an Authorization bearer header using MONITORING_TOKEN (a private
+random value of at least 32 characters). Store it in the monitoring agent's
+secret store. Never expose it in a URL, frontend variable or logs. Rotate by
+coordinating agent and API secret updates, then confirm the old token returns
+only status and the new token returns the expected job fields. Alert on missing
+detail as well as failing HTTP status. Use the minimal endpoint for public probes.
+
+Track the screen_render_failed event by platform and release version. This is
+an untrusted client signal. Correlate with native crash reports and verify
+delivery to the on-call team before enabling paging.
+
 - **Liveness:** `GET /health/live` — returns HTTP `200` when the Node.js event loop is responsive.
 - **Readiness:** `GET /health/ready` — returns HTTP `200` (`status: "ready"`) when MongoDB is connected and Redis (if `REDIS_URL` is configured) reports `redis+l1`; returns HTTP `503` (`status: "degraded"`) when mandatory dependencies fail. Includes per-job health summary in `jobs`.
 - **Background Jobs:** `GET /health/jobs` — returns per-job heartbeat, `lastSuccessAt`, `lastDurationMs`, `consecutiveFailures`, `totalTimeouts`, and `isOverdue` status (`200` when healthy, `503` when any job is overdue or has `>= 3` consecutive failures).

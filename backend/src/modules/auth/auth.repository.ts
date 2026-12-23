@@ -11,6 +11,7 @@ export interface SessionRecord {
   userAgent?: string;
   ipAddress?: string;
   revoked: boolean;
+  rotated?: boolean;
   revokedAt?: Date;
   expiresAt: Date;
   createdAt?: Date;
@@ -146,6 +147,7 @@ export const authRepository = {
       ...(doc.userAgent ? { userAgent: doc.userAgent } : {}),
       ...(doc.ipAddress ? { ipAddress: doc.ipAddress } : {}),
       revoked: doc.revoked,
+      rotated: doc.rotated === true,
       ...(doc.revokedAt ? { revokedAt: doc.revokedAt } : {}),
       expiresAt: doc.expiresAt,
       ...(createdAt ? { createdAt } : {}),
@@ -159,12 +161,13 @@ export const authRepository = {
       const s = mockSessions.get(sessionId);
       if (!s || s.revoked) return false;
       s.revoked = true;
+      s.rotated = true;
       s.revokedAt = now;
       return true;
     }
     const updated = await RefreshSessionModel.findOneAndUpdate(
       { _id: sessionId, revoked: false },
-      { $set: { revoked: true, revokedAt: now } }
+      { $set: { revoked: true, revokedAt: now, rotated: true } }
     ).lean();
     return Boolean(updated);
   },
@@ -172,15 +175,16 @@ export const authRepository = {
   async restoreConsumedSession(sessionId: string): Promise<void> {
     if (!isDatabaseEnabled()) {
       const s = mockSessions.get(sessionId);
-      if (s) {
+      if (s?.rotated) {
         s.revoked = false;
+        s.rotated = false;
         delete s.revokedAt;
       }
       return;
     }
     await RefreshSessionModel.updateOne(
-      { _id: sessionId, revoked: true },
-      { $set: { revoked: false }, $unset: { revokedAt: 1 } }
+      { _id: sessionId, revoked: true, rotated: true },
+      { $set: { revoked: false, rotated: false }, $unset: { revokedAt: 1 } }
     );
   },
 
@@ -190,13 +194,14 @@ export const authRepository = {
       const s = mockSessions.get(sessionId);
       if (s) {
         s.revoked = true;
+        s.rotated = false;
         s.revokedAt = now;
       }
       return;
     }
     await RefreshSessionModel.updateOne(
-      { _id: sessionId, revoked: false },
-      { $set: { revoked: true, revokedAt: now } }
+      { _id: sessionId },
+      { $set: { revoked: true, revokedAt: now, rotated: false } }
     );
   },
 

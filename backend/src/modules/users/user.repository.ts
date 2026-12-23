@@ -8,7 +8,7 @@ import type {
 } from './intentAvailability.js';
 import { UserModel } from './user.model.js';
 
-export type AuthProvider = 'email' | 'google' | 'whatsapp' | 'phone';
+export type AuthProvider = 'email' | 'google' | 'apple' | 'whatsapp' | 'phone';
 export type GenderOption = 'Man' | 'Women' | 'Others';
 export type InterestedInOption = 'Men' | 'Women' | 'Everyone';
 export type OnboardingStep =
@@ -295,6 +295,7 @@ export interface UserRecord {
 }
 
 export interface CreateUserInput {
+  appleId?: string;
   email?: string;
   emailVerified?: boolean;
   passwordHash?: string;
@@ -846,6 +847,12 @@ export const userRepository = {
     return doc ? mapDoc(doc) : null;
   },
 
+  async findByAppleId(appleId: string): Promise<UserRecord | null> {
+    if (!isDatabaseEnabled()) return null;
+    const doc = await UserModel.findOne({ appleId }).select(PUBLIC_PROJECTION).lean();
+    return doc ? mapDoc(doc) : null;
+  },
+
   async findByGoogleIdOrEmail(
     googleId: string,
     email?: string
@@ -1209,13 +1216,19 @@ export const userRepository = {
       delete next.geoLocation;
       delete next.pushToken;
       delete next.settings;
+      for (const key of ['interestedIn', 'intentions', 'relationshipStructure', 'reciprocalPreferences',
+        'availabilityWindow', 'discoveryFilters', 'avatarUrl', 'verifiedPrimaryPhotoId',
+        'permissions', 'geoLocationUpdatedAt', 'lastLoginAt']) {
+        Reflect.deleteProperty(next, key);
+      }
       if (next.accountDeletion) delete next.accountDeletion.exitReason;
       mockUsers.set(id, next);
       return true;
     }
 
     const res = await UserModel.updateOne(
-      { _id: id, 'accountDeletion.status': 'PENDING_DELETION' },
+      { _id: id, 'accountDeletion.status': { $in: ['PENDING_DELETION', 'PURGED'] },
+        'accountDeletion.personalDataClearedAt': { $exists: false } },
       {
         $set: {
           displayName: 'Deleted User',
@@ -1224,12 +1237,14 @@ export const userRepository = {
           isActive: false,
           isPaused: true,
           'accountDeletion.status': 'PURGED',
+          'accountDeletion.personalDataClearedAt': new Date(),
           'accountDeletion.pendingMediaCleanup': [],
         },
         $unset: {
           email: 1,
           phoneE164: 1,
           googleId: 1,
+          appleId: 1,
           passwordHash: 1,
           dateOfBirth: 1,
           gender: 1,
@@ -1239,6 +1254,17 @@ export const userRepository = {
           settings: 1,
           exitReason: 1,
           'accountDeletion.exitReason': 1,
+          interestedIn: 1,
+          intentions: 1,
+          relationshipStructure: 1,
+          reciprocalPreferences: 1,
+          availabilityWindow: 1,
+          discoveryFilters: 1,
+          avatarUrl: 1,
+          verifiedPrimaryPhotoId: 1,
+          permissions: 1,
+          geoLocationUpdatedAt: 1,
+          lastLoginAt: 1,
         },
       }
     );

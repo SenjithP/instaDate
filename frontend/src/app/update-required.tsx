@@ -32,7 +32,7 @@ export default function UpdateRequiredRoute() {
     Platform.OS === 'ios'
       ? 'https://apps.apple.com/app/meetnow'
       : Platform.OS === 'android'
-        ? 'https://play.google.com/store/apps/details?id=com.meetnow.app'
+        ? 'https://play.google.com/store/apps/details?id=com.instaDate.app'
         : 'https://meetnow.app';
   const storeUrl = params.storeUrl || defaultStoreUrl;
 

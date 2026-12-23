@@ -2,6 +2,7 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  OAuthProvider,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -41,6 +42,23 @@ function getFirebaseAuthInstance() {
   }
   const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   return getAuth(app);
+}
+
+export async function signInWithNativeAppleFirebase() {
+  const auth = getFirebaseAuthInstance();
+  const Apple = await import('expo-apple-authentication');
+  const Crypto = await import('expo-crypto');
+  const rawNonce = Crypto.randomUUID();
+  const result = await Apple.signInAsync({
+    requestedScopes: [Apple.AppleAuthenticationScope.EMAIL],
+    nonce: await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce),
+  });
+  if (!result.identityToken) throw new Error('Apple sign-in incomplete');
+  const credential = new OAuthProvider('apple.com').credential({
+    idToken: result.identityToken, rawNonce,
+  });
+  const session = await signInWithCredential(auth, credential);
+  return session.user.getIdToken();
 }
 
 export async function signInWithFirebaseGooglePopup(): Promise<string> {

@@ -111,8 +111,8 @@ jest.mock('../src/context/AuthContext', () => ({
 }));
 
 jest.mock('../src/providers/AccessibilityProvider', () => {
-  const React = require('react');
-  const { Text } = require('react-native');
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
     useAccessibility: () => ({
       preferences: {
@@ -137,8 +137,8 @@ jest.mock('../src/providers/AccessibilityProvider', () => {
 });
 
 jest.mock('../src/components/PurpleToggleSwitch', () => {
-  const React = require('react');
-  const { Pressable, Text } = require('react-native');
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { Pressable, Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
     PurpleToggleSwitch: ({ value, onValueChange, testID, accessibilityLabel }: any) =>
       React.createElement(
@@ -419,6 +419,25 @@ describe('Phase 19 — Frontend Boundary Acceptance Assertions', () => {
     expect(devFallback).toMatch(/^http:\/\/(localhost|10\.0\.2\.2):4000$/);
 
     // Pre-build CLI script enforces release rules and allows dev/E2E
+    const policyScript = path.resolve(process.cwd(), 'scripts/validateReleaseLinks.mjs');
+    const links = {
+      EXPO_PUBLIC_TERMS_URL: 'https://meetnow.app/terms',
+      EXPO_PUBLIC_PRIVACY_URL: 'https://meetnow.app/privacy',
+      EXPO_PUBLIC_ACCOUNT_DELETION_URL: 'https://meetnow.app/deletion',
+      EXPO_PUBLIC_CHILD_SAFETY_URL: 'https://meetnow.app/safety',
+    };
+    const validateLinks = (overrides: Record<string, string>) =>
+      execFileSync(process.execPath, [policyScript, '--require-release'], {
+        env: { ...process.env, ...links, ...overrides }, stdio: 'pipe',
+      });
+    expect(() => validateLinks({})).not.toThrow();
+    for (const key of Object.keys(links)) {
+      expect(() => validateLinks({ [key]: '' })).toThrow();
+    }
+    for (const url of ['https://localhost/policy', 'http://meetnow.app/privacy',
+      'https://example.org/privacy', 'https://user:pass@meetnow.app/privacy']) {
+      expect(() => validateLinks({ EXPO_PUBLIC_PRIVACY_URL: url })).toThrow();
+    }
     const scriptPath = path.resolve(process.cwd(), 'scripts/validateProductionApiUrl.mjs');
     expect(() =>
       execFileSync(process.execPath, [scriptPath, '--require-release'], {

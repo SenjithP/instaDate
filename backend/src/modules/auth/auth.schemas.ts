@@ -69,6 +69,10 @@ export const emailVerifyOtpSchema = z.object({
   code: otpCodeSchema,
 });
 
+export const appleSignInSchema = z.object({
+  idToken: z.string().trim().min(10).max(8192),
+});
+
 export const googleSignInSchema = z.object({
   idToken: z.string().trim().min(10, 'Google ID token is required'),
 });

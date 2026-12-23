@@ -63,6 +63,8 @@ export default function AccountSettingsRoute() {
           style={styles.backBtn}
           hitSlop={10}
           testID="account-settings-back-btn"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
           <BackArrowIcon size={22} color={colors.brandPrimary} />
         </Pressable>

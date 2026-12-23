@@ -1,0 +1,62 @@
+name: Release 1 verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      MONGOMS_VERSION: '8.3.16'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix backend --ignore-scripts
+          cd frontend
+          npm ci --ignore-scripts
+      - name: Check dependency metadata
+        run: |
+          node scripts/dependency-notices.mjs
+          npm audit --prefix backend
+          npm audit --prefix frontend
+      - name: Isolated API checks
+        working-directory: backend
+        run: |
+          export NODE_ENV=test AUTH_MOCK_MODE=true
+          export JWT_ACCESS_SECRET="$(openssl rand -hex 32)"
+          export JWT_REFRESH_SECRET="$(openssl rand -hex 32)"
+          npm run build
+          node --import tsx --test --test-reporter=tap --test-concurrency=1 --test-force-exit "tests/**/*.test.ts" | tee "$RUNNER_TEMP/api-tests.log"
+          grep -Eq '^# tests [1-9][0-9]*' "$RUNNER_TEMP/api-tests.log"
+          TEST_REDIS_URL=redis://127.0.0.1:6379 node --import tsx tests/load/redis-recovery.mjs
+        shell: bash
+      - name: Client checks
+        working-directory: frontend
+        run: |
+          npx --no-install tsc --noEmit
+          npx --no-install eslint src
+          npm run test:components -- --ci --runInBand --json --outputFile="$RUNNER_TEMP/frontend-results.json"
+          node -e "if (!require(process.env.RUNNER_TEMP + '/frontend-results.json').numTotalTests) process.exit(1)"
+      - name: Chrome without provider uploads
+        working-directory: frontend
+        run: node scripts/run-phase2-e2e.mjs --grep-invert 'E2E-P[34]-01' --reporter=list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-notices
+          path: dist/compliance/
+          if-no-files-found: error

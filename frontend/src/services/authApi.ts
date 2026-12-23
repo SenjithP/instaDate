@@ -15,7 +15,7 @@ import type {
 import { apiRequest } from './apiClient';
 import { authStorage } from './authStorage';
 
-export type AuthProviderType = 'email' | 'google' | 'whatsapp' | 'phone';
+export type AuthProviderType = 'email' | 'google' | 'apple' | 'whatsapp' | 'phone';
 export type OnboardingStep =
   | 'NONE'
   | 'PROFILE_BASIC_COMPLETED'
@@ -237,6 +237,13 @@ export const authApi = {
     const data = await apiRequest<AuthSessionResponse>('/api/v1/auth/email/verify-otp', {
       method: 'POST',
       body: { email, code },
+    });
+    return persistSession(data);
+  },
+
+  async signInWithApple(idToken: string): Promise<AuthSessionResponse> {
+    const data = await apiRequest<AuthSessionResponse>('/api/v1/auth/apple', {
+      method: 'POST', body: { idToken },
     });
     return persistSession(data);
   },

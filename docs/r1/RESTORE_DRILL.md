@@ -6,6 +6,12 @@ Run `node --import tsx restore-drill.mjs` from the backend folder with developme
 
 ## Production release gate
 
+The isolated drill imports Release 1 model definitions. It compares typed records
+for date plans, shared links and challenges, and BSON markers and index definitions
+for the other registered collections. It does not copy real customer records,
+prove consistency across services or restore media. Check the printed collection
+list against the deployment before relying on it.
+
 1. Record the deployment, database version, recovery owner, approved maximum data loss and recovery time. Verify encrypted snapshots, point-in-time recovery, retention, off-site access controls and failure alerts in the hosting console. Keep credentials in a secret manager.
 2. Restore a recent snapshot to an isolated cluster with matching compatibility settings. Disable all app workers, provider deliveries and outgoing network access there. Never restore over the source. Check the snapshot time, restore logs and elapsed time against the approved objectives.
 3. Compare source-at-snapshot collection counts and indexes, accounting for TTL expiry. Check uniqueness constraints, plan versions, revocations, pending operations, block relationships, deleted accounts and references to externally stored media. Run read-only health and consistency checks. Do not export personal records into the evidence report.

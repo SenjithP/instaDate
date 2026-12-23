@@ -71,6 +71,8 @@ export default function SettingsRoute() {
           style={styles.backBtn}
           hitSlop={10}
           testID="settings-back-btn"
+            accessibilityRole="button"
+            accessibilityLabel="Back"
         >
           <BackArrowIcon size={22} color={colors.brandPrimary} />
         </Pressable>
@@ -118,6 +120,11 @@ export default function SettingsRoute() {
               </Pressable>
             </View>
           ) : null}
+
+          <Pressable accessibilityRole="button" onPress={() => router.push('/legal')} style={styles.rowCard}>
+            <Text style={styles.rowTitle}>Terms, privacy and account deletion</Text>
+            <ChevronRightIcon size={20} color={colors.brandPrimary} />
+          </Pressable>
 
           <Pressable
             onPress={() => router.push('/privacy-settings' as never)}

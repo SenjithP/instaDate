@@ -10,6 +10,7 @@ import {
   emailRequestOtpSchema,
   emailVerifyOtpSchema,
   googleSignInSchema,
+  appleSignInSchema,
   logoutSchema,
   passwordRequestResetSchema,
   passwordResetSchema,
@@ -82,6 +83,9 @@ export function createAuthRouter(): Router {
     validate({ body: passwordResetSchema }),
     asyncHandler(authController.resetPassword)
   );
+
+  router.post('/apple', authLimiter, validate({ body: appleSignInSchema }),
+    asyncHandler(authController.appleSignIn));
 
   router.post(
     '/google',

@@ -30,6 +30,18 @@ function getFirebaseAuth() {
   return getAuth(app);
 }
 
+export async function verifyAppleIdToken(idToken: string) {
+  const auth = getFirebaseAuth();
+  if (!auth) throw new ServiceUnavailableError('Apple sign-in unavailable', 'FIREBASE_NOT_CONFIGURED');
+  const decoded = await auth.verifyIdToken(idToken, true).catch(() => null);
+  const subject = decoded?.firebase.identities?.['apple.com']?.[0];
+  if (decoded?.firebase.sign_in_provider !== 'apple.com' || !decoded.email_verified ||
+      !decoded.email || typeof subject !== 'string' || !subject) {
+    throw new UnauthorizedError('Unable to verify Apple sign-in', 'INVALID_APPLE_TOKEN');
+  }
+  return { appleId: subject, email: decoded.email.toLowerCase() };
+}
+
 export async function verifyGoogleIdToken(
   idToken: string
 ): Promise<VerifiedGoogleProfile> {
@@ -53,9 +65,9 @@ export async function verifyGoogleIdToken(
 
   try {
     const decoded = await firebaseAuth.verifyIdToken(idToken, true);
-    if (!decoded.email) {
+    if (!decoded.email || decoded.firebase.sign_in_provider !== 'google.com') {
       throw new UnauthorizedError(
-        'Firebase token does not contain an email address',
+        'A verified Google sign-in is required',
         'INVALID_GOOGLE_TOKEN'
       );
     }

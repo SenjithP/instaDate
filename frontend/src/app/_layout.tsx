@@ -327,6 +327,11 @@ function AppServiceAndVersionGate() {
 }
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (!__DEV__ && process.env.EXPO_PUBLIC_ISOLATED_E2E !== '1') {
+      void appVersionApi.reportRenderFailure().catch(() => {});
+    }
+  }, []);
   return (
     <View style={{ flex: 1, padding: 32, justifyContent: 'center', gap: 16 }}>
       <Text>This screen could not load. You can retry or return to the start.</Text>

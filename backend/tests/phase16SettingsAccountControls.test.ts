@@ -14,6 +14,8 @@ import {
   processPendingExports,
 } from '../src/modules/exports/export.worker.js';
 import { BlockModel } from '../src/modules/safety/block.model.js';
+import { TrustedContactModel } from '../src/modules/safety/trustedContact.model.js';
+import { EmergencyContactModel } from '../src/modules/emergencyContact/emergencyContact.model.js';
 import { radarRepository } from '../src/modules/radar/radar.repository.js';
 import { processPendingAccountDeletions } from '../src/modules/settings/accountDeletion.worker.js';
 import { settingsService } from '../src/modules/settings/settings.service.js';
@@ -582,11 +584,18 @@ describe('Phase 16 — Settings, Privacy, Quiet Hours, Accessibility, Export, De
       body: { reauthToken: delReauthToken2, exitReason: 'Done testing' },
     });
     assert.equal(delRes2.status, 200);
+    const contact = { userId: otpUser.userId, name: 'Fixture', phone: '+12025550137' };
+    await TrustedContactModel.collection.insertOne({ ...contact });
+    await EmergencyContactModel.collection.insertOne({ ...contact });
     await UserModel.updateOne(
       { _id: otpUser.userId },
       {
         $set: {
           'accountDeletion.purgeAfterAt': new Date(Date.now() - 60_000),
+          interestedIn: 'Women',
+          intentions: ['Instant'],
+          availabilityWindow: 'NOW',
+          avatarUrl: 'https://example.invalid/old.png',
         },
       }
     );
@@ -598,6 +607,18 @@ describe('Phase 16 — Settings, Privacy, Quiet Hours, Accessibility, Export, De
     assert.equal(purgedUser?.email ?? null, null);
     assert.equal(purgedUser?.accountDeletion?.status, 'PURGED');
     assert.equal(purgedUser?.accountDeletion?.exitReason, undefined);
+    assert.ok(purgedUser?.accountDeletion?.personalDataClearedAt);
+    for (const field of ['interestedIn', 'intentions', 'relationshipStructure', 'reciprocalPreferences',
+      'availabilityWindow', 'avatarUrl', 'permissions', 'discoveryFilters']) {
+      assert.equal(Object.hasOwn(purgedUser!, field), false, field);
+    }
+    assert.equal(await TrustedContactModel.countDocuments({ userId: otpUser.userId }), 0);
+    assert.equal(await EmergencyContactModel.countDocuments({ userId: otpUser.userId }), 0);
+    await UserModel.updateOne({ _id: otpUser.userId }, {
+      $unset: { 'accountDeletion.personalDataClearedAt': 1 }, $set: { intentions: ['Instant'] },
+    });
+    await processPendingAccountDeletions();
+    assert.equal((await UserModel.findById(otpUser.userId).lean())?.intentions, undefined);
 
     const preservedBlock = await BlockModel.findOne({
       actorUserId: otpUser.userId,

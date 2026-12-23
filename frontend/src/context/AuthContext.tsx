@@ -118,6 +118,7 @@ interface AuthContextValue {
     confirmPassword?: string
   ) => Promise<{ reset: true; requiresSignIn: true }>;
   signInWithGoogle: (idToken: string) => Promise<void>;
+  signInWithApple: (idToken: string) => Promise<void>;
   requestWhatsAppOtp: (phone: string) => Promise<OtpRequestResponse>;
   verifyWhatsAppOtp: (phone: string, code: string) => Promise<void>;
   requestPhoneOtp: (phone: string) => Promise<OtpRequestResponse>;
@@ -356,6 +357,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await hydrateUserAndProfile(res.user);
   };
 
+  const signInWithApple: AuthContextValue['signInWithApple'] = async (idToken) => {
+    const res = await authApi.signInWithApple(idToken);
+    authEpochRef.current += 1;
+    resetSessionExpiryGuard();
+    await hydrateUserAndProfile(res.user);
+  };
+
   const signInWithGoogle: AuthContextValue['signInWithGoogle'] = async (idToken) => {
     const res = await authApi.signInWithGoogle(idToken);
     authEpochRef.current += 1;
@@ -537,6 +545,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestPasswordReset,
         resetPassword,
         signInWithGoogle,
+        signInWithApple,
         requestWhatsAppOtp,
         verifyWhatsAppOtp,
         requestPhoneOtp,

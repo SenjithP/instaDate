@@ -115,6 +115,8 @@ export default function BlockedUsersRoute() {
           style={styles.backBtn}
           hitSlop={10}
           testID="blocked-users-back-btn"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
           <BackArrowIcon size={22} color={colors.brandPrimary} />
         </Pressable>

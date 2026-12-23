@@ -23,6 +23,7 @@ const userSchema = new Schema(
     credentialsRevokedAt: {
       type: Date,
     },
+    appleId: { type: String, select: false },
     googleId: {
       type: String,
       trim: true,
@@ -186,6 +187,7 @@ const userSchema = new Schema(
           },
           requestedAt: { type: Date },
           purgeAfterAt: { type: Date },
+          personalDataClearedAt: { type: Date },
           exitReason: { type: String, trim: true },
           pendingMediaCleanup: { type: [String], default: [] },
           pendingCleanupTasks: { type: [String], default: [] },
@@ -445,7 +447,7 @@ const userSchema = new Schema(
     },
     providers: {
       type: [String],
-      enum: ['email', 'google', 'whatsapp', 'phone'],
+      enum: ['email', 'google', 'apple', 'whatsapp', 'phone'],
       default: [],
     },
     isActive: {
@@ -464,6 +466,7 @@ const userSchema = new Schema(
 
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
 userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
+userSchema.index({ appleId: 1 }, { unique: true, sparse: true });
 userSchema.index({ phoneE164: 1 }, { unique: true, sparse: true });
 userSchema.index({ isActive: 1, createdAt: -1 });
 userSchema.index({ isActive: 1, isProfileComplete: 1 });

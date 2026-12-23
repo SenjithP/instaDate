@@ -9,6 +9,8 @@ import { discoveryRepository } from '../discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
 import { UserModel } from '../users/user.model.js';
+import { TrustedContactModel } from '../safety/trustedContact.model.js';
+import { EmergencyContactModel } from '../emergencyContact/emergencyContact.model.js';
 import {
   decodeMediaCleanupEntry,
   userRepository,
@@ -75,13 +77,19 @@ export async function processPendingAccountDeletions(
   const storage = getStorageService();
 
   const eligibilityClause: Record<string, unknown> = {
-    'accountDeletion.status': 'PENDING_DELETION',
     $and: [
+      {
+        $or: [
+          { 'accountDeletion.status': 'PENDING_DELETION' },
+          { 'accountDeletion.status': 'PURGED', 'accountDeletion.personalDataClearedAt': { $exists: false } },
+        ],
+      },
       {
         $or: [
           { 'accountDeletion.pendingMediaCleanup.0': { $exists: true } },
           { 'accountDeletion.pendingCleanupTasks.0': { $exists: true } },
           { 'accountDeletion.purgeAfterAt': { $lte: now } },
+          { 'accountDeletion.status': 'PURGED' },
         ],
       },
       {
@@ -204,11 +212,13 @@ export async function processPendingAccountDeletions(
 
         const purgeAfterAt = doc.accountDeletion?.purgeAfterAt;
         if (
-          purgeAfterAt &&
-          purgeAfterAt <= now &&
+          (doc.accountDeletion?.status === 'PURGED' || (purgeAfterAt && purgeAfterAt <= now)) &&
           remaining.length === 0 &&
           remainingTasks.length === 0
         ) {
+          // Repeat safely after partial failure. Do not touch reports or SOS evidence.
+          await TrustedContactModel.deleteMany({ userId });
+          await EmergencyContactModel.deleteMany({ userId });
           const didPurge = await userRepository.purgeExpiredDeletedAccount(userId);
           if (didPurge) {
             purged += 1;
