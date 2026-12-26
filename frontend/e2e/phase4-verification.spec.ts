@@ -145,7 +145,8 @@ test('E2E-P4-02: rejected age check, appeal, polling and verified entry', async 
     await page.getByTestId('verification-check-status').click();
     await expect(page.getByTestId('verified-safety-disclaimer')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('verified-enter-app').click();
-    await expect(page).toHaveURL(/\/home/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/($|\(tabs\)|home)/, { timeout: 15000 });
+    await expect(page.getByTestId('home-go-live-button')).toBeVisible({ timeout: 15000 });
     expect((await users.findOne({ email }))?.isOnboardingComplete).toBe(true);
   } finally {
     await conn.close();

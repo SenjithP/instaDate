@@ -196,7 +196,8 @@ test.describe('Phase 9 — Chat & Communication', () => {
     await page.getByLabel('Chat options').click();
     await expect(page.getByText('Chat Options')).toBeVisible();
 
-    await page.getByTestId('chat-options-mute-switch').click();
+    await expect(page.getByRole('switch')).toBeEnabled({ timeout: 10_000 });
+    await page.getByRole('switch').click();
     await expect(page.getByText('Notifications muted for this chat.')).toBeVisible();
 
     await page.getByTestId('chat-options-report-btn').click();
