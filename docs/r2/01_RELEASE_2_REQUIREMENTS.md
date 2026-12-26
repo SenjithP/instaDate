@@ -14,16 +14,16 @@
 
 | Flowbook Page | Journey | Screen IDs | Target Phase | Count |
 |---|---|---|---:|---:|
-| 4 | Play hub | 2.001, 2.002, 2.003, 2.004 | Phase 2 | 4 |
+| 4 | Play hub | 2.001, 2.002, 2.003, 2.004 | Phase 1 | 4 |
 | 5 | AI controls | 2.005, 2.006, 2.007, 2.008 | Phase 14 | 4 |
 | 6 | AI discovery | 2.009, 2.010, 2.011, 2.012 | Phase 15 | 4 |
 | 7 | AI experiences | 2.013, 2.014, 2.015, 2.016 | Phase 16 | 4 |
-| 8 | AI recovery | 2.017, 2.018, 2.019, 2.020 | Phase 14 | 4 |
-| 9 | Quest detailed | 2.021, 2.022, 2.023, 2.024 | Phase 3 | 4 |
-| 10 | Quest play | 2.025, 2.026, 2.027, 2.028 | Phase 3 | 4 |
-| 11 | Game recovery | 2.029, 2.030, 2.031, 2.032 | Phase 2 | 4 |
+| 8 | AI recovery | 2.017, 2.018, 2.019, 2.020 | Phase 16 | 4 |
+| 9 | Quest detailed | 2.021, 2.022, 2.023, 2.024 | Phase 2 | 4 |
+| 10 | Quest play | 2.025, 2.026, 2.027, 2.028 | Phase 2 | 4 |
+| 11 | Game recovery | 2.029, 2.030, 2.031, 2.032 | Phase 3 | 4 |
 | 12 | Sandbox billing | 2.033, 2.034, 2.035 | Phase 18 | 3 |
-| 13 | Play Together | 2.130, 2.131, 2.132 | Phase 2 | 3 |
+| 13 | Play Together | 2.130, 2.131, 2.132 | Phase 1 | 3 |
 | 14 | G63 / Neon Air Hockey | 2.133, 2.134, 2.135 | Phase 4 | 3 |
 | 15 | G64 / Co-op Tower Stack | 2.136, 2.137, 2.138 | Phase 5 | 3 |
 | 16 | G65 / Reaction Duel | 2.139, 2.140, 2.141 | Phase 6 | 3 |
@@ -37,7 +37,7 @@
 | 24 | G22 / Dream Date Builder | 2.081, 2.082, 2.083 | Phase 17 | 3 |
 | 25 | G28 / Treasure Hunt | 2.096, 2.097, 2.098 | Phase 17 | 3 |
 | 26 | G43 / Second Spark | 2.114, 2.115, 2.116 | Phase 17 | 3 |
-| 27 | Shared recovery states | 2.126, 2.127, 2.128, 2.129 | Phase 19 | 4 |
+| 27 | Shared recovery states | 2.126, 2.127, 2.128, 2.129 | Phase 3 | 4 |
 
 ## 3. All 81 Screen Stories
 
