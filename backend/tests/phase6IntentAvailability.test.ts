@@ -122,11 +122,11 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
     });
     assert.equal(badRes.status, 400);
 
-    // >3 intentions rejected
+    // >3 primary intentions rejected (max 3 per page)
     const tooManyRes = await requestJson('/api/v1/profile/intentions', {
       method: 'PATCH',
       token: user.token,
-      body: { intentions: ['Instant', 'Casual', 'Friendship', 'Romance'] },
+      body: { intentions: ['Instant', 'Casual', 'Friendship', 'FWB'] },
     });
     assert.equal(tooManyRes.status, 400);
 
@@ -313,21 +313,17 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
       updatedAt: new Date(),
     });
 
-    // Rejects starting Live before intentions & relationship preferences are completed
-    const missingPrefsStart = await requestJson('/api/v1/discovery/start', {
+    // Step 1 preferences are optional; starting Live without intentions succeeds and can be stopped
+    const optionalPrefsStart = await requestJson('/api/v1/discovery/start', {
       method: 'POST',
       token: activeUser.token,
       body: { vibe: 'Coffee now', availabilityWindow: '30M' },
     });
-    assert.equal(missingPrefsStart.status, 403);
-    assert.equal(
-      (missingPrefsStart.json.error as { code?: string })?.code,
-      'INTENT_PREFERENCES_REQUIRED'
-    );
-    assert.equal(
-      await discoveryRepository.findActiveByUserId(activeUser.userId),
-      null
-    );
+    assert.equal(optionalPrefsStart.status, 200);
+    await requestJson('/api/v1/discovery/stop', {
+      method: 'POST',
+      token: activeUser.token,
+    });
 
     await requestJson('/api/v1/profile/intentions', {
       method: 'PATCH',

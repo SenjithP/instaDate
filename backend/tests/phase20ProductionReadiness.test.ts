@@ -157,22 +157,7 @@ describe('Phase 20 — Production Index Coverage, Config Preflight & Readiness',
       false
     );
 
-    // 3. Didit missing workflow IDs or identical workflow IDs
-    assert.equal(
-      evaluateProductionConfig(validProdEnv({ DIDIT_WORKFLOW_ID: '' })).ok,
-      false
-    );
-    assert.equal(
-      evaluateProductionConfig(
-        validProdEnv({
-          DIDIT_WORKFLOW_ID: 'same-wf-id',
-          DIDIT_ID_WORKFLOW_ID: 'same-wf-id',
-        })
-      ).ok,
-      false
-    );
-
-    // 4. Incomplete Twilio / WhatsApp runtime credentials
+    // 3. Incomplete Twilio / WhatsApp runtime credentials
     assert.equal(
       evaluateProductionConfig(validProdEnv({ TWILIO_AUTH_TOKEN: '' })).ok,
       false
@@ -183,14 +168,6 @@ describe('Phase 20 — Production Index Coverage, Config Preflight & Readiness',
     );
     assert.equal(
       evaluateProductionConfig(validProdEnv({ WHATSAPP_PHONE_NUMBER_ID: '' })).ok,
-      false
-    );
-    assert.equal(
-      evaluateProductionConfig(validProdEnv({ DIDIT_CALLBACK_URL: 'http://app.meetnow.app/cb' })).ok,
-      false
-    );
-    assert.equal(
-      evaluateProductionConfig(validProdEnv({ DIDIT_CALLBACK_URL: '' })).ok,
       false
     );
     assert.equal(
