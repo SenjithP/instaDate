@@ -1,0 +1,31 @@
+Entity,FromState,Event,ToState,GuardCondition,InvalidActionResult
+GameInvitation,PENDING,ACCEPT,ACCEPTED,"Caller is inviteeId, active match, no block, now < expiresAt",403/409 INVITE_EXPIRED
+GameInvitation,PENDING,DECLINE,DECLINED,Caller is inviteeId,403/409
+GameInvitation,PENDING,CANCEL,CANCELLED,Caller is inviterId or match blocked/unmatched,403/409
+GameInvitation,PENDING,TTL_EXPIRED,EXPIRED,now >= expiresAt (120s live / 15m async),409 INVITE_EXPIRED
+LiveGameSession,WAITING,BOTH_READY,ACTIVE,2 participants joined and ready=true,409 NOT_READY
+LiveGameSession,WAITING,LEAVE_OR_CANCEL,ABANDONED,Participant leaves before start,409
+LiveGameSession,ACTIVE,DISCONNECT,PAUSED,Live game socket drops; start 30s grace timer,409
+LiveGameSession,PAUSED,RECONNECT,ACTIVE,Reconnect within 30s grace window,409 SESSION_ENDED
+LiveGameSession,PAUSED,GRACE_TIMEOUT,ABANDONED,30s grace timer expires,409
+LiveGameSession,ACTIVE,WIN_OR_TIMEOUT,COMPLETED,Server validates win/draw/5m timeout,409
+LiveGameSession,ACTIVE,MATCH_BLOCK_OR_UNMATCH,ABANDONED,Block/unmatch detected; evict rooms,403 USER_BLOCKED
+LiveGameSession,COMPLETED,ANY_MOVE,COMPLETED,Terminal immutable state,409 SESSION_COMPLETED
+LiveGameSession,COMPLETED,MUTUAL_REMATCH,WAITING,Both accept rematch -> creates NEW sessionId,409
+AsyncGameSession,WAITING,BOTH_LOCKED_OR_READY,ACTIVE,Boards/choices locked (G69) or top half sent (G67),409
+AsyncGameSession,ACTIVE,DISCONNECT,ACTIVE,"Async games (G67, G69, G22, G28, G43) stay ACTIVE on disconnect",200
+AsyncGameSession,ACTIVE,TURN_SUBMIT,ACTIVE,Valid turn owner & unique actionId,409 STALE_STATE
+AsyncGameSession,ACTIVE,EXPLICIT_EXIT_OR_24H,ABANDONED,User exits or 24h inactivity; hidden cells stay hidden,409
+AsyncGameSession,ACTIVE,FINAL_CONDITION,COMPLETED,All 3 cups found (G69) / Big Reveal (G67) / Mutual outcome,409
+G67Canvas,TOP_LOCKED,SUBMIT_BOTTOM,REVEALED,Bottom player submits without seeing top,409
+G67Canvas,REVEALED,MUTUAL_SAVE,SAVED_TO_CHAT,Both players agree to save 1 copy,200
+G68Power,POWER_AVAILABLE,USE_POWER,POWER_USED,Caller turn; 1 use per match,409 POWER_EXHAUSTED
+G70LiarDice,ROLLED,RAISE_OR_CHALLENGE,CUPS_REVEALED,Next player challenges -> reveal both cups,409
+G43SecondSpark,PRIVATE_SELECTED,PEER_SUBMIT,MUTUAL_YES,Both selected Yes; else CLOSED_NO_REVEAL,200
+AiConsent,OPTED_OUT,OPT_IN,OPTED_IN,Explicit user opt-in (2.005),403 CONSENT_REQUIRED
+AiConsent,OPTED_IN,REVOKE_AND_DELETE,OPTED_OUT,Purges twin memory & interactions (2.008),200 idempotent
+Quest,AVAILABLE,START,IN_PROGRESS,Quest isActive=true and not expired,409
+Quest,IN_PROGRESS,COMPLETE_CHECKPOINT,IN_PROGRESS,Criteria met; idempotent per checkpointIndex,400/409
+Quest,IN_PROGRESS,ALL_CHECKPOINTS_DONE,COMPLETED,All checkpoints completed,409
+SandboxBilling,PENDING,SANDBOX_CONFIRM,COMPLETED,Sandbox mode only; blocked in prod,403 SANDBOX_ONLY
+SandboxBilling,PENDING,SANDBOX_FAIL,FAILED,Simulated decline; safe retry creates new tx,200

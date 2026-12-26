@@ -24,6 +24,10 @@ import { createSafetyRouter } from '../modules/safety/safety.routes.js';
 import { createSettingsRouter } from '../modules/settings/settings.routes.js';
 import { createSosRouter } from '../modules/sos/sos.routes.js';
 import { createSupportRouter } from '../modules/support/support.routes.js';
+import { createGamesRouter } from '../modules/games/games.routes.js';
+import { createAiRouter } from '../modules/ai/ai.routes.js';
+import { createBillingRouter } from '../modules/billing/billing.routes.js';
+import { createQuestsRouter } from '../modules/quests/quests.routes.js';
 
 export function createApiV1Router(): Router {
   const router = Router();
@@ -50,6 +54,10 @@ export function createApiV1Router(): Router {
   router.use('/exports', createExportsRouter());
   router.use('/support', createSupportRouter());
   router.use('/app-version', createAppVersionRouter());
+  router.use('/games', createGamesRouter());
+  router.use('/ai', createAiRouter());
+  router.use('/billing', createBillingRouter());
+  router.use('/quests', createQuestsRouter());
 
   return router;
 }

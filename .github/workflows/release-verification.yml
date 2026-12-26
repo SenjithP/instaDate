@@ -1,9 +1,9 @@
-name: Release 1 verification
+name: Release verification
 on:
   push:
-    branches: [release-version-1]
+    branches: [release-version-1, release-2-development]
   pull_request:
-    branches: [release-version-1]
+    branches: [release-version-1, release-2-development]
   workflow_dispatch:
 permissions:
   contents: read
