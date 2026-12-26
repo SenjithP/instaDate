@@ -115,7 +115,7 @@ export default function HelpCenterRoute() {
             Help Center
           </Text>
           <Text style={[styles.subtitle, { fontSize: scaleFont(14, textScale), color: a11y.textSecondary }]}>
-            Offline safety guidance, FAQs, and support for MeetNow Release 1.
+            Offline safety guidance, FAQs, and support for PurpleFlag Release 1.
           </Text>
         </View>
 
@@ -213,7 +213,7 @@ export default function HelpCenterRoute() {
               Age Eligibility & DOB Correction
             </Text>
             <Text style={[styles.cardBody, { fontSize: scaleFont(14, textScale), color: a11y.textSecondary }]}>
-              MeetNow is strictly for adults aged 18 and older. If you entered an incorrect date of birth by mistake, submit a review request below.
+              PurpleFlag is strictly for adults aged 18 and older. If you entered an incorrect date of birth by mistake, submit a review request below.
             </Text>
             {submittedTicket ? (
               <View style={styles.successBox}>

@@ -212,19 +212,7 @@ export function ProfilePreviewScreen({
           },
         ]}
       >
-        {onBack ? (
-          <Pressable
-            onPress={onBack}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            style={styles.backButton}
-          >
-            <BackArrowIcon size={22} color={colors.brandPrimary} />
-          </Pressable>
-        ) : (
-          <View style={styles.backPlaceholder} />
-        )}
+        <View style={styles.backPlaceholder} />
         <View style={styles.backPlaceholder} />
       </View>
 

@@ -32,19 +32,6 @@ export const discoveryService = {
       );
     }
 
-    const hasIntentions =
-      Array.isArray(user.intentions) && user.intentions.length >= 1;
-    const hasRelationshipPreferences =
-      Boolean(user.relationshipStructure) &&
-      Array.isArray(user.reciprocalPreferences) &&
-      user.reciprocalPreferences.length >= 1;
-    if (!hasIntentions || !hasRelationshipPreferences) {
-      throw new ForbiddenError(
-        'Please select your intentions and relationship preferences before going Live.',
-        'INTENT_PREFERENCES_REQUIRED'
-      );
-    }
-
     const liveLoc = await radarRepository.findByUserId(userId);
     const validCoords = resolveAuthoritativeCoords(user, liveLoc, {
       nowMs: Date.now(),

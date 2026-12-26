@@ -72,7 +72,7 @@ export const exportService = {
       throw new NotFoundError('Export is not ready yet', 'EXPORT_NOT_READY');
     }
     return {
-      filename: `meetnow-export-${record.id}.json`,
+      filename: `purpleflag-export-${record.id}.json`,
       payloadJson: record.payloadJson,
     };
   },

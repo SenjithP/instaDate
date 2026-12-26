@@ -18,11 +18,14 @@ import {
   EXTENDED_INTENTIONS,
   MAX_INTENTIONS_SELECTION,
   PRIMARY_INTENTIONS,
+  RELATIONSHIP_STRUCTURES,
   type R1IntentionOption,
+  type RelationshipStructureOption,
 } from '../schemas/intentAvailabilitySchema';
 import { authApi } from '../services/authApi';
 import { colors, fonts, radii, shadows } from '../theme/tokens';
 
+const primarySet = new Set<string>(PRIMARY_INTENTIONS);
 const extendedSet = new Set<string>(EXTENDED_INTENTIONS);
 
 export function GoLiveIntentionsScreen() {
@@ -33,6 +36,12 @@ export function GoLiveIntentionsScreen() {
   const [selected, setSelected] = useState<R1IntentionOption[]>(
     () => goLiveDraft.intentions
   );
+  const [structure, setStructure] = useState<
+    RelationshipStructureOption | undefined
+  >(() => goLiveDraft.relationshipStructure);
+  const [reciprocal, setReciprocal] = useState<RelationshipStructureOption[]>(
+    () => goLiveDraft.reciprocalPreferences
+  );
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -41,19 +50,19 @@ export function GoLiveIntentionsScreen() {
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
 
-  const extendedSelectedCount = selected.filter((item) =>
-    extendedSet.has(item)
-  ).length;
+  const primaryCount = selected.filter((item) => primarySet.has(item)).length;
+  const extendedCount = selected.filter((item) => extendedSet.has(item)).length;
 
-  const toggleIntention = (option: R1IntentionOption) => {
+  const togglePrimary = (option: R1IntentionOption) => {
     setErrorMsg(null);
     setSelected((prev) => {
       if (prev.includes(option)) {
         return prev.filter((item) => item !== option);
       }
-      if (prev.length >= MAX_INTENTIONS_SELECTION) {
+      const count = prev.filter((item) => primarySet.has(item)).length;
+      if (count >= MAX_INTENTIONS_SELECTION) {
         setErrorMsg(
-          `You can select up to ${MAX_INTENTIONS_SELECTION} intentions across all options.`
+          `You can select up to ${MAX_INTENTIONS_SELECTION} intentions in this section.`
         );
         return prev;
       }
@@ -61,19 +70,60 @@ export function GoLiveIntentionsScreen() {
     });
   };
 
+  const toggleExtended = (option: R1IntentionOption) => {
+    setErrorMsg(null);
+    setSelected((prev) => {
+      if (prev.includes(option)) {
+        return prev.filter((item) => item !== option);
+      }
+      const count = prev.filter((item) => extendedSet.has(item)).length;
+      if (count >= MAX_INTENTIONS_SELECTION) {
+        setErrorMsg(
+          `You can select up to ${MAX_INTENTIONS_SELECTION} intentions in this section.`
+        );
+        return prev;
+      }
+      return [...prev, option];
+    });
+  };
+
+  const toggleStructure = (option: RelationshipStructureOption) => {
+    setErrorMsg(null);
+    setStructure((prev) => (prev === option ? undefined : option));
+  };
+
+  const toggleReciprocal = (option: RelationshipStructureOption) => {
+    setErrorMsg(null);
+    setReciprocal((prev) =>
+      prev.includes(option)
+        ? prev.filter((item) => item !== option)
+        : [...prev, option]
+    );
+  };
+
   const handleNext = async () => {
-    if (selected.length === 0 || saving) return;
+    if (saving) return;
     setSaving(true);
     setErrorMsg(null);
     try {
-      await authApi.updateIntentions(selected);
-      updateGoLiveDraft({ intentions: selected });
-      router.push('/go-live/more-intentions' as never);
+      await Promise.all([
+        authApi.updateIntentions(selected),
+        authApi.updateRelationshipPreferences({
+          relationshipStructure: structure ?? null,
+          reciprocalPreferences: reciprocal,
+        }),
+      ]);
+      updateGoLiveDraft({
+        intentions: selected,
+        relationshipStructure: structure,
+        reciprocalPreferences: reciprocal,
+      });
+      router.push('/go-live/availability' as never);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Unable to save intentions. Please try again.'
+          : 'Unable to save preferences. Please try again.'
       );
     } finally {
       setSaving(false);
@@ -101,7 +151,7 @@ export function GoLiveIntentionsScreen() {
             <BackArrowIcon size={22} color={colors.brandPrimary} />
           </Pressable>
           <View style={styles.stepIndicator}>
-            <Text style={styles.stepText}>Step 1 of 4</Text>
+            <Text style={styles.stepText}>Step 1 of 2</Text>
           </View>
           <View style={styles.topActions}>
             <Pressable
@@ -132,21 +182,31 @@ export function GoLiveIntentionsScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.heading}>What are you looking for?</Text>
+          <Text style={styles.heading}>Your preferences</Text>
           <Text style={styles.subtext}>
-            Pick up to {MAX_INTENTIONS_SELECTION} intentions before going Live.
-            {extendedSelectedCount > 0
-              ? ` (${extendedSelectedCount} selected on More Intentions)`
-              : ''}
+            All questions below are optional.
           </Text>
 
+          <View style={styles.infoBanner}>
+            <Text style={styles.infoTitle}>How matching works</Text>
+            <Text style={styles.infoBody}>
+              If you don&apos;t select any options, everyone nearby will be
+              shown to you. If you select preferences below, people will be
+              filtered based on your preferences.
+            </Text>
+          </View>
+
+          <Text style={styles.sectionLabel}>
+            What are you looking for? · Optional ({primaryCount}/
+            {MAX_INTENTIONS_SELECTION})
+          </Text>
           <View style={styles.grid}>
             {PRIMARY_INTENTIONS.map((option) => {
               const active = selected.includes(option);
               return (
                 <Pressable
                   key={option}
-                  onPress={() => toggleIntention(option)}
+                  onPress={() => togglePrimary(option)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   testID={`intention-chip-${option}`}
@@ -162,11 +222,80 @@ export function GoLiveIntentionsScreen() {
             })}
           </View>
 
-          <View style={styles.privacyBanner}>
-            <Text style={styles.privacyText}>
-              Selecting an intention helps match expectations and is never
-              consent to intimacy.
-            </Text>
+          <Text style={styles.sectionLabel}>
+            More intentions · Optional ({extendedCount}/
+            {MAX_INTENTIONS_SELECTION})
+          </Text>
+          <View style={styles.grid}>
+            {EXTENDED_INTENTIONS.map((option) => {
+              const active = selected.includes(option);
+              return (
+                <Pressable
+                  key={option}
+                  onPress={() => toggleExtended(option)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  testID={`more-intention-chip-${option}`}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sectionLabel}>
+            Your relationship style · Optional
+          </Text>
+          <View style={styles.grid}>
+            {RELATIONSHIP_STRUCTURES.map((option) => {
+              const active = structure === option;
+              return (
+                <Pressable
+                  key={`own-${option}`}
+                  onPress={() => toggleStructure(option)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  testID={`structure-option-${option}`}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={styles.sectionLabel}>
+            Comfortable with in another person · Optional
+          </Text>
+          <View style={styles.grid}>
+            {RELATIONSHIP_STRUCTURES.map((option) => {
+              const active = reciprocal.includes(option);
+              return (
+                <Pressable
+                  key={`recip-${option}`}
+                  onPress={() => toggleReciprocal(option)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  testID={`reciprocal-option-${option}`}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text
+                    style={[styles.chipText, active && styles.chipTextActive]}
+                  >
+                    {option}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {errorMsg ? (
@@ -186,8 +315,8 @@ export function GoLiveIntentionsScreen() {
             <PrimaryGradientButton
               label={saving ? 'Saving...' : 'Next'}
               onPress={() => void handleNext()}
-              disabled={selected.length === 0 || saving}
-              isDisabledStyle={selected.length === 0 || saving}
+              disabled={saving}
+              isDisabledStyle={saving}
               testID="go-live-intentions-next"
             />
           </View>
@@ -248,14 +377,42 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 34,
     color: colors.textPrimary,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   subtext: {
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 22,
     color: colors.textMuted,
+    marginBottom: 14,
+  },
+  infoBanner: {
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    borderRadius: radii.md,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.2)',
     marginBottom: 22,
+  },
+  infoTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.brandPrimary,
+    marginBottom: 4,
+  },
+  infoBody: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textPrimary,
+  },
+  sectionLabel: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    letterSpacing: 0.4,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    marginBottom: 10,
   },
   grid: {
     flexDirection: 'row',
@@ -283,20 +440,6 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: colors.brandPrimary,
-  },
-  privacyBanner: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderRadius: radii.md,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.borderSheet,
-    marginBottom: 18,
-  },
-  privacyText: {
-    fontFamily: fonts.medium,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textMuted,
   },
   errorBox: {
     backgroundColor: '#FFF0F3',

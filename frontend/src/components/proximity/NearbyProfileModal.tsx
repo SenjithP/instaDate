@@ -325,15 +325,13 @@ export function NearbyProfileModal({
           ]}
         >
           <View style={styles.brandRow}>
-            <View style={styles.brandSparkleBadge}>
-              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z"
-                  fill="#FFFFFF"
-                />
-              </Svg>
-            </View>
-            <Text style={styles.brandTitle}>MeetNow</Text>
+            <Image
+              source={require('../../../assets/logo.png')}
+              style={{ width: 24, height: 24 }}
+              resizeMode="contain"
+              accessibilityLabel="PurpleFlag logo"
+            />
+            <Text style={styles.brandTitle}>PurpleFlag</Text>
           </View>
 
           <View style={styles.headerActionsRow}>
@@ -753,7 +751,7 @@ export function NearbyProfileModal({
                         Report or block {formatProfileInitials(person.name)}
                       </Text>
                       <Text style={styles.reportFooterSub}>
-                        Keep MeetNow safe & respectful
+                        Keep PurpleFlag safe & respectful
                       </Text>
                     </View>
                   </Pressable>

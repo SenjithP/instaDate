@@ -22,6 +22,8 @@ import {
 import { authApi } from '../services/authApi';
 import { colors, fonts, radii, shadows } from '../theme/tokens';
 
+const extendedSet = new Set<string>(EXTENDED_INTENTIONS);
+
 export function GoLiveMoreIntentionsScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -38,15 +40,20 @@ export function GoLiveMoreIntentionsScreen() {
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
 
+  const extendedSelectedCount = selected.filter((item) =>
+    extendedSet.has(item)
+  ).length;
+
   const toggleExtended = (option: R1IntentionOption) => {
     setErrorMsg(null);
     setSelected((prev) => {
       if (prev.includes(option)) {
         return prev.filter((item) => item !== option);
       }
-      if (prev.length >= MAX_INTENTIONS_SELECTION) {
+      const extendedCount = prev.filter((item) => extendedSet.has(item)).length;
+      if (extendedCount >= MAX_INTENTIONS_SELECTION) {
         setErrorMsg(
-          `You can select up to ${MAX_INTENTIONS_SELECTION} intentions total.`
+          `You can select up to ${MAX_INTENTIONS_SELECTION} intentions on this page.`
         );
         return prev;
       }
@@ -144,8 +151,8 @@ export function GoLiveMoreIntentionsScreen() {
         >
           <Text style={styles.heading}>More intentions</Text>
           <Text style={styles.subtext}>
-            Add optional depth to what you are open to ({selected.length}/
-            {MAX_INTENTIONS_SELECTION} selected total).
+            Add optional depth to what you are open to ({extendedSelectedCount}/
+            {MAX_INTENTIONS_SELECTION} selected on this page).
           </Text>
 
           <View style={styles.grid}>

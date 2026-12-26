@@ -146,7 +146,7 @@ export function CameraPermissionScreen({
 
         <Text style={styles.title}>Camera access for live selfie</Text>
         <Text style={styles.subtitle}>
-          MeetNow needs your camera to take a quick live selfie and match it to
+          PurpleFlag needs your camera to take a quick live selfie and match it to
           your profile photos. Your selfie is used strictly for verification and
           never appears on your profile.
         </Text>
@@ -171,7 +171,7 @@ export function CameraPermissionScreen({
             <Text style={styles.deniedText}>
               {Platform.OS === 'web'
                 ? 'Enable camera access for this site in your browser settings, then tap Refresh Status.'
-                : 'Enable camera access for MeetNow in your device settings. When you return, this screen updates automatically.'}
+                : 'Enable camera access for PurpleFlag in your device settings. When you return, this screen updates automatically.'}
             </Text>
 
             {canAskAgain ? (

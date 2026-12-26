@@ -1,11 +1,12 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { SecondaryButton } from '../components/SecondaryButton';
+import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { colors, fonts } from '../theme/tokens';
 
 export default function DateOutcomeRoute() {

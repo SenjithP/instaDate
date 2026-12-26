@@ -8,7 +8,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/nunito';
 import NetInfo from '@react-native-community/netinfo';
-import { AppState, Button, Pressable, Text, View } from 'react-native';
+import { AppState, BackHandler, Button, Platform, Pressable, Text, View } from 'react-native';
 import { Stack, router, useGlobalSearchParams, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -341,6 +341,40 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   );
 }
 
+const ONBOARDING_BACK_FALLBACK: Record<string, string> = {
+  '/community-rules': '/profile-setup',
+  '/media-prompts': '/community-rules?review=1',
+  '/camera-permission': '/media-prompts?review=1',
+  '/photo-verification': '/media-prompts?review=1',
+  '/age-assurance': '/media-prompts?review=1',
+  '/verification-status': '/age-assurance?review=1',
+  '/verification-failed': '/photo-verification?review=1',
+  '/verified': '/media-prompts?review=1',
+  '/permissions': '/verified?review=1',
+  '/profile-preview': '/permissions',
+};
+
+function OnboardingHardwareBackHandler() {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const onboardingPrev = pathname ? ONBOARDING_BACK_FALLBACK[pathname] : undefined;
+      if (onboardingPrev) {
+        router.replace(onboardingPrev as never);
+        return true;
+      }
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [pathname]);
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Nunito_400Regular,
@@ -370,6 +404,7 @@ export default function RootLayout() {
               <OfflineBanner />
               <AppServiceAndVersionGate />
               <SessionRecoveryCoordinator />
+              <OnboardingHardwareBackHandler />
               <StatusBar style="dark" />
               <Stack screenOptions={{ headerShown: false }} />
             </DiscoveryProvider>

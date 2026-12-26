@@ -157,13 +157,31 @@ async function getFaceApi(): Promise<FaceApiModule> {
 type Fingers = Record<string, { curl: string; direction: string }>;
 export function matchesGesture(hand: Fingers, expected: VerifySelfieInput['gesture']): boolean {
   const straight = (name: string) => hand[name]?.curl === 'none';
+  const mostlyStraight = (name: string) =>
+    hand[name]?.curl === 'none' || hand[name]?.curl === 'half';
   const folded = (name: string) => ['half', 'full'].includes(hand[name]?.curl ?? '');
   const fingers = ['index', 'middle', 'ring', 'pinky'];
   switch (expected) {
-    case 'OPEN_PALM': return fingers.every(straight) && straight('thumb');
-    case 'VICTORY': return straight('index') && straight('middle') && folded('ring') && folded('pinky');
-    case 'THUMB_UP': return straight('thumb') && /Up/.test(hand.thumb!.direction) && fingers.every(folded);
-    default: return false;
+    case 'OPEN_PALM':
+      return (
+        fingers.filter(straight).length >= 3 &&
+        fingers.every(mostlyStraight) &&
+        mostlyStraight('thumb')
+      );
+    case 'VICTORY':
+      return (
+        straight('index') &&
+        straight('middle') &&
+        fingers.slice(2).filter(folded).length >= 1
+      );
+    case 'THUMB_UP':
+      return (
+        straight('thumb') &&
+        /Up/i.test(hand.thumb?.direction ?? '') &&
+        fingers.filter(folded).length >= 3
+      );
+    default:
+      return false;
   }
 }
 
@@ -179,7 +197,7 @@ async function loadGestureModel() {
     backend: 'wasm', wasmPath: path.resolve('node_modules/@tensorflow/tfjs-backend-wasm/dist') + path.sep,
     modelBasePath: pathToFileURL(path.join(root, 'models')).href + '/',
     cacheSensitivity: 0, filter: { enabled: false }, body: { enabled: false },
-    gesture: { enabled: false }, hand: { enabled: true, skipFrames: 0, skipTime: 0, maxDetected: 2 },
+    gesture: { enabled: false }, hand: { enabled: true, rotation: true, minConfidence: 0.25, skipFrames: 0, skipTime: 0, maxDetected: 4 },
     face: { enabled: true, detector: { maxDetected: 2, skipFrames: 0, skipTime: 0 },
       mesh: { enabled: false }, iris: { enabled: false }, emotion: { enabled: false },
       description: { enabled: false }, antispoof: { enabled: true, skipFrames: 0, skipTime: 0 },
@@ -217,16 +235,176 @@ export function checkLiveGesture(image: { rgb: Uint8Array; height: number; width
       const result = await model.detect(tensor);
       if (result.error) throw new Error('Liveness inference failed');
       const face = result.face[0];
-      const hand = result.hand[0];
-      return result.face.length === 1 && result.hand.length === 1 &&
-        face.live >= 0.75 && face.real >= 0.75 && hand.score >= 0.5 &&
-        matchesGesture(hand.landmarks, expected);
+      const matchingHand = result.hand.find(
+        (h: { score: number; landmarks: Fingers }) =>
+          h.score >= 0.3 && matchesGesture(h.landmarks, expected)
+      );
+      const bestHand = result.hand[0];
+      const passed =
+        result.face.length === 1 &&
+        Boolean(face && matchingHand) &&
+        face!.live >= 0.5 &&
+        face!.real >= 0.5;
+      if (!passed) {
+        logger.info(
+          {
+            expected,
+            faceCount: result.face.length,
+            handCount: result.hand.length,
+            live: face?.live,
+            real: face?.real,
+            handScore: bestHand?.score,
+            thumb: bestHand?.landmarks?.thumb,
+          },
+          'Local gesture/liveness check did not pass'
+        );
+      }
+      return passed;
     } finally {
       tensor.dispose();
     }
   });
   inferenceQueue = task.then(() => {}, () => { gestureModel = undefined; });
   return task;
+}
+
+let ageModel: ReturnType<typeof loadAgeModel> | undefined;
+async function loadAgeModel() {
+  const root = path.resolve('node_modules/@vladmandic/human');
+  const lib = await import(pathToFileURL(path.join(root, 'dist/human.node-wasm.js')).href);
+  const Human = lib.Human ?? lib.default.Human;
+  const detector = new Human({
+    backend: 'wasm',
+    wasmPath: path.resolve('node_modules/@tensorflow/tfjs-backend-wasm/dist') + path.sep,
+    modelBasePath: pathToFileURL(path.join(root, 'models')).href + '/',
+    cacheSensitivity: 0, filter: { enabled: false }, body: { enabled: false },
+    gesture: { enabled: false }, hand: { enabled: false },
+    face: {
+      enabled: true,
+      detector: { maxDetected: 2, skipFrames: 0, skipTime: 0 },
+      mesh: { enabled: false }, iris: { enabled: false }, emotion: { enabled: false },
+      description: { enabled: true, skipFrames: 0, skipTime: 0 },
+      antispoof: { enabled: true, skipFrames: 0, skipTime: 0 },
+      liveness: { enabled: true, skipFrames: 0, skipTime: 0 },
+    },
+  });
+  await detector.load();
+  return detector;
+}
+
+export async function estimateAgeAndLiveness(selfieBuffer: Buffer): Promise<{
+  ok: boolean;
+  reason?: string;
+  estimatedAge?: number;
+  liveScore?: number;
+  realScore?: number;
+}> {
+  const decoded = decodeImageToRgb(selfieBuffer);
+  if (!decoded) {
+    return { ok: false, reason: 'Could not decode selfie image. Please capture a clear JPEG or PNG photo.' };
+  }
+  const task = inferenceQueue.then(async () => {
+    const model = await (ageModel ??= loadAgeModel());
+    const tensor = model.tf.tensor3d(decoded.rgb, [decoded.height, decoded.width, 3], 'float32');
+    try {
+      const result = await model.detect(tensor);
+      if (result.error) throw new Error('Age estimation inference failed');
+      if (result.face.length === 0) {
+        return { ok: false, reason: 'No face detected. Please center your face in good lighting.' };
+      }
+      if (result.face.length > 1) {
+        return { ok: false, reason: 'Multiple faces detected. Please ensure only you are in the frame.' };
+      }
+      const face = result.face[0]!;
+      if (face.live < 0.75 || face.real < 0.75) {
+        return {
+          ok: false,
+          reason: 'Live selfie check did not pass. Please use your real camera in good lighting without a screen.',
+          liveScore: face.live,
+          realScore: face.real,
+        };
+      }
+      return {
+        ok: true,
+        estimatedAge: typeof face.age === 'number' && Number.isFinite(face.age) ? face.age : undefined,
+        liveScore: face.live,
+        realScore: face.real,
+      };
+    } finally {
+      tensor.dispose();
+    }
+  });
+  inferenceQueue = task.then(() => {}, () => { ageModel = undefined; });
+  return task;
+}
+
+function readJpegExifOrientation(buffer: Buffer): number {
+  if (buffer.length < 12 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return 1;
+  let offset = 2;
+  while (offset + 4 < buffer.length) {
+    if (buffer[offset] !== 0xff) break;
+    const marker = buffer[offset + 1]!;
+    offset += 2;
+    if (marker === 0xd9 || marker === 0xda) break;
+    const segLen = buffer.readUInt16BE(offset);
+    if (segLen < 2 || offset + segLen > buffer.length) break;
+    if (marker === 0xe1 && segLen >= 14 && buffer.toString('ascii', offset + 2, offset + 8) === 'Exif\0\0') {
+      const tiff = offset + 8;
+      const little = buffer.toString('ascii', tiff, tiff + 2) === 'II';
+      const u16 = (o: number) => (little ? buffer.readUInt16LE(o) : buffer.readUInt16BE(o));
+      const u32 = (o: number) => (little ? buffer.readUInt32LE(o) : buffer.readUInt32BE(o));
+      const ifd0 = tiff + u32(tiff + 4);
+      if (ifd0 + 2 <= offset + segLen) {
+        const count = u16(ifd0);
+        for (let i = 0; i < count; i += 1) {
+          const entry = ifd0 + 2 + i * 12;
+          if (entry + 12 > offset + segLen) break;
+          if (u16(entry) === 0x0112) {
+            const val = u16(entry + 8);
+            return val >= 1 && val <= 8 ? val : 1;
+          }
+        }
+      }
+      return 1;
+    }
+    offset += segLen;
+  }
+  return 1;
+}
+
+function applyExifOrientation(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  orientation: number
+): { rgba: Uint8Array; width: number; height: number } {
+  if (orientation <= 1 || orientation > 8) return { rgba, width, height };
+  const swapped = orientation >= 5;
+  const outW = swapped ? height : width;
+  const outH = swapped ? width : height;
+  const out = new Uint8Array(outW * outH * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let nx = x;
+      let ny = y;
+      switch (orientation) {
+        case 2: nx = width - 1 - x; break;
+        case 3: nx = width - 1 - x; ny = height - 1 - y; break;
+        case 4: ny = height - 1 - y; break;
+        case 5: nx = y; ny = x; break;
+        case 6: nx = height - 1 - y; ny = x; break;
+        case 7: nx = height - 1 - y; ny = width - 1 - x; break;
+        case 8: nx = y; ny = width - 1 - x; break;
+      }
+      const sp = (y * width + x) * 4;
+      const dp = (ny * outW + nx) * 4;
+      out[dp] = rgba[sp]!;
+      out[dp + 1] = rgba[sp + 1]!;
+      out[dp + 2] = rgba[sp + 2]!;
+      out[dp + 3] = rgba[sp + 3]!;
+    }
+  }
+  return { rgba: out, width: outW, height: outH };
 }
 
 function decodeImageToRgb(buffer: Buffer): {
@@ -249,10 +427,12 @@ function decodeImageToRgb(buffer: Buffer): {
       buffer[3] === 0x47;
 
     if (isJpeg) {
+      const orientation = readJpegExifOrientation(buffer);
       const decoded = jpeg.decode(buffer, { useTArray: true, formatAsRGBA: true });
-      rgba = decoded.data;
-      width = decoded.width;
-      height = decoded.height;
+      const oriented = applyExifOrientation(decoded.data, decoded.width, decoded.height, orientation);
+      rgba = oriented.rgba;
+      width = oriented.width;
+      height = oriented.height;
     } else if (isPng) {
       const decoded = PNG.sync.read(buffer);
       rgba = new Uint8Array(decoded.data);

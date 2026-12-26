@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
+import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { useAccessibility } from '../providers/AccessibilityProvider';
 import {
   checkServiceReadiness,
@@ -38,7 +39,7 @@ export default function ServiceUnavailableRoute() {
         setStatusLabel(
           res.status === 'degraded'
             ? 'Service is still recovering. Please wait a moment and retry.'
-            : 'Unable to reach MeetNow servers. Check your connection and retry.'
+            : 'Unable to reach PurpleFlag servers. Check your connection and retry.'
         );
       }
     } finally {

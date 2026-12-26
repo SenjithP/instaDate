@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import {
 } from '../utils/communityRulesFlow';
 
 export default function CommunityRulesRoute() {
+  const { review } = useLocalSearchParams<{ review?: string }>();
   const {
     user,
     isAuthenticated,
@@ -39,7 +40,7 @@ export default function CommunityRulesRoute() {
     return <Redirect href="/" />;
   }
 
-  if (!shouldRequireCommunityRules(user)) {
+  if (review !== '1' && !shouldRequireCommunityRules(user)) {
     return (
       <Redirect
         href={resolvePostRulesAcceptRoute({ isOnboardingComplete, onboardingStep })}
@@ -55,9 +56,6 @@ export default function CommunityRulesRoute() {
         } else {
           router.replace('/profile-setup');
         }
-      }}
-      onDecline={() => {
-        router.replace('/profile-setup');
       }}
       onAccept={async () => {
         await acceptCommunityRules();

@@ -1,7 +1,8 @@
+import { router } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -21,6 +22,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LavenderToast, type ToastPayload } from '../components/LavenderToast';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
+import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import {
   ChatBubbleOutlineIcon,
   HeartOutlineIcon,
@@ -144,6 +146,46 @@ export function MediaPromptsScreen({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const retryCacheRef = useRef<Map<number, PendingRetryAsset>>(new Map());
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (!requireOptionalNativeModule('ExponentImagePicker')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
+        const pending = await ImagePicker.getPendingResultAsync();
+        if (cancelled || !pending) return;
+        const recovered = Array.isArray(pending) ? pending[0] : pending;
+        if (!recovered || 'canceled' in recovered && recovered.canceled) return;
+        const assets = 'assets' in recovered ? recovered.assets : undefined;
+        const asset = assets?.[0];
+        if (!asset?.uri) return;
+        const emptySlot = slotsRef.current.find((s) => s.status === 'empty' || s.status === 'error');
+        if (!emptySlot) return;
+        const mediaType: MediaType = asset.type === 'video' ? 'video' : 'image';
+        const mimeType = inferMimeTypeFromAsset(asset.uri, asset.mimeType, mediaType);
+        const sizeBytes = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024 * 500;
+        const fileName = asset.fileName ?? `slot-${emptySlot.slotIndex}-${Date.now()}.jpg`;
+        await uploadAssetToSlot(emptySlot.slotIndex, {
+          fileUri: asset.uri,
+          fileName,
+          mimeType,
+          mediaType,
+          sizeBytes,
+          fingerprint: asset.assetId ? `asset:${asset.assetId}` : `uri:${asset.uri}`,
+        });
+      } catch {
+        // Ignore pending result recovery failures
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isCompactHeight = height < 700;
   const isWideScreen = width >= 600;
@@ -285,41 +327,51 @@ export function MediaPromptsScreen({
     ];
 
     let result: import('expo-image-picker').ImagePickerResult;
-    if (source === 'camera') {
-      const camPerm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!camPerm.granted) {
-        setToast({
-          title: 'Camera Access Required',
-          message: 'Please allow camera access in settings to take a photo.',
-          variant: 'error',
+    try {
+      if (source === 'camera') {
+        const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!camPerm.granted) {
+          setToast({
+            title: 'Camera Access Required',
+            message: 'Please allow camera access in settings to take a photo.',
+            variant: 'error',
+          });
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          cameraType: ImagePicker.CameraType.front,
+          allowsEditing: false,
+          quality: 0.75,
         });
-        return;
-      }
-      result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.85,
-      });
-    } else {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setToast({
-          title: 'Photo Access Required',
-          message: 'Please allow photo library access in settings to upload photos.',
-          variant: 'error',
-        });
-        return;
-      }
+      } else {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          setToast({
+            title: 'Photo Access Required',
+            message: 'Please allow photo library access in settings to upload photos.',
+            variant: 'error',
+          });
+          return;
+        }
 
-      const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: selectionLimit > 1,
-        selectionLimit,
-        orderedSelection: true,
-        allowsEditing: false,
-        quality: 0.85,
-      });
+        const selectionLimit = Math.max(1, Math.min(4, targetSlots.length));
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: selectionLimit > 1,
+          selectionLimit,
+          orderedSelection: true,
+          allowsEditing: false,
+          quality: 0.75,
+        });
+      }
+    } catch (err) {
+      setMediaError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to capture or select photo. Please try again.'
+      );
+      return;
     }
 
     if (result.canceled || !result.assets?.length) {
@@ -356,14 +408,20 @@ export function MediaPromptsScreen({
       );
 
       let sizeBytes = picked.fileSize ?? 0;
-      if (sizeBytes <= 0) {
+      if (sizeBytes <= 0 && Platform.OS !== 'web') {
         try {
-          const res = await fetch(picked.uri);
-          const blob = await res.blob();
-          sizeBytes = blob.size;
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const FileSystem = require('expo-file-system') as typeof import('expo-file-system');
+          const info = await FileSystem.getInfoAsync(picked.uri);
+          if (info.exists && typeof info.size === 'number' && info.size > 0) {
+            sizeBytes = info.size;
+          }
         } catch {
-          sizeBytes = 1024 * 500;
+          sizeBytes = 0;
         }
+      }
+      if (sizeBytes <= 0) {
+        sizeBytes = 1024 * 500;
       }
 
       const fileName =

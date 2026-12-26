@@ -256,7 +256,7 @@ export const profileService = {
       );
 
       throw new ForbiddenError(
-        'You must be at least 18 years old to use MeetNow.',
+        'You must be at least 18 years old to use PurpleFlag.',
         'UNDERAGE_BLOCKED'
       );
     }
@@ -1361,8 +1361,8 @@ export const profileService = {
   async updateRelationshipPreferences(
     userId: string,
     input: {
-      relationshipStructure: 'Monogamous' | 'Non-monogamous' | 'Open to either';
-      reciprocalPreferences: Array<
+      relationshipStructure?: 'Monogamous' | 'Non-monogamous' | 'Open to either' | null;
+      reciprocalPreferences?: Array<
         'Monogamous' | 'Non-monogamous' | 'Open to either'
       >;
     }
@@ -1381,9 +1381,11 @@ export const profileService = {
       );
     }
 
-    const uniqueReciprocal = [...new Set(input.reciprocalPreferences)];
+    const uniqueReciprocal = input.reciprocalPreferences
+      ? [...new Set(input.reciprocalPreferences)]
+      : [];
     const updated = await userRepository.updateById(userId, {
-      relationshipStructure: input.relationshipStructure,
+      relationshipStructure: input.relationshipStructure ?? null,
       reciprocalPreferences: uniqueReciprocal,
     });
     if (!updated) {

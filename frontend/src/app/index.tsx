@@ -1,7 +1,12 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { AuthSheetModal, type AuthModalMethod } from '../components/AuthSheetModal';
+import {
+  canUseFirebaseWebPopup,
+  isNativeGooglePickerAvailable,
+  signInWithFirebaseGooglePopup,
+} from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import type { CompletedProfileData } from '../schemas/profileSetupSchema';
 import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
@@ -22,6 +27,7 @@ export default function IndexRoute() {
     onboardingStep,
     isLoading,
     completeProfileSetup,
+    signInWithGoogle,
   } = useAuth();
   const params = useLocalSearchParams<{
     authMethod?: string;
@@ -41,6 +47,51 @@ export default function IndexRoute() {
         ? 'otp'
         : 'password';
   const [activeMethod, setActiveMethod] = useState<AuthModalMethod>(initialMethod);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const handleContinueWithGoogle = async () => {
+    if (googleLoading) return;
+    if (!isNativeGooglePickerAvailable && !canUseFirebaseWebPopup) {
+      setActiveMethod('google');
+      return;
+    }
+    setGoogleLoading(true);
+    try {
+      let firebaseIdToken: string;
+      if (isNativeGooglePickerAvailable) {
+        const { signInWithNativeGoogleFirebase } = await import('../config/firebase');
+        firebaseIdToken = await signInWithNativeGoogleFirebase();
+      } else {
+        firebaseIdToken = await signInWithFirebaseGooglePopup();
+      }
+      await signInWithGoogle(firebaseIdToken);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      const code = (err as { code?: string } | null)?.code;
+      const isCancelled =
+        code === 'SIGN_IN_CANCELLED' ||
+        code === '12501' ||
+        msg.includes('google_sign_in_cancelled') ||
+        msg.includes('cancel') ||
+        msg.includes('popup-closed') ||
+        msg.includes('no google id token');
+      if (isCancelled) {
+        Alert.alert(
+          'Sign-in canceled',
+          'Sign-in canceled. Please select an account to continue.'
+        );
+      } else {
+        Alert.alert(
+          'Google Sign-In failed',
+          err instanceof Error
+            ? err.message
+            : 'Unable to sign in with Google right now. Please try again.'
+        );
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -89,7 +140,7 @@ export default function IndexRoute() {
       <WelcomeScreen
         nativeLogin={<AppleLogin />}
         onContinueWithWhatsApp={() => setActiveMethod('whatsapp')}
-        onContinueWithGoogle={() => setActiveMethod('google')}
+        onContinueWithGoogle={() => void handleContinueWithGoogle()}
         onContinueWithEmail={() => setActiveMethod('email')}
         onContinueWithPhone={() => setActiveMethod('phone')}
         onPressTermsAndPrivacy={() => router.push('/legal')}

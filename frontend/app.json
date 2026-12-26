@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MeetNow",
+    "name": "PurpleFlag",
     "slug": "meetnow",
     "scheme": "meetnow",
     "version": "1.0.0",
@@ -114,14 +114,21 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow MeetNow to access your camera for quick photo verification."
+          "cameraPermission": "Allow PurpleFlag to access your camera for quick photo verification."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow PurpleFlag to access your photos to upload profile pictures.",
+          "cameraPermission": "Allow PurpleFlag to access your camera to take profile photos."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow MeetNow to use your location to show people free for instant dates near you.",
-          "locationAlwaysAndWhenInUsePermission": "Allow MeetNow to update your Live discovery location in the background during an active 90-minute Live session.",
+          "locationWhenInUsePermission": "Allow PurpleFlag to use your location to show people free for instant dates near you.",
+          "locationAlwaysAndWhenInUsePermission": "Allow PurpleFlag to update your Live discovery location in the background during an active 90-minute Live session.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true

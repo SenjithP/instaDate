@@ -13,7 +13,7 @@ export const userService = {
   toPublicProfile,
 
   async getProfileById(userId: string, options: { fresh?: boolean } = {}): Promise<PublicUserProfile> {
-    // A Didit webhook or moderator may have updated the user on another instance.
+    // A manual moderator review may have updated the user on another instance.
     if (options.fresh) {
       const user = await userRepository.findById(userId);
       if (!user) throw new NotFoundError('User not found', 'USER_NOT_FOUND');

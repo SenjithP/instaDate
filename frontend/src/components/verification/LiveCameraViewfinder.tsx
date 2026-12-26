@@ -396,7 +396,7 @@ export const LiveCameraViewfinder = forwardRef<
         mediaTypes: ['images'],
         allowsEditing: false,
         base64: true,
-        quality: 0.5,
+        quality: 0.75,
       });
       if (res.canceled || !res.assets?.[0]?.base64) {
         return null;

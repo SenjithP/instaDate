@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -12,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
+import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { authApi, type VerificationStatusResponse } from '../services/authApi';
 import { colors, fonts } from '../theme/tokens';
 

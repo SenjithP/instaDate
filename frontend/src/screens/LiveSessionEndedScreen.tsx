@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileBackground } from '../components/ProfileBackground';
 import { AnimatedPressable } from '../components/ui/AnimatedPressable';
-import { ResponsiveContainer } from '../components/ui/ResponsiveContainer';
 import { SurfaceCard } from '../components/ui/SurfaceCard';
 import { useAuth } from '../context/AuthContext';
 import { checkAndSyncPreciseLocation } from '../utils/locationGate';
@@ -64,7 +63,7 @@ export function LiveSessionEndedScreen() {
     <LinearGradient colors={colors.canvasGradient} style={{ flex: 1 }}>
       <ProfileBackground />
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <ResponsiveContainer style={styles.container}>
+        <View style={styles.container}>
           <View style={styles.topRow}>
             <Pressable
               onPress={handleRemainOffline}
@@ -122,7 +121,7 @@ export function LiveSessionEndedScreen() {
               </AnimatedPressable>
             </SurfaceCard>
           </View>
-        </ResponsiveContainer>
+        </View>
       </SafeAreaView>
     </LinearGradient>
   );
@@ -130,7 +129,14 @@ export function LiveSessionEndedScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: 20, paddingTop: 12 },
+  container: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

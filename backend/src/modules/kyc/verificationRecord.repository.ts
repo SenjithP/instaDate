@@ -70,20 +70,69 @@ function mapDoc(doc: VerificationRecordDocument | any): VerificationRecordRecord
 }
 
 export const verificationRecordRepository = {
-  // A terminal Didit decision can only be written once. A retry can repair
-  // the user projection without rewriting the decision or reopening an appeal.
-  async finishDidit(id: string, status: 'APPROVED' | 'REJECTED', decision: string, failureReason?: string) {
+  async finishAgeAssurance(
+    id: string,
+    status: 'APPROVED' | 'REJECTED',
+    decision: string,
+    failureReason?: string
+  ) {
     const changes = { status, decision, reviewedAt: new Date(), ...(failureReason ? { failureReason } : {}) };
     if (!isDatabaseEnabled()) {
       const row = mockVerificationRecords.get(id);
-      if (!row || row.status !== 'PENDING' || row.provider !== 'didit') return false;
+      if (!row || row.status !== 'PENDING') return false;
       mockVerificationRecords.set(id, { ...row, ...changes });
       return true;
     }
     const result = await VerificationRecordModel.updateOne(
-      { _id: id, provider: 'didit', status: 'PENDING' }, { $set: changes }
+      { _id: id, status: 'PENDING' }, { $set: changes }
     );
     return result.modifiedCount === 1;
+  },
+
+  async listPendingAgeAssurances(limit = 50): Promise<VerificationRecordRecord[]> {
+    if (!isDatabaseEnabled()) {
+      return [...mockVerificationRecords.values()]
+        .filter((r) => r.type === 'AGE_ASSURANCE' && r.status === 'PENDING')
+        .sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime())
+        .slice(0, limit);
+    }
+    const docs = await VerificationRecordModel.find({
+      type: 'AGE_ASSURANCE',
+      status: 'PENDING',
+    })
+      .sort({ submittedAt: 1 })
+      .limit(limit)
+      .lean();
+    return docs.map(mapDoc);
+  },
+
+  async resolvePendingAgeAssurance(
+    id: string,
+    decision: 'APPROVED' | 'REJECTED',
+    reviewerNotes?: string,
+    publicReason?: string
+  ): Promise<VerificationRecordRecord | null> {
+    const now = new Date();
+    const changes = {
+      status: decision,
+      decision,
+      reviewedAt: now,
+      ...(reviewerNotes ? { reviewerNotes } : {}),
+      ...(decision === 'REJECTED' && publicReason ? { failureReason: publicReason } : {}),
+    };
+    if (!isDatabaseEnabled()) {
+      const existing = mockVerificationRecords.get(id);
+      if (!existing || existing.status !== 'PENDING') return null;
+      const updated: VerificationRecordRecord = { ...existing, ...changes, updatedAt: now };
+      mockVerificationRecords.set(id, updated);
+      return updated;
+    }
+    const doc = await VerificationRecordModel.findOneAndUpdate(
+      { _id: id, type: 'AGE_ASSURANCE', status: 'PENDING' },
+      { $set: changes },
+      { returnDocument: 'after' }
+    ).lean();
+    return doc ? mapDoc(doc) : null;
   },
 
   async create(input: {

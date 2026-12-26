@@ -48,7 +48,9 @@ export default function ProfilePreviewRoute() {
   return (
     <ProfilePreviewScreen
       isPostOnboarding={isPostOnboarding}
-      onBack={() => router.back()}
+      onBack={() =>
+        router.canGoBack() ? router.back() : router.replace('/permissions')
+      }
       onEdit={isPostOnboarding ? () => router.push('/edit-profile') : undefined}
       onLooksGood={() =>
         isPostOnboarding ? router.back() : router.push('/permissions')

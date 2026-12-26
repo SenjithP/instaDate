@@ -45,7 +45,7 @@ class MetaCloudWhatsAppProvider implements WhatsAppOtpProvider {
                     type: 'body',
                     parameters: [
                       { type: 'text', text: code },
-                      { type: 'text', text: 'MeetNow' },
+                      { type: 'text', text: 'PurpleFlag' },
                     ],
                   },
                   ...(env.WHATSAPP_OTP_HAS_COPY_BUTTON

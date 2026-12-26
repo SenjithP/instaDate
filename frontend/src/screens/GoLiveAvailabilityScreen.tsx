@@ -100,18 +100,18 @@ export function GoLiveAvailabilityScreen() {
             onPress={() => {
               updateGoLiveDraft({ availabilityWindow: availability });
               setSelectedVibe(activity);
-              router.replace('/go-live/preferences' as never);
+              router.replace('/go-live/intentions' as never);
             }}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Back to Relationship Preferences"
+            accessibilityLabel="Back to Preferences"
             testID="go-live-availability-back"
             style={styles.backBtn}
           >
             <BackArrowIcon size={22} color={colors.brandPrimary} />
           </Pressable>
           <View style={styles.stepIndicator}>
-            <Text style={styles.stepText}>Step 4 of 4</Text>
+            <Text style={styles.stepText}>Step 2 of 2</Text>
           </View>
           <View style={styles.topActions}>
             <Pressable

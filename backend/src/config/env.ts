@@ -109,17 +109,7 @@ const envSchema = z
     // Compass sharing duration (minutes)
     COMPASS_SHARE_DURATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
 
-    // Phase 4: Age Verification (Didit) & Appeals Moderation
-    DIDIT_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
-    DIDIT_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
-    DIDIT_WEBHOOK_SECRET_PREVIOUS: z.preprocess(emptyToUndefined, z.string().optional()),
-    DIDIT_ID_WORKFLOW_ID: z.preprocess(emptyToUndefined, z.string().optional()),
-    DIDIT_WORKFLOW_ID: z.preprocess(emptyToUndefined, z.string().optional()),
-    DIDIT_API_BASE_URL: z.preprocess(
-      emptyToUndefined,
-      z.string().url().default('https://verification.didit.me')
-    ),
-    DIDIT_CALLBACK_URL: z.preprocess(emptyToUndefined, z.string().optional()),
+    // Appeals & Moderation
     MODERATOR_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   })
   .superRefine((data, ctx) => {
@@ -163,20 +153,6 @@ const envSchema = z
           message: 'SOS_TRACKING_BASE_URL must be a valid public HTTPS origin (no path/query/credentials) when NODE_ENV=production',
         });
       }
-      if (data.DIDIT_CALLBACK_URL && !isPublicHttpsUrl(data.DIDIT_CALLBACK_URL)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['DIDIT_CALLBACK_URL'],
-          message: 'DIDIT_CALLBACK_URL must be a valid public HTTPS URL when NODE_ENV=production',
-        });
-      }
-      if (!isPublicHttpsUrl(data.DIDIT_API_BASE_URL, { requireOriginOnly: true })) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['DIDIT_API_BASE_URL'],
-          message: 'DIDIT_API_BASE_URL must be a valid public HTTPS origin when NODE_ENV=production',
-        });
-      }
     }
   });
 
@@ -191,10 +167,6 @@ const PLACEHOLDER_SECRETS = new Set([
   'your_cloud_name_here',
   'your_api_key_here',
   'your_api_secret_here',
-  'your_didit_api_key_here',
-  'your_didit_webhook_secret_here',
-  'your_didit_workflow_id_here',
-  'your_didit_id_workflow_id_here',
   'your_moderator_api_secret_here',
 ]);
 
@@ -210,19 +182,6 @@ const hasCloudinary =
 if (!hasCloudinary) {
   console.warn(
     '[env] Cloudinary credentials are missing or using placeholder values; /api/v1/profile/media/upload-signature will return 503 until configured.'
-  );
-}
-
-const hasDidit =
-  isConfiguredSecret(parsed.data.DIDIT_API_KEY) &&
-  isConfiguredSecret(parsed.data.DIDIT_WEBHOOK_SECRET) &&
-  isConfiguredSecret(parsed.data.DIDIT_WORKFLOW_ID) &&
-  isConfiguredSecret(parsed.data.DIDIT_ID_WORKFLOW_ID) &&
-  parsed.data.DIDIT_WORKFLOW_ID !== parsed.data.DIDIT_ID_WORKFLOW_ID;
-
-if (!hasDidit) {
-  console.warn(
-    '[env] Didit credentials are missing or using placeholder values; age verification will fail closed with 503 until configured.'
   );
 }
 
@@ -254,6 +213,5 @@ export const env = {
     parsed.data.WHATSAPP_API_TOKEN && parsed.data.WHATSAPP_PHONE_NUMBER_ID
   ),
   hasCloudinary,
-  hasDidit,
   hasModeratorSecret: isConfiguredSecret(parsed.data.MODERATOR_API_SECRET),
 } as const;

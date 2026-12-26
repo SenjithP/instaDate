@@ -344,7 +344,7 @@ export type UpdateUserInput = Partial<CreateUserInput> & {
   media?: UserMediaItem[];
   prompts?: UserPrompts;
   intentions?: R1IntentionOption[];
-  relationshipStructure?: RelationshipStructureOption;
+  relationshipStructure?: RelationshipStructureOption | null;
   reciprocalPreferences?: RelationshipStructureOption[];
   availabilityWindow?: AvailabilityWindowOption;
   profileCompletedAt?: Date;
@@ -971,6 +971,7 @@ export const userRepository = {
         freeNowUntil: nextFreeNow,
         boostedUntil: nextBoosted,
         verifiedPrimaryPhotoId: nextVerifiedPrimaryPhotoId,
+        relationshipStructure: nextRelationshipStructure,
         ...restInput
       } = input;
       const updated: UserRecord = {
@@ -981,6 +982,11 @@ export const userRepository = {
           : existing.providers,
         updatedAt: new Date(),
       };
+      if (nextRelationshipStructure === null) {
+        delete updated.relationshipStructure;
+      } else if (nextRelationshipStructure !== undefined) {
+        updated.relationshipStructure = nextRelationshipStructure;
+      }
       if (nextFreeNow === null) {
         delete updated.freeNowUntil;
       } else if (nextFreeNow !== undefined) {

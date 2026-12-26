@@ -111,7 +111,7 @@ export function LocationPermissionScreen({
 
         <Text style={styles.title}>Enable precise location</Text>
         <Text style={styles.subtitle}>
-          MeetNow uses precise GPS to enforce the strict 3 km nearby radius.
+          PurpleFlag uses precise GPS to enforce the strict 3 km nearby radius.
           Your exact coordinates stay private on our server and are never shown
           to other people.
         </Text>

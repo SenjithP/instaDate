@@ -22,19 +22,6 @@ function isNonPlaceholder(value: string | undefined): boolean {
 export function evaluateProductionConfig(
   sourceEnv: NodeJS.ProcessEnv = process.env
 ): ProductionPreflightReport {
-  const diditWorkflow = sourceEnv.DIDIT_WORKFLOW_ID?.trim();
-  const diditIdWorkflow = sourceEnv.DIDIT_ID_WORKFLOW_ID?.trim();
-  const diditBaseUrl = sourceEnv.DIDIT_API_BASE_URL?.trim() || 'https://verification.didit.me';
-  const diditCallbackUrl = sourceEnv.DIDIT_CALLBACK_URL?.trim();
-  const diditConfigured =
-    isNonPlaceholder(sourceEnv.DIDIT_API_KEY) &&
-    isNonPlaceholder(sourceEnv.DIDIT_WEBHOOK_SECRET) &&
-    isNonPlaceholder(diditWorkflow) &&
-    isNonPlaceholder(diditIdWorkflow) &&
-    diditWorkflow !== diditIdWorkflow &&
-    isPublicHttpsUrl(diditBaseUrl, { requireOriginOnly: true }) &&
-    isPublicHttpsUrl(diditCallbackUrl);
-
   const safetyUrlConfigured = isPublicHttpsUrl(sourceEnv.SOS_TRACKING_BASE_URL, {
     requireOriginOnly: true,
   });
@@ -133,14 +120,6 @@ export function evaluateProductionConfig(
         isNonPlaceholder(sourceEnv.GOOGLE_MAPS_ROUTES_API_KEY)
           ? 'Configured'
           : 'Missing or placeholder Google Places/Routes API keys',
-    },
-    {
-      key: 'DIDIT_AGE_VERIFICATION',
-      mandatory: true,
-      configured: diditConfigured,
-      detail: diditConfigured
-        ? 'Configured'
-        : 'Requires non-placeholder DIDIT_API_KEY, DIDIT_WEBHOOK_SECRET, distinct DIDIT_WORKFLOW_ID / DIDIT_ID_WORKFLOW_ID, and public HTTPS DIDIT_CALLBACK_URL / DIDIT_API_BASE_URL',
     },
     {
       key: 'SAFETY_TRACKING_BASE_URL',

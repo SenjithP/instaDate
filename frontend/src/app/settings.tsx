@@ -248,7 +248,7 @@ export default function SettingsRoute() {
             testID="settings-premium-preview-btn"
           >
             <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>MeetNow Access & Preview</Text>
+              <Text style={styles.rowTitle}>PurpleFlag Access & Preview</Text>
               <Text style={styles.rowSub}>Free access details & optional research preview</Text>
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />

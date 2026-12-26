@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { env } from '../../config/env.js';
 import {
   ALL_R1_INTENTIONS,
+  EXTENDED_R1_INTENTIONS,
   MAX_INTENTIONS_SELECTION,
+  PRIMARY_R1_INTENTIONS,
   RELATIONSHIP_STRUCTURES,
 } from '../users/intentAvailability.js';
 
@@ -681,6 +683,7 @@ export type CommunityRulesInput = z.infer<typeof communityRulesSchema>;
 export const kycSessionSchema = z.object({
   docType: z.enum(['DRIVING_LICENCE', 'PASSPORT', 'GOVT_ID']).optional(),
   method: z.enum(['AGE_ESTIMATION', 'GOVT_ID']).optional(),
+  imageBase64: z.string().min(32).max(7_500_000).optional(),
   consentAccepted: z.literal(true, {
     error: () => ({
       message: 'Please accept the age verification privacy notice to continue.',
@@ -722,31 +725,42 @@ export const appealReviewSchema = z.object({
   publicReason: z.string().max(500).optional(),
 });
 
+const primaryIntentionSet = new Set<string>(PRIMARY_R1_INTENTIONS);
+const extendedIntentionSet = new Set<string>(EXTENDED_R1_INTENTIONS);
+
 export const intentionsUpdateSchema = z.object({
   intentions: z
     .array(z.enum(ALL_R1_INTENTIONS), {
-      error: issue => issue.input === undefined ? 'Please select at least 1 intention' : undefined,
+      error: issue => issue.input === undefined ? 'intentions must be an array' : undefined,
     })
-    .min(1, 'Please select at least 1 intention')
-    .max(
-      MAX_INTENTIONS_SELECTION,
-      `You can select up to ${MAX_INTENTIONS_SELECTION} intentions`
+    .transform((items) => [...new Set(items)])
+    .refine(
+      (items) =>
+        items.filter((item) => primaryIntentionSet.has(item)).length <=
+        MAX_INTENTIONS_SELECTION,
+      `You can select up to ${MAX_INTENTIONS_SELECTION} primary intentions`
     )
-    .transform((items) => [...new Set(items)]),
+    .refine(
+      (items) =>
+        items.filter((item) => extendedIntentionSet.has(item)).length <=
+        MAX_INTENTIONS_SELECTION,
+      `You can select up to ${MAX_INTENTIONS_SELECTION} extended intentions`
+    ),
 });
 
 export type IntentionsUpdateInput = z.infer<typeof intentionsUpdateSchema>;
 
 export const relationshipPreferencesSchema = z.object({
-  relationshipStructure: z.enum(RELATIONSHIP_STRUCTURES, {
-    error: issue => issue.input === undefined ? 'Please select your relationship preference' : 'Invalid relationship preference',
-  }),
-  reciprocalPreferences: z
-    .array(z.enum(RELATIONSHIP_STRUCTURES), {
-      error: issue => issue.input === undefined ? 'Please select at least 1 reciprocal preference' : undefined,
+  relationshipStructure: z
+    .enum(RELATIONSHIP_STRUCTURES, {
+      error: () => 'Invalid relationship preference',
     })
-    .min(1, 'Please select at least 1 reciprocal preference')
-    .transform((items) => [...new Set(items)]),
+    .nullable()
+    .optional(),
+  reciprocalPreferences: z
+    .array(z.enum(RELATIONSHIP_STRUCTURES))
+    .transform((items) => [...new Set(items)])
+    .optional(),
 });
 
 export type RelationshipPreferencesInput = z.infer<

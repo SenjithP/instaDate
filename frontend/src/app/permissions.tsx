@@ -46,7 +46,9 @@ export default function PermissionsRoute() {
 
   return (
     <PermissionsScreen
-      onBack={() => router.back()}
+      onBack={() =>
+        router.canGoBack() ? router.back() : router.replace('/verified')
+      }
       onComplete={async (payload) => {
         await completePermissionsOnboarding(payload);
         router.replace('/home');

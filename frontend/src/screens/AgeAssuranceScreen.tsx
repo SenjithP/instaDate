@@ -1,8 +1,8 @@
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  Linking,
-  Platform,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,57 +12,129 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
-import { authApi } from '../services/authApi';
+import { authApi, type KycSessionResponse } from '../services/authApi';
 import { colors, fonts } from '../theme/tokens';
 
-type AgeMethod = 'AGE_ESTIMATION' | 'GOVT_ID';
-type DocType = 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
+type DocType = 'GOVT_ID' | 'DRIVING_LICENCE' | 'PASSPORT';
 
 interface AgeAssuranceScreenProps {
-  initialMethod?: AgeMethod;
-  onSessionStarted: () => void;
+  onSessionStarted: (result?: KycSessionResponse) => Promise<void> | void;
 }
 
+const DOCUMENT_OPTIONS: ReadonlyArray<{
+  id: DocType;
+  label: string;
+  hint: string;
+}> = [
+  {
+    id: 'GOVT_ID',
+    label: 'National ID',
+    hint: 'Government-issued national or citizen ID card',
+  },
+  {
+    id: 'DRIVING_LICENCE',
+    label: "Driver's Licence",
+    hint: 'Official government driver’s licence',
+  },
+  {
+    id: 'PASSPORT',
+    label: 'Passport',
+    hint: 'Government-issued passport photo page',
+  },
+];
+
 export function AgeAssuranceScreen({
-  initialMethod = 'AGE_ESTIMATION',
   onSessionStarted,
 }: AgeAssuranceScreenProps) {
   const insets = useSafeAreaInsets();
-  const [method, setMethod] = useState<AgeMethod>(initialMethod);
   const [docType, setDocType] = useState<DocType>('GOVT_ID');
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleStartVerification = async () => {
-    if (!consentAccepted || submitting) return;
+  const handleCapturePhoto = async (source: 'camera' | 'library') => {
+    setErrorMessage(null);
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setErrorMessage(
+            'Camera permission is required to photograph your government ID.'
+          );
+          return;
+        }
+        const res = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          cameraType: ImagePicker.CameraType.back,
+          quality: 0.85,
+          base64: true,
+        });
+        if (!res.canceled && res.assets[0]?.base64) {
+          setImageUri(res.assets[0].uri);
+          setImageBase64(`data:image/jpeg;base64,${res.assets[0].base64}`);
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setErrorMessage(
+            'Photo library permission is required to upload your government ID.'
+          );
+          return;
+        }
+        const res = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 0.85,
+          base64: true,
+        });
+        if (!res.canceled && res.assets[0]?.base64) {
+          setImageUri(res.assets[0].uri);
+          setImageBase64(`data:image/jpeg;base64,${res.assets[0].base64}`);
+        }
+      }
+    } catch {
+      setErrorMessage(
+        'Unable to access camera or photo library. Please try again.'
+      );
+    }
+  };
+
+  const handleVerifyDocument = async () => {
+    if (!consentAccepted || !imageBase64 || submitting) return;
     setSubmitting(true);
     setErrorMessage(null);
 
     try {
-      const session = await authApi.createAgeVerificationSession({
-        method,
+      const result = await authApi.createAgeVerificationSession({
+        method: 'GOVT_ID',
         docType,
+        imageBase64,
         consentAccepted: true,
       });
 
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.open(session.url, '_blank', 'noopener,noreferrer');
-      } else {
-        await Linking.openURL(session.url);
+      if (result.status === 'REJECTED') {
+        setErrorMessage(
+          result.message ??
+            'Could not verify this government document or your 18+ Date of Birth. Please upload a clearer photo.'
+        );
+        return;
       }
 
-      onSessionStarted();
+      await onSessionStarted(result);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Unable to start 18+ age verification right now. Please try again.'
+          : 'Unable to verify your government ID right now. Please try again.'
       );
     } finally {
       setSubmitting(false);
     }
   };
+
+  const activeOption =
+    DOCUMENT_OPTIONS.find((item) => item.id === docType) ?? DOCUMENT_OPTIONS[0]!;
 
   return (
     <LinearGradient
@@ -78,99 +150,95 @@ export function AgeAssuranceScreen({
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + 48,
+            paddingTop: insets.top + 36,
             paddingBottom: Math.max(insets.bottom, 20) + 24,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>18+ AGE ASSURANCE</Text>
+          <Text style={styles.badgeText}>ID VERIFICATION</Text>
         </View>
 
-        <Text style={styles.title}>Confirm you are 18 or older</Text>
+        <Text style={styles.title}>Verify with a Government ID</Text>
         <Text style={styles.subtitle}>
-          MeetNow partners with Didit to verify your 18+ eligibility before
-          discovery unlocks. We never store your raw ID images or document
-          numbers.
+          Upload a clear photo of any valid government-issued ID to complete
+          your verification.
         </Text>
 
-        <View style={styles.methodRow}>
-          <Pressable
-            onPress={() => setMethod('AGE_ESTIMATION')}
-            style={[
-              styles.methodChip,
-              method === 'AGE_ESTIMATION' && styles.methodChipActive,
-            ]}
-            testID="age-method-estimation"
-          >
-            <Text
-              style={[
-                styles.methodChipText,
-                method === 'AGE_ESTIMATION' && styles.methodChipTextActive,
-              ]}
-            >
-              Quick Age Check
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setMethod('GOVT_ID')}
-            style={[
-              styles.methodChip,
-              method === 'GOVT_ID' && styles.methodChipActive,
-            ]}
-            testID="age-method-govtid"
-          >
-            <Text
-              style={[
-                styles.methodChipText,
-                method === 'GOVT_ID' && styles.methodChipTextActive,
-              ]}
-            >
-              Government ID
-            </Text>
-          </Pressable>
-        </View>
-
-        {method === 'GOVT_ID' && (
-          <View style={styles.docSection}>
-            <Text style={styles.sectionLabel}>Select document type</Text>
-            <View style={styles.docRow}>
-              {(
-                [
-                  { id: 'GOVT_ID', label: 'National ID' },
-                  { id: 'DRIVING_LICENCE', label: "Driver's Licence" },
-                  { id: 'PASSPORT', label: 'Passport' },
-                ] as const
-              ).map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => setDocType(item.id)}
+        <View style={styles.docSection}>
+          <Text style={styles.sectionLabel}>Document type</Text>
+          <View style={styles.docRow}>
+            {DOCUMENT_OPTIONS.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => {
+                  setDocType(item.id);
+                  setErrorMessage(null);
+                }}
+                style={[
+                  styles.docChip,
+                  docType === item.id && styles.docChipActive,
+                ]}
+              >
+                <Text
                   style={[
-                    styles.docChip,
-                    docType === item.id && styles.methodChipActive,
+                    styles.docChipText,
+                    docType === item.id && styles.docChipTextActive,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.docChipText,
-                      docType === item.id && styles.methodChipTextActive,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+                  {item.label}
+                </Text>
+              </Pressable>
+            ))}
           </View>
-        )}
+          <Text style={styles.docHint}>{activeOption.hint}</Text>
+        </View>
+
+        <View style={styles.captureCard}>
+          <Text style={styles.sectionLabel}>Upload or photograph your ID</Text>
+          {imageUri ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.previewImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.placeholderBox}>
+              <Text style={styles.placeholderTitle}>
+                Government-issued photo ID
+              </Text>
+              <Text style={styles.placeholderHint}>
+                Make sure all four corners and text are sharp, well-lit, and
+                glare-free.
+              </Text>
+            </View>
+          )}
+          <View style={styles.captureActions}>
+            <Pressable
+              onPress={() => void handleCapturePhoto('camera')}
+              style={styles.captureButton}
+              testID="age-capture-camera"
+            >
+              <Text style={styles.captureButtonText}>
+                {imageUri ? 'Retake Photo' : 'Take Photo'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void handleCapturePhoto('library')}
+              style={styles.captureButton}
+              testID="age-capture-library"
+            >
+              <Text style={styles.captureButtonText}>Upload File</Text>
+            </Pressable>
+          </View>
+        </View>
 
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Privacy Notice</Text>
           <Text style={styles.privacyBody}>
-            Your verification is processed securely by Didit. MeetNow receives
-            only your verification outcome (18+ approved or declined) and never
-            displays verification media on your profile.
+            Your document is used only for verification and is never displayed
+            on your profile.
           </Text>
         </View>
 
@@ -190,8 +258,8 @@ export function AgeAssuranceScreen({
             {consentAccepted ? <Text style={styles.checkmark}>✓</Text> : null}
           </View>
           <Text style={styles.consentText}>
-            I consent to 18+ age verification via Didit under MeetNow&apos;s
-            Privacy Notice.
+            I confirm this is my own valid government-issued ID and consent to
+            ID verification.
           </Text>
         </Pressable>
 
@@ -202,9 +270,9 @@ export function AgeAssuranceScreen({
         ) : null}
 
         <PrimaryGradientButton
-          label="Start 18+ Verification"
-          onPress={() => void handleStartVerification()}
-          disabled={!consentAccepted || submitting}
+          label="Verify Government ID"
+          onPress={() => void handleVerifyDocument()}
+          disabled={!consentAccepted || !imageBase64 || submitting}
           isLoading={submitting}
           testID="age-assurance-submit"
         />
@@ -224,7 +292,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    backgroundColor: 'rgba(124, 58, 237, 0.12)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
@@ -241,7 +309,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 34,
     color: colors.textPrimary,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   subtitle: {
     fontFamily: fonts.regular,
@@ -249,33 +317,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.textSecondary,
     marginBottom: 20,
-  },
-  methodRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 16,
-  },
-  methodChip: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.12)',
-    alignItems: 'center',
-  },
-  methodChipActive: {
-    borderColor: colors.brandPrimary,
-    backgroundColor: 'rgba(244, 63, 94, 0.08)',
-  },
-  methodChipText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  methodChipTextActive: {
-    color: colors.brandPrimary,
   },
   docSection: {
     marginBottom: 16,
@@ -292,17 +333,86 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   docChip: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 13,
     borderRadius: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.12)',
   },
+  docChipActive: {
+    borderColor: colors.brandPrimary,
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+  },
   docChipText: {
     fontFamily: fonts.medium,
     fontSize: 13,
     color: colors.textSecondary,
+  },
+  docChipTextActive: {
+    fontFamily: fonts.semiBold,
+    color: colors.brandPrimary,
+  },
+  docHint: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 8,
+  },
+  captureCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.08)',
+    padding: 16,
+    marginBottom: 16,
+  },
+  placeholderBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(124, 58, 237, 0.35)',
+    backgroundColor: 'rgba(124, 58, 237, 0.04)',
+    padding: 16,
+    marginBottom: 12,
+  },
+  placeholderTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    color: colors.textPrimary,
+    marginBottom: 4,
+  },
+  placeholderHint: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textSecondary,
+  },
+  previewImage: {
+    width: '100%',
+    height: 190,
+    borderRadius: 12,
+    marginBottom: 12,
+    backgroundColor: '#F3F4F6',
+  },
+  captureActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  captureButton: {
+    flex: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.brandPrimary,
+    backgroundColor: 'rgba(124, 58, 237, 0.08)',
+    alignItems: 'center',
+  },
+  captureButtonText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    color: colors.brandPrimary,
   },
   privacyCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
@@ -310,7 +420,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: 'rgba(15, 23, 42, 0.08)',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   privacyTitle: {
     fontFamily: fonts.semiBold,
@@ -358,17 +468,14 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   errorBox: {
-    backgroundColor: 'rgba(225, 29, 72, 0.08)',
+    backgroundColor: 'rgba(239, 68, 68, 0.1)',
     borderRadius: 12,
     padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(225, 29, 72, 0.25)',
     marginBottom: 16,
   },
   errorText: {
     fontFamily: fonts.medium,
     fontSize: 13,
-    lineHeight: 18,
-    color: '#E11D48',
+    color: '#B91C1C',
   },
 });

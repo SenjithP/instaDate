@@ -315,7 +315,9 @@ export const radarService = {
     const effectiveIntentions =
       options?.intentions && options.intentions.length > 0
         ? options.intentions
-        : savedFilters?.intentions;
+        : savedFilters?.intentions && savedFilters.intentions.length > 0
+          ? savedFilters.intentions
+          : validCurrentUser.intentions;
 
     const nowMs = Date.now();
     const myCoords = resolveAuthoritativeCoords(validCurrentUser, myLoc, {

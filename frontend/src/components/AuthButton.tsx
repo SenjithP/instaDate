@@ -167,6 +167,8 @@ const styles = StyleSheet.create({
     }),
   },
   elevated: {
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.14)',
     ...Platform.select({
       ios: {
         shadowColor: colors.legalText,
@@ -189,7 +191,8 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
+    width: 232,
   },
   iconContainer: {
     width: 30,

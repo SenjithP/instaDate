@@ -1,14 +1,18 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { createWorker } from 'tesseract.js';
 import { cache } from '../../config/cache.js';
 import { isDatabaseEnabled } from '../../config/database.js';
-import { env, isConfiguredSecret } from '../../config/env.js';
+import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import {
+  decodeBase64Selfie,
+  estimateAgeAndLiveness,
+} from '../../services/faceVerification.service.js';
+import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
-  ServiceUnavailableError,
-  UnauthorizedError,
 } from '../../utils/errors.js';
 import { userRepository } from '../users/user.repository.js';
 import { KycVerificationModel } from './kyc.model.js';
@@ -31,11 +35,13 @@ export interface KycRecord {
 export interface KycSessionResult {
   recordId: string;
   sessionId: string;
-  url: string;
-  status: 'PENDING';
-  provider: 'didit';
+  status: 'APPROVED' | 'PENDING' | 'REJECTED';
+  provider: 'local_free';
   docType: KycDocType;
   method: KycMethod;
+  extractedAge?: number;
+  extractedDob?: string;
+  message?: string;
 }
 
 export interface KycProviderAdapter {
@@ -46,81 +52,10 @@ export interface KycProviderAdapter {
   }): Promise<{ result: KycResult; reviewedAt: Date }>;
 }
 
-function getDiditRuntimeConfig(method: KycMethod): {
-  apiKey: string;
-  webhookSecret: string;
-  webhookSecretPrevious?: string;
-  workflowId: string;
-  baseUrl: string;
-  callbackUrl?: string;
-} {
-  const apiKey = process.env.DIDIT_API_KEY ?? env.DIDIT_API_KEY;
-  const webhookSecret =
-    process.env.DIDIT_WEBHOOK_SECRET ?? env.DIDIT_WEBHOOK_SECRET;
-  const webhookSecretPrevious =
-    process.env.DIDIT_WEBHOOK_SECRET_PREVIOUS ??
-    env.DIDIT_WEBHOOK_SECRET_PREVIOUS;
-  const estimation = process.env.DIDIT_WORKFLOW_ID ?? env.DIDIT_WORKFLOW_ID;
-  const governmentId = process.env.DIDIT_ID_WORKFLOW_ID ?? env.DIDIT_ID_WORKFLOW_ID;
-  const workflowId = method === 'GOVT_ID' ? governmentId : estimation;
-  const baseUrl = (
-    process.env.DIDIT_API_BASE_URL ?? env.DIDIT_API_BASE_URL
-  ).replace(/\/+$/, '');
-  const callbackUrl =
-    process.env.DIDIT_CALLBACK_URL ?? env.DIDIT_CALLBACK_URL;
-
-  if (!isConfiguredSecret(apiKey) || !isConfiguredSecret(webhookSecret) ||
-      (env.isProduction && (!callbackUrl?.startsWith('https://') || !URL.canParse(callbackUrl) ||
-        !baseUrl.startsWith('https://'))) ||
-      !isConfiguredSecret(workflowId) || estimation?.trim() === governmentId?.trim()) {
-    throw new ServiceUnavailableError(
-      'Age verification provider (Didit) is not configured. Please try again later.',
-      'AGE_VERIFICATION_UNCONFIGURED'
-    );
-  }
-
-  return {
-    apiKey: apiKey!.trim(),
-    webhookSecret: webhookSecret?.trim() ?? '',
-    ...(isConfiguredSecret(webhookSecretPrevious)
-      ? { webhookSecretPrevious: webhookSecretPrevious!.trim() }
-      : {}),
-    workflowId: workflowId!.trim(),
-    baseUrl,
-    ...(callbackUrl ? { callbackUrl: callbackUrl.trim() } : {}),
-  };
-}
-
-function sortKeysRecursively(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(sortKeysRecursively);
-  }
-  if (value !== null && typeof value === 'object') {
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      sorted[key] = sortKeysRecursively(
-        (value as Record<string, unknown>)[key]
-      );
-    }
-    return sorted;
-  }
-  return value;
-}
-
-export function canonicalizeDiditPayload(payload: unknown): string {
-  return JSON.stringify(sortKeysRecursively(payload));
-}
-
-function safeHexCompare(expectedHex: string, actualHex: string): boolean {
-  const cleanExpected = expectedHex.trim().toLowerCase();
-  const cleanActual = actualHex.trim().toLowerCase();
-  if (!/^[a-f0-9]{64}$/.test(cleanActual) || cleanExpected.length !== cleanActual.length) {
-    return false;
-  }
-  const a = Buffer.from(cleanExpected, 'utf8');
-  const b = Buffer.from(cleanActual, 'utf8');
-  return timingSafeEqual(a, b);
-}
+const MONTHS: Record<string, number> = {
+  JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
+  JUL: 7, AUG: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12,
+};
 
 function computeAgeUtc(dob: Date, now: Date = new Date()): number {
   let age = now.getUTCFullYear() - dob.getUTCFullYear();
@@ -131,110 +66,157 @@ function computeAgeUtc(dob: Date, now: Date = new Date()): number {
   return age;
 }
 
-export function extractAgeFromDecision(decision: Record<string, unknown>, method: KycMethod): number | null {
-  const checks = method === 'GOVT_ID' ? decision.id_verifications : decision.liveness_checks;
-  if (!Array.isArray(checks) || checks.length !== 1 || checks[0]?.status !== 'Approved') return null;
-  const check = checks[0];
-  const age = method === 'GOVT_ID' ? check.age : check.age_estimation;
-  if (age != null && (!Number.isFinite(age) || age < 0 || age > 130)) return null;
-  if (method === 'AGE_ESTIMATION') return age ?? null;
-  if (age != null && !Number.isInteger(age)) return null;
-  if (check.date_of_birth == null) return age ?? null;
-  const dob = new Date(check.date_of_birth);
-  if (!Number.isFinite(dob.getTime()) || dob.toISOString().slice(0, 10) !== check.date_of_birth) return null;
-  const years = computeAgeUtc(dob);
-  if (years < 0 || years > 130) return null;
-  return Math.min(years, age ?? years);
+function buildValidDob(year: number, month: number, day: number): Date | null {
+  if (year < 1900 || year > new Date().getUTCFullYear()) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return d;
 }
 
-function extractSafeDeclineReason(payload: Record<string, unknown>): string {
-  const status = typeof payload.status === 'string' ? payload.status : '';
-  if (status === 'Abandoned' || status === 'Expired') {
-    return 'Your age verification session expired or was cancelled. Please try again.';
+export function extractDobFromIdText(
+  rawText: string,
+  now: Date = new Date()
+): { dobIso: string; age: number } | null {
+  const text = rawText.toUpperCase();
+  const candidates: Date[] = [];
+
+  // 1. ISO YYYY-MM-DD or YYYY/MM/DD
+  for (const m of text.matchAll(/\b(19\d{2}|20[0-2]\d)[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/g)) {
+    const d = buildValidDob(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (d) candidates.push(d);
   }
-  const decision =
-    payload.decision && typeof payload.decision === 'object'
-      ? (payload.decision as Record<string, unknown>)
-      : undefined;
-  const idVerifications = Array.isArray(decision?.id_verifications)
-    ? (decision!.id_verifications as Array<Record<string, unknown>>)
-    : [];
-  const firstId = idVerifications[0];
-  const warnings = Array.isArray(firstId?.warnings)
-    ? (firstId!.warnings as Array<Record<string, unknown>>)
-    : [];
-  if (warnings.length > 0) {
-    const shortDesc = warnings[0]?.short_description;
-    if (typeof shortDesc === 'string' && shortDesc.trim().length > 0) {
-      return shortDesc.trim();
-    }
+
+  // 2. DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (or MM/DD/YYYY if first > 12)
+  for (const m of text.matchAll(/\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|[12]\d|3[01])[-/.](19\d{2}|20[0-2]\d)\b/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const y = Number(m[3]);
+    const d = b > 12 ? buildValidDob(y, a, b) : buildValidDob(y, b, a);
+    if (d) candidates.push(d);
   }
-  return 'We could not confirm your age or document details. Please retry with a valid government ID or clear lighting.';
+
+  // 3. DD MMM YYYY (e.g. 15 AUG 1998)
+  for (const m of text.matchAll(/\b(0?[1-9]|[12]\d|3[01])\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*[\s,]+(19\d{2}|20[0-2]\d)\b/g)) {
+    const month = MONTHS[m[2]!] ?? 0;
+    const d = buildValidDob(Number(m[3]), month, Number(m[1]));
+    if (d) candidates.push(d);
+  }
+
+  // 3b. MMM DD, YYYY (e.g. AUG 15, 1998)
+  for (const m of text.matchAll(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*\s+(0?[1-9]|[12]\d|3[01])[\s,]+(19\d{2}|20[0-2]\d)\b/g)) {
+    const month = MONTHS[m[1]!] ?? 0;
+    const d = buildValidDob(Number(m[3]), month, Number(m[2]));
+    if (d) candidates.push(d);
+  }
+
+  // 4. Passport MRZ TD3 line 2: <country3><YYMMDD><check><sex><expiry6>
+  for (const m of text.matchAll(/[A-Z<]{3}(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d[MFX<]\d{6}/g)) {
+    const yy = Number(m[1]);
+    const curTwoDigit = now.getUTCFullYear() % 100;
+    const year = yy <= curTwoDigit ? 2000 + yy : 1900 + yy;
+    const d = buildValidDob(year, Number(m[2]), Number(m[3]));
+    if (d) candidates.push(d);
+  }
+
+  // Pick a plausible birth date (between 10 and 115 years old)
+  const plausible = candidates
+    .map((d) => ({ dob: d, age: computeAgeUtc(d, now) }))
+    .filter((x) => x.age >= 10 && x.age <= 115);
+
+  if (plausible.length === 0) return null;
+  // Prefer oldest plausible date (avoids picking recent ID issue/expiry dates)
+  plausible.sort((a, b) => b.age - a.age);
+  const chosen = plausible[0]!;
+  return {
+    dobIso: chosen.dob.toISOString().slice(0, 10),
+    age: chosen.age,
+  };
 }
 
-class DiditKycProvider {
-  async createSession(input: {
-    userId: string;
-    docType: KycDocType;
-    method: KycMethod;
-  }): Promise<{ sessionId: string; url: string }> {
-    const config = getDiditRuntimeConfig(input.method);
-    const endpoint = `${config.baseUrl}/v3/session/`;
+export function validateGovernmentDocumentText(
+  rawText: string,
+  _docType?: KycDocType
+): { valid: boolean; detectedKind: string | null } {
+  const text = rawText.toUpperCase().replace(/\s+/g, ' ').trim();
+  if (text.length < 20) {
+    return { valid: false, detectedKind: null };
+  }
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      signal: AbortSignal.timeout(10000),
-      redirect: 'error',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': config.apiKey,
-      },
-      body: JSON.stringify({
-        workflow_id: config.workflowId,
-        vendor_data: input.userId,
-        ...(config.callbackUrl
-          ? { callback: config.callbackUrl }
-          : {}),
-        metadata: {
-          docType: input.docType,
-          method: input.method,
-        },
-      }),
-    });
+  const hasPassportMrz =
+    /P<[A-Z<]{3}/.test(text) ||
+    /[A-Z<]{3}\d{6}\d[MFX<]\d{6}/.test(text);
 
-    if (!response.ok) {
-      logger.warn(
-        { status: response.status },
-        'Didit session creation failed'
-      );
-      throw new ServiceUnavailableError(
-        'Age verification service is temporarily unavailable. Please try again.',
-        'AGE_VERIFICATION_PROVIDER_ERROR'
-      );
-    }
+  const authorityPatterns: Array<{ kind: string; pattern: RegExp }> = [
+    { kind: 'PASSPORT', pattern: /\bPASSPORT\b/ },
+    { kind: 'DRIVING_LICENCE', pattern: /\b(DRIVING\s+LICEN[CS]E|DRIVER'?S?\s+LICEN[CS]E|MOTOR\s+VEHICLE|TRANSPORT\s+DEPARTMENT)\b/ },
+    { kind: 'AADHAAR', pattern: /\b(UIDAI|UNIQUE\s+IDENTIFICATION|AADHAAR|AADHAR|MERA\s+AADHAAR)\b/ },
+    { kind: 'PAN_CARD', pattern: /\b(INCOME\s+TAX\s+DEPARTMENT|PERMANENT\s+ACCOUNT\s+NUMBER)\b/ },
+    { kind: 'VOTER_ID', pattern: /\b(ELECTION\s+COMMISSION|ELECTOR'?S?\s+PHOTO\s+IDENTITY)\b/ },
+    { kind: 'GOVT_ID', pattern: /\b(GOVERNMENT\s+OF|GOVT\.?\s+OF|REPUBLIC\s+OF|UNION\s+OF\s+INDIA|NATIONAL\s+ID|IDENTITY\s+CARD|IDENTIFICATION\s+CARD|DEPARTMENT\s+OF|MINISTRY\s+OF|STATE\s+OF|FEDERAL|RESIDENCE\s+PERMIT|CITIZENSHIP)\b/ },
+  ];
 
-    const data = (await response.json()) as {
-      session_id?: string;
-      url?: string;
-      session_url?: string;
-    };
+  const matchedAuthority = authorityPatterns.find((p) => p.pattern.test(text));
 
-    const url = data.url ?? data.session_url;
-    if (!data.session_id || !url || !URL.canParse(url) || new URL(url).protocol !== 'https:') {
-      throw new ServiceUnavailableError(
-        'Age verification provider returned an invalid session response.',
-        'AGE_VERIFICATION_PROVIDER_ERROR'
-      );
-    }
+  const hasIdNumber =
+    hasPassportMrz ||
+    /\b[A-Z]{5}\d{4}[A-Z]\b/.test(text) || // PAN
+    /\b\d{4}\s?\d{4}\s?\d{4}\b/.test(text) || // Aadhaar
+    /\b[A-Z]{1,4}[-/\s]?\d{4,12}\b/.test(text) || // Passport / DL / Voter / State ID
+    /\b\d{2,4}[-/\s]?[A-Z]{1,4}[-/\s]?\d{4,10}\b/.test(text) ||
+    /\b\d{8,16}\b/.test(text);
 
+  const supportingKeywords = [
+    /\b(DATE\s+OF\s+BIRTH|D\.?O\.?B\.?|BIRTH)\b/,
+    /\b(NAME|SURNAME|GIVEN\s+NAME)\b/,
+    /\b(ISSUED|ISSUE\s+DATE|VALID|EXPIRY|EXPIRES|EXP)\b/,
+    /\b(SEX|GENDER|MALE|FEMALE)\b/,
+    /\b(ADDRESS|NATIONALITY|COUNTRY|SIGNATURE)\b/,
+    /\b(NO\.?|NUMBER|ID)\b/,
+  ];
+  const supportingCount = supportingKeywords.filter((rx) => rx.test(text)).length;
+
+  if (hasPassportMrz) {
+    return { valid: true, detectedKind: 'PASSPORT_MRZ' };
+  }
+  if (matchedAuthority && (hasIdNumber || supportingCount >= 2)) {
+    return { valid: true, detectedKind: matchedAuthority.kind };
+  }
+  if (hasIdNumber && supportingCount >= 3) {
+    return { valid: true, detectedKind: 'GOVT_ID' };
+  }
+
+  return { valid: false, detectedKind: null };
+}
+
+async function extractDocumentDetailsWithOcr(imageBuffer: Buffer): Promise<{
+  rawText: string;
+  textPreview: string;
+  dob: { dobIso: string; age: number } | null;
+} | null> {
+  const worker = await createWorker('eng');
+  try {
+    const result = await worker.recognize(imageBuffer);
+    const rawText = result?.data?.text ?? '';
     return {
-      sessionId: data.session_id,
-      url,
+      rawText,
+      textPreview: rawText.replace(/\s+/g, ' ').trim().slice(0, 200),
+      dob: extractDobFromIdText(rawText),
     };
+  } catch (err) {
+    logger.warn({ err }, 'Free OCR ID verification failed');
+    return null;
+  } finally {
+    await worker.terminate().catch(() => undefined);
   }
 }
 
-const defaultDiditProvider = new DiditKycProvider();
 let activeKycProvider: KycProviderAdapter | null = null;
 const kycRecordsMemory = new Map<string, KycRecord>();
 
@@ -249,6 +231,7 @@ export const kycVerificationService = {
     docType?: KycDocType;
     method?: KycMethod;
     consentAccepted: boolean;
+    imageBase64?: string;
     callbackUrl?: string;
   }): Promise<KycSessionResult> {
     if (!input.consentAccepted) {
@@ -259,241 +242,365 @@ export const kycVerificationService = {
     }
 
     const user = await userRepository.findById(input.userId);
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new NotFoundError('User not found', 'USER_NOT_FOUND');
-    }
-    if (!user.isActive) {
-      throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
     }
     if (user.isUnderageBlocked) {
       throw new ForbiddenError(
-        'Your account is restricted due to age eligibility (18+ required).',
+        'Accounts under 18 are not eligible to use PurpleFlag.',
         'UNDERAGE_BLOCKED'
       );
     }
-    if (!user.communityRulesAcceptedAt) {
-      throw new BadRequestError(
-        'Please accept the Community Rules before age verification.',
-        'COMMUNITY_RULES_REQUIRED'
-      );
-    }
-    if (!user.media || user.media.length === 0) {
-      throw new BadRequestError(
-        'Please upload your profile photos before age verification.',
-        'MEDIA_REQUIRED'
-      );
+    if (user.isAgeVerified) {
+      throw new ConflictError('Age verification is already approved.', 'ALREADY_VERIFIED');
     }
 
+    const method: KycMethod = input.method ?? 'GOVT_ID';
     const docType: KycDocType = input.docType ?? 'GOVT_ID';
-    const method: KycMethod = input.method ?? 'AGE_ESTIMATION';
-
-    const config = getDiditRuntimeConfig(method);
-    const selfie = await verificationRecordRepository.findLatestByUserIdAndType(input.userId, 'LIVE_SELFIE');
-    const previous = await verificationRecordRepository.findLatestByUserIdAndType(input.userId, 'AGE_ASSURANCE');
-    if (!user.isPhotoVerified || selfie?.status !== 'APPROVED') {
-      throw new ForbiddenError('Complete the live selfie first.', 'SELFIE_REQUIRED');
+    if (!input.imageBase64) {
+      throw new BadRequestError(
+        method === 'GOVT_ID'
+          ? 'Please upload or capture a clear photo of your ID document.'
+          : 'Please capture a clear selfie for your 18+ age check.',
+        'VERIFICATION_IMAGE_REQUIRED'
+      );
     }
-    if (previous?.status === 'APPEALED' || previous?.status === 'APPROVED') {
-      throw new ForbiddenError('Age verification is already under review or approved.', 'AGE_SESSION_BLOCKED');
-    }
-    const session = await defaultDiditProvider.createSession({
-      userId: input.userId,
-      docType,
-      method,
-    });
 
-    const canonical = await verificationRecordRepository.create({
+    const imageBuffer = decodeBase64Selfie(input.imageBase64);
+    const sessionId = `free-${randomUUID()}`;
+
+    if (method === 'AGE_ESTIMATION') {
+      const estimate = await estimateAgeAndLiveness(imageBuffer);
+      const record = await verificationRecordRepository.create({
+        userId: input.userId,
+        type: 'AGE_ASSURANCE',
+        provider: 'local_free',
+        mediaUrls: [],
+        meta: {
+          docType,
+          method,
+          consentAcceptedAt: new Date().toISOString(),
+          ...(estimate.estimatedAge !== undefined
+            ? { estimatedAge: Number(estimate.estimatedAge.toFixed(1)) }
+            : {}),
+          ...(estimate.liveScore !== undefined ? { liveScore: estimate.liveScore } : {}),
+          ...(estimate.realScore !== undefined ? { realScore: estimate.realScore } : {}),
+        },
+        legacySource: 'local_free',
+        legacySourceId: sessionId,
+      });
+
+      if (!estimate.ok) {
+        const reason =
+          estimate.reason ??
+          'We could not confirm your live selfie. Please retry in good lighting.';
+        await verificationRecordRepository.finishAgeAssurance(
+          record.id,
+          'REJECTED',
+          'DECLINED',
+          reason
+        );
+        return {
+          recordId: record.id,
+          sessionId,
+          status: 'REJECTED',
+          provider: 'local_free',
+          docType,
+          method,
+          message: reason,
+        };
+      }
+
+      const estAge = estimate.estimatedAge;
+      if (estAge !== undefined && estAge < 16) {
+        const reason = 'You must be 18 or older to use PurpleFlag.';
+        await verificationRecordRepository.finishAgeAssurance(
+          record.id,
+          'REJECTED',
+          'UNDERAGE_DECLINED',
+          reason
+        );
+        await userRepository.updateById(input.userId, {
+          isAgeVerified: false,
+          isUnderageBlocked: true,
+        });
+        await cache.del('user:profile:' + input.userId);
+        return {
+          recordId: record.id,
+          sessionId,
+          status: 'REJECTED',
+          provider: 'local_free',
+          docType,
+          method,
+          extractedAge: Math.floor(estAge),
+          message: reason,
+        };
+      }
+
+      const profileDobAge = user.dateOfBirth
+        ? computeAgeUtc(new Date(user.dateOfBirth))
+        : null;
+      const profileAdultOk = profileDobAge === null || profileDobAge >= 18;
+
+      if (estAge !== undefined && estAge >= 21 && profileAdultOk) {
+        const now = new Date();
+        await verificationRecordRepository.finishAgeAssurance(
+          record.id,
+          'APPROVED',
+          'APPROVED'
+        );
+        await userRepository.updateById(input.userId, {
+          isAgeVerified: true,
+          ageVerifiedAt: now,
+          ...(user.isPhotoVerified && !user.isOnboardingComplete
+            ? { onboardingStep: 'VERIFIED_COMPLETED' }
+            : {}),
+        });
+        await cache.del('user:profile:' + input.userId);
+        return {
+          recordId: record.id,
+          sessionId,
+          status: 'APPROVED',
+          provider: 'local_free',
+          docType,
+          method,
+          extractedAge: Math.floor(estAge),
+          message: '18+ age check approved.',
+        };
+      }
+
+      return {
+        recordId: record.id,
+        sessionId,
+        status: 'PENDING',
+        provider: 'local_free',
+        docType,
+        method,
+        ...(estAge !== undefined ? { extractedAge: Math.floor(estAge) } : {}),
+        message:
+          'Your age check was submitted for manual review. You can also submit a Government ID for faster review.',
+      };
+    }
+
+    // GOVT_ID: Validate both government-approved document authenticity AND 18+ DOB
+    const ocrResult = await extractDocumentDetailsWithOcr(imageBuffer);
+    const docValidation = ocrResult
+      ? validateGovernmentDocumentText(ocrResult.rawText, docType)
+      : { valid: false, detectedKind: null };
+    const dobResult = ocrResult?.dob ?? null;
+
+    const record = await verificationRecordRepository.create({
       userId: input.userId,
       type: 'AGE_ASSURANCE',
-      provider: 'didit',
+      provider: 'local_free',
       mediaUrls: [],
-      legacySource: 'didit',
-      legacySourceId: session.sessionId,
       meta: {
         docType,
         method,
-        sessionId: session.sessionId,
-        workflowId: config.workflowId,
         consentAcceptedAt: new Date().toISOString(),
+        documentValid: docValidation.valid,
+        ...(docValidation.detectedKind
+          ? { detectedDocumentKind: docValidation.detectedKind }
+          : {}),
+        ...(dobResult
+          ? {
+              extractedDob: dobResult.dobIso,
+              extractedAge: dobResult.age,
+            }
+          : {}),
+        ...(ocrResult
+          ? { ocrPreview: ocrResult.textPreview }
+          : { ocrReadable: false }),
       },
+      legacySource: 'local_free',
+      legacySourceId: sessionId,
     });
 
+    if (!ocrResult || !docValidation.valid) {
+      const reason =
+        'Could not verify a valid government-issued ID. Please upload a clear photo of an official Passport, Driver\'s Licence, or National ID.';
+      await verificationRecordRepository.finishAgeAssurance(
+        record.id,
+        'REJECTED',
+        'DECLINED',
+        reason
+      );
+      return {
+        recordId: record.id,
+        sessionId,
+        status: 'REJECTED',
+        provider: 'local_free',
+        docType,
+        method,
+        message: reason,
+      };
+    }
+
+    if (!dobResult) {
+      const reason =
+        'Could not read your Date of Birth from this document. Please upload a clear photo where your full Date of Birth is visible.';
+      await verificationRecordRepository.finishAgeAssurance(
+        record.id,
+        'REJECTED',
+        'DECLINED',
+        reason
+      );
+      return {
+        recordId: record.id,
+        sessionId,
+        status: 'REJECTED',
+        provider: 'local_free',
+        docType,
+        method,
+        message: reason,
+      };
+    }
+
+    if (dobResult.age < 18) {
+      const reason = 'You must be 18 or older to use PurpleFlag.';
+      await verificationRecordRepository.finishAgeAssurance(
+        record.id,
+        'REJECTED',
+        'UNDERAGE_DECLINED',
+        reason
+      );
+      await userRepository.updateById(input.userId, {
+        isAgeVerified: false,
+        isUnderageBlocked: true,
+      });
+      await cache.del('user:profile:' + input.userId);
+      return {
+        recordId: record.id,
+        sessionId,
+        status: 'REJECTED',
+        provider: 'local_free',
+        docType,
+        method,
+        extractedAge: dobResult.age,
+        extractedDob: dobResult.dobIso,
+        message: reason,
+      };
+    }
+
+    if (user.dateOfBirth) {
+      const profileDobIso = new Date(user.dateOfBirth).toISOString().slice(0, 10);
+      if (dobResult.dobIso !== profileDobIso) {
+        const reason =
+          'The Date of Birth on your ID does not match the Date of Birth on your profile.';
+        await verificationRecordRepository.finishAgeAssurance(
+          record.id,
+          'REJECTED',
+          'DECLINED',
+          reason
+        );
+        return {
+          recordId: record.id,
+          sessionId,
+          status: 'REJECTED',
+          provider: 'local_free',
+          docType,
+          method,
+          extractedAge: dobResult.age,
+          extractedDob: dobResult.dobIso,
+          message: reason,
+        };
+      }
+    }
+
+    const now = new Date();
+    await verificationRecordRepository.finishAgeAssurance(
+      record.id,
+      'APPROVED',
+      'APPROVED'
+    );
+    await userRepository.updateById(input.userId, {
+      isAgeVerified: true,
+      ageVerifiedAt: now,
+      ...(user.isPhotoVerified && !user.isOnboardingComplete
+        ? { onboardingStep: 'VERIFIED_COMPLETED' }
+        : {}),
+    });
+    await cache.del('user:profile:' + input.userId);
+
     return {
-      recordId: canonical.id,
-      sessionId: session.sessionId,
-      url: session.url,
-      status: 'PENDING',
-      provider: 'didit',
+      recordId: record.id,
+      sessionId,
+      status: 'APPROVED',
+      provider: 'local_free',
       docType,
       method,
+      extractedAge: dobResult.age,
+      extractedDob: dobResult.dobIso,
+      message: 'Government ID and 18+ age verified.',
     };
   },
 
-  verifyDiditWebhookSignature(params: {
-    headers: Record<string, string | string[] | undefined>;
-    rawBody?: Buffer | string;
-    parsedBody: Record<string, unknown>;
-  }): void {
-    const webhookSecret =
-      process.env.DIDIT_WEBHOOK_SECRET ?? env.DIDIT_WEBHOOK_SECRET;
-    if (!isConfiguredSecret(webhookSecret)) {
-      throw new ServiceUnavailableError(
-        'Didit webhook secret is not configured',
-        'AGE_VERIFICATION_UNCONFIGURED'
-      );
-    }
-    const primarySecret = webhookSecret!.trim();
-    const prevSecretRaw =
-      process.env.DIDIT_WEBHOOK_SECRET_PREVIOUS ??
-      env.DIDIT_WEBHOOK_SECRET_PREVIOUS;
-    const prevSecret = isConfiguredSecret(prevSecretRaw)
-      ? prevSecretRaw!.trim()
-      : null;
-
-    const getHeader = (name: string): string | undefined => {
-      const val = params.headers[name] ?? params.headers[name.toLowerCase()];
-      return Array.isArray(val) ? val[0] : val;
-    };
-
-    const timestampHeader = getHeader('x-timestamp');
-    if (!timestampHeader) {
-      throw new UnauthorizedError(
-        'Missing X-Timestamp webhook header',
-        'INVALID_WEBHOOK_TIMESTAMP'
-      );
-    }
-    const tsSeconds = Number(timestampHeader);
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    if (!Number.isFinite(tsSeconds) || Math.abs(nowSeconds - tsSeconds) > 300) {
-      throw new UnauthorizedError(
-        'Webhook timestamp is outside the allowed 300-second window',
-        'INVALID_WEBHOOK_TIMESTAMP'
-      );
-    }
-
-    if (params.parsedBody.timestamp !== undefined && Number(params.parsedBody.timestamp) !== tsSeconds) {
-      throw new UnauthorizedError('Mismatched event timestamp', 'INVALID_WEBHOOK_TIMESTAMP');
-    }
-    const sigV2 = getHeader('x-signature-v2');
-    const sigV2Prev = getHeader('x-signature-v2-previous');
-    const sigLegacy = getHeader('x-signature');
-
-    if (sigV2) {
-      const canonical = canonicalizeDiditPayload(params.parsedBody);
-      const expectedPrimary = createHmac('sha256', primarySecret)
-        .update(canonical, 'utf8')
-        .digest('hex');
-      if (safeHexCompare(expectedPrimary, sigV2)) {
-        return;
-      }
-      if (prevSecret && sigV2Prev) {
-        const expectedPrev = createHmac('sha256', prevSecret)
-          .update(canonical, 'utf8')
-          .digest('hex');
-        if (safeHexCompare(expectedPrev, sigV2Prev)) {
-          return;
-        }
-      }
-      throw new UnauthorizedError(
-        'Invalid Didit webhook signature',
-        'INVALID_WEBHOOK_SIGNATURE'
-      );
-    }
-
-    if (sigLegacy && params.rawBody !== undefined) {
-      const rawBuf = Buffer.isBuffer(params.rawBody)
-        ? params.rawBody
-        : Buffer.from(params.rawBody, 'utf8');
-      const expectedLegacy = createHmac('sha256', primarySecret)
-        .update(rawBuf)
-        .digest('hex');
-      if (safeHexCompare(expectedLegacy, sigLegacy)) {
-        return;
-      }
-      throw new UnauthorizedError(
-        'Invalid Didit webhook signature',
-        'INVALID_WEBHOOK_SIGNATURE'
-      );
-    }
-
-    throw new UnauthorizedError(
-      'Missing Didit webhook signature header',
-      'INVALID_WEBHOOK_SIGNATURE'
-    );
+  async listPendingAgeVerifications() {
+    return verificationRecordRepository.listPendingAgeAssurances(50);
   },
 
-  async processDiditWebhook(payload: Record<string, unknown>): Promise<{
-    processed: boolean;
-    deduplicated?: boolean;
-    status?: string;
+  async reviewPendingAgeVerification(
+    recordId: string,
+    input: {
+      decision: 'APPROVED' | 'REJECTED';
+      reviewerNotes?: string;
+      publicReason?: string;
+    }
+  ): Promise<{
+    recordId: string;
+    userId: string;
+    status: 'APPROVED' | 'REJECTED';
+    decision: 'APPROVED' | 'REJECTED';
   }> {
-    const sessionId = payload.session_id;
-    if (typeof sessionId !== 'string' || !sessionId || typeof payload.status !== 'string') {
-      throw new BadRequestError('Invalid Didit event.', 'INVALID_WEBHOOK_PAYLOAD');
+    const existing = await verificationRecordRepository.findById(recordId);
+    if (!existing || existing.type !== 'AGE_ASSURANCE') {
+      throw new NotFoundError('Verification record not found', 'VERIFICATION_NOT_FOUND');
     }
-    if (payload.webhook_type && payload.webhook_type !== 'status.updated') return { processed: false };
-    const record = await verificationRecordRepository.findByLegacySource('didit', sessionId);
-    const method = record?.meta?.method;
-    if (!record || record.provider !== 'didit' || record.type !== 'AGE_ASSURANCE' ||
-        !record.meta?.consentAcceptedAt || record.userId !== payload.vendor_data ||
-        (method !== 'AGE_ESTIMATION' && method !== 'GOVT_ID') ||
-        !record.meta.workflowId || record.meta.workflowId !== payload.workflow_id) {
-      throw new BadRequestError('Unknown or mismatched Didit session.', 'INVALID_WEBHOOK_SESSION');
+    const latest = await verificationRecordRepository.findLatestByUserIdAndType(
+      existing.userId,
+      'AGE_ASSURANCE'
+    );
+    if (latest?.id !== recordId || existing.status !== 'PENDING') {
+      throw new ConflictError('This verification is no longer pending.', 'VERIFICATION_CLOSED');
     }
-    const userId = record.userId;
-    const latest = await verificationRecordRepository.findLatestByUserIdAndType(userId, 'AGE_ASSURANCE');
-    if (latest?.id !== record.id || latest.appeal) return { processed: false };
-    const user = await userRepository.findById(userId);
-    if (!user?.isActive) return { processed: false };
 
-    const terminal = ['Approved', 'Declined', 'Abandoned', 'Expired'].includes(payload.status);
-    if (!terminal) return { processed: true, status: latest.status };
-    let deduplicated = true;
-    if (latest.status === 'PENDING') {
-      const config = getDiditRuntimeConfig(method);
-      // Re-read the authoritative session. Notifications can arrive out of order,
-      // or without a decision, and are never themselves proof of age.
-      const response = await fetch(
-        config.baseUrl + '/v3/session/' + encodeURIComponent(sessionId) + '/decision/',
-        { headers: { 'x-api-key': config.apiKey }, redirect: 'error', signal: AbortSignal.timeout(10000) }
-      );
-      if (!response.ok) throw new ServiceUnavailableError('Didit decision unavailable.', 'DIDIT_RETRY');
-      const decision = await response.json() as Record<string, unknown>;
-      if ((env.isProduction && decision.environment !== 'live') ||
-          decision.session_id !== sessionId || decision.workflow_id !== record.meta.workflowId ||
-          decision.vendor_data !== userId || decision.status !== payload.status) {
-        throw new ServiceUnavailableError('Didit decision has not matched the notification.', 'DIDIT_RETRY');
+    const updated = await verificationRecordRepository.resolvePendingAgeAssurance(
+      recordId,
+      input.decision,
+      input.reviewerNotes,
+      input.decision === 'REJECTED'
+        ? input.publicReason ?? 'Your age verification could not be approved. Please retry with a clear ID.'
+        : undefined
+    );
+    if (!updated) {
+      throw new ConflictError('This verification is no longer pending.', 'VERIFICATION_CLOSED');
+    }
+
+    const user = await userRepository.findById(existing.userId);
+    if (user) {
+      if (input.decision === 'APPROVED') {
+        const now = new Date();
+        await userRepository.updateById(user.id, {
+          isAgeVerified: true,
+          ageVerifiedAt: now,
+          ...(user.isPhotoVerified && !user.isOnboardingComplete
+            ? { onboardingStep: 'VERIFIED_COMPLETED' }
+            : {}),
+        });
+      } else {
+        await userRepository.updateById(user.id, {
+          isAgeVerified: false,
+        });
       }
-      const age = extractAgeFromDecision(decision, method);
-      const underage = age !== null && age < 18;
-      const approved = payload.status === 'Approved' && age !== null && !underage;
-      const reason = underage ? 'You must be 18 or older to use MeetNow.'
-        : payload.status === 'Approved' ? 'Age could not be confirmed. Please retry with government ID.'
-        : extractSafeDeclineReason({ status: payload.status, decision });
-      deduplicated = !(await verificationRecordRepository.finishDidit(
-        record.id, approved ? 'APPROVED' : 'REJECTED',
-        underage ? 'UNDERAGE_DECLINED' : approved ? 'APPROVED' : 'DECLINED',
-        approved ? undefined : reason
-      ));
+      await cache.del('user:profile:' + user.id);
     }
 
-    const current = await verificationRecordRepository.findLatestByUserIdAndType(userId, 'AGE_ASSURANCE');
-    if (current?.id !== record.id || current.appeal ||
-        (current.status !== 'APPROVED' && current.status !== 'REJECTED')) return { processed: false };
-    const blocked = current.decision === 'UNDERAGE_DECLINED';
-    const approved = current.status === 'APPROVED' && !user.isUnderageBlocked;
-    if (user.isAgeVerified !== approved || (blocked && !user.isUnderageBlocked)) {
-      const updated = await userRepository.updateById(userId, {
-        isAgeVerified: approved,
-        ...(blocked ? { isUnderageBlocked: true } : {}),
-        ...(approved && current.reviewedAt ? { ageVerifiedAt: current.reviewedAt } : {}),
-        ...(approved && user.isPhotoVerified && !user.isOnboardingComplete
-          ? { onboardingStep: 'VERIFIED_COMPLETED' } : {}),
-      });
-      if (!updated) throw new ServiceUnavailableError('Verification update incomplete.', 'DIDIT_RETRY');
-    }
-    await cache.del('user:profile:' + userId);
-    return { processed: true, deduplicated, status: blocked ? 'UNDERAGE_BLOCKED' : current.status };
+    return {
+      recordId: updated.id,
+      userId: updated.userId,
+      status: input.decision,
+      decision: input.decision,
+    };
   },
 
   async submitKyc(userId: string, docType: KycDocType): Promise<KycRecord> {
@@ -522,38 +629,71 @@ export const kycVerificationService = {
         outcome.result
       );
     }
-    if (mappedStatus === 'APPROVED') {
-      await userRepository.updateById(userId, {
-        isAgeVerified: true,
-        ageVerifiedAt: outcome.reviewedAt,
-      });
-    }
 
-    if (!isDatabaseEnabled()) {
-      const record: KycRecord = {
-        id: randomUUID(),
-        userId,
-        docType,
-        result: outcome.result,
-        reviewedAt: outcome.reviewedAt,
-      };
-      kycRecordsMemory.set(userId, record);
-      return record;
-    }
+    await userRepository.updateById(userId, {
+      isAgeVerified: outcome.result === 'VERIFIED',
+      ...(outcome.result === 'VERIFIED' ? { ageVerifiedAt: outcome.reviewedAt } : {}),
+    });
+    await cache.del('user:profile:' + userId);
 
-    const created = await KycVerificationModel.create({
+    const record: KycRecord = {
+      id: canonical.id,
       userId,
       docType,
       result: outcome.result,
       reviewedAt: outcome.reviewedAt,
-    });
+    };
+    if (isDatabaseEnabled()) {
+      await KycVerificationModel.create({
+        userId,
+        docType,
+        result: outcome.result,
+        reviewedAt: outcome.reviewedAt,
+      });
+    } else {
+      kycRecordsMemory.set(userId, record);
+    }
+
+    return record;
+  },
+
+  async getLatestByUserId(userId: string): Promise<KycRecord | null> {
+    const latest = await verificationRecordRepository.findLatestByUserIdAndType(
+      userId,
+      'AGE_ASSURANCE'
+    );
+    if (latest) {
+      const mappedResult: KycResult =
+        latest.status === 'APPROVED'
+          ? 'VERIFIED'
+          : latest.status === 'REJECTED'
+            ? 'REJECTED'
+            : 'PENDING';
+      return {
+        id: latest.id,
+        userId: latest.userId,
+        docType: (latest.meta?.docType as KycDocType) ?? 'GOVT_ID',
+        result: mappedResult,
+        reviewedAt: latest.reviewedAt ?? latest.submittedAt,
+        ...(latest.legacySourceId ? { sessionId: latest.legacySourceId } : {}),
+      };
+    }
+
+    if (!isDatabaseEnabled()) {
+      return kycRecordsMemory.get(userId) ?? null;
+    }
+
+    const doc = await KycVerificationModel.findOne({ userId })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (!doc) return null;
 
     return {
-      id: created._id.toString(),
-      userId: created.userId,
-      docType: created.docType as KycDocType,
-      result: created.result as KycResult,
-      reviewedAt: created.reviewedAt,
+      id: doc._id.toString(),
+      userId: doc.userId,
+      docType: doc.docType as KycDocType,
+      result: doc.result as KycResult,
+      reviewedAt: doc.reviewedAt,
     };
   },
 };

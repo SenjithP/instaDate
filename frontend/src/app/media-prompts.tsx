@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,7 @@ import { colors } from '../theme/tokens';
 import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function MediaPromptsRoute() {
+  const { review } = useLocalSearchParams<{ review?: string }>();
   const {
     user,
     isAuthenticated,
@@ -45,7 +46,7 @@ export default function MediaPromptsRoute() {
     return <Redirect href="/community-rules" />;
   }
 
-  if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
+  if (review !== '1' && (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED')) {
     return <Redirect href={user?.isAgeVerified ? '/verified' : '/age-assurance'} />;
   }
 

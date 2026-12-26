@@ -35,7 +35,7 @@ class TwilioPhoneProvider implements PhoneOtpProvider {
       },
       body: new URLSearchParams({
         To: phoneE164,
-        Body: `Your MeetNow verification code is ${code}. It expires in 5 minutes.`,
+        Body: `Your PurpleFlag verification code is ${code}. It expires in 5 minutes.`,
         MessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID,
       }),
       signal: AbortSignal.timeout(8000),

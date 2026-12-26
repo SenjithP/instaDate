@@ -115,7 +115,7 @@ export function LocationUnavailableScreen({
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>No new-person discovery is active</Text>
           <Text style={styles.infoBody}>
-            MeetNow pauses Explore and Go Live whenever precise GPS is denied,
+            PurpleFlag pauses Explore and Go Live whenever precise GPS is denied,
             stale (&gt;3 min), or inaccurate (&gt;150 m). Your existing matches
             and chats remain completely available.
           </Text>

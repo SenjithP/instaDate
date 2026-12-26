@@ -183,21 +183,7 @@ export function ProfileSetupScreen({
           { paddingTop: insets.top + 10, paddingHorizontal: horizontalPadding },
         ]}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => {
-            if (onBack) {
-              onBack();
-            } else {
-              void logout();
-            }
-          }}
-          disabled={isSubmitting || isLoggingOut}
-          style={styles.topNavButton}
-        >
-          <Text style={styles.topNavText}>Back</Text>
-        </Pressable>
+        <View />
 
         <Pressable
           accessibilityRole="button"

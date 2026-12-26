@@ -24,8 +24,6 @@ import { createSafetyRouter } from '../modules/safety/safety.routes.js';
 import { createSettingsRouter } from '../modules/settings/settings.routes.js';
 import { createSosRouter } from '../modules/sos/sos.routes.js';
 import { createSupportRouter } from '../modules/support/support.routes.js';
-import { profileController } from '../modules/profile/profile.controller.js';
-import { asyncHandler } from '../utils/asyncHandler.js';
 
 export function createApiV1Router(): Router {
   const router = Router();
@@ -33,7 +31,6 @@ export function createApiV1Router(): Router {
 
   router.use(generalLimiter);
   router.use('/auth', createAuthRouter());
-  router.post('/webhooks/didit', asyncHandler(profileController.handleDiditWebhook));
   router.use('/profile', createProfileRouter());
   router.use('/emergency-contact', createEmergencyContactRouter());
   router.use('/discovery', createDiscoveryRouter());

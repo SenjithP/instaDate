@@ -109,7 +109,7 @@ export default function ExportDataRoute() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `meetnow-export-${exportStatus.exportId}.json`;
+        link.download = `purpleflag-export-${exportStatus.exportId}.json`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -117,7 +117,7 @@ export default function ExportDataRoute() {
       } else if (Platform.OS !== 'web') {
         const cacheDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
         if (cacheDir) {
-          const fileUri = `${cacheDir}meetnow-export-${exportStatus.exportId}.json`;
+          const fileUri = `${cacheDir}purpleflag-export-${exportStatus.exportId}.json`;
           try {
             await FileSystem.writeAsStringAsync(fileUri, formatted, {
               encoding: FileSystem.EncodingType.UTF8,
@@ -126,12 +126,12 @@ export default function ExportDataRoute() {
             if (canShare) {
               await Sharing.shareAsync(fileUri, {
                 mimeType: 'application/json',
-                dialogTitle: `MeetNow Data Export (${exportStatus.exportId})`,
+                dialogTitle: `PurpleFlag Data Export (${exportStatus.exportId})`,
                 UTI: 'public.json',
               });
             } else {
               await Share.share({
-                title: `MeetNow Data Export (${exportStatus.exportId})`,
+                title: `PurpleFlag Data Export (${exportStatus.exportId})`,
                 url: fileUri,
                 message: formatted,
               });
@@ -141,7 +141,7 @@ export default function ExportDataRoute() {
           }
         } else {
           await Share.share({
-            title: `MeetNow Data Export (${exportStatus.exportId})`,
+            title: `PurpleFlag Data Export (${exportStatus.exportId})`,
             message: formatted,
           });
         }

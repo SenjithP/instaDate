@@ -1,8 +1,10 @@
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +21,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
+import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import {
   LiveCameraViewfinder,
   type LiveCameraHandle,
@@ -277,7 +280,7 @@ export function PhotoVerificationScreen({
               </Text>
               <Text style={styles.successBody} maxFontSizeMultiplier={1.2}>
                 Your live pose matched your profile photos. You now have a
-                verified badge on MeetNow.
+                verified badge on PurpleFlag.
               </Text>
             </View>
           ) : (

@@ -7,7 +7,7 @@ import { colors } from '../theme/tokens';
 import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function AgeAssuranceRoute() {
-  const params = useLocalSearchParams<{ method?: string }>();
+  const params = useLocalSearchParams<{ method?: string; review?: string }>();
   const {
     user,
     isAuthenticated,
@@ -15,6 +15,7 @@ export default function AgeAssuranceRoute() {
     isOnboardingComplete,
     onboardingStep,
     isLoading,
+    refreshProfile,
   } = useAuth();
 
   if (isLoading) {
@@ -45,14 +46,20 @@ export default function AgeAssuranceRoute() {
     return <Redirect href={params.method === 'GOVT_ID' ? '/camera-permission?method=GOVT_ID' : '/camera-permission'} />;
   }
 
-  if (isPhotoVerified && user?.isAgeVerified) {
+  if (params.review !== '1' && isPhotoVerified && user?.isAgeVerified) {
     return <Redirect href="/verified" />;
   }
 
   return (
     <AgeAssuranceScreen
-      initialMethod={params.method === 'GOVT_ID' ? 'GOVT_ID' : 'AGE_ESTIMATION'}
-      onSessionStarted={() => router.replace('/verification-status')}
+      onSessionStarted={async (result) => {
+        if (result?.status === 'APPROVED') {
+          await refreshProfile();
+          router.replace('/verified');
+          return;
+        }
+        router.replace('/verification-status');
+      }}
     />
   );
 }

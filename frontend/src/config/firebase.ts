@@ -95,9 +95,12 @@ export async function signInWithNativeGoogleFirebase(): Promise<string> {
   }
 
   const response = await GoogleSignin.signIn();
+  if ((response as { type?: string }).type === 'cancelled') {
+    throw new Error('GOOGLE_SIGN_IN_CANCELLED');
+  }
   const googleIdToken = response.data?.idToken;
   if (!googleIdToken) {
-    throw new Error('No Google ID token returned from account picker');
+    throw new Error('GOOGLE_SIGN_IN_CANCELLED');
   }
 
   const auth = getFirebaseAuthInstance();

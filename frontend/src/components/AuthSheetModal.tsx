@@ -444,7 +444,7 @@ function GoogleOAuthSection({
       return (
         <>
           <Text style={styles.googleSubtitle}>
-            Pick a Google account from your phone to create or access your MeetNow profile.
+            Pick a Google account from your phone to create or access your PurpleFlag profile.
           </Text>
           <View style={styles.googleInfoPill}>
             <Text style={styles.googleInfoText}>

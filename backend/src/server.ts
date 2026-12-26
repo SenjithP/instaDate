@@ -47,6 +47,10 @@ export function createApp() {
     express.json({ limit: '6mb' })
   );
   app.use(
+    '/api/v1/profile/kyc/session',
+    express.json({ limit: '6mb' })
+  );
+  app.use(
     express.json({
       limit: '100kb',
       verify: (req, _res, buf) => {

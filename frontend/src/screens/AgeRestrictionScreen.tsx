@@ -40,7 +40,7 @@ export function AgeRestrictionScreen({
         <View style={styles.card}>
           <Text style={styles.title}>Age Restriction</Text>
           <Text style={styles.message}>
-            MeetNow is a dating platform exclusively for adults aged 18 and over.
+            PurpleFlag is a dating platform exclusively for adults aged 18 and over.
           </Text>
           <Text style={styles.detail}>
             Your date of birth indicates you are not yet eligible to use our services.

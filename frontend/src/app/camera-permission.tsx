@@ -7,7 +7,7 @@ import { colors } from '../theme/tokens';
 import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function CameraPermissionRoute() {
-  const { method } = useLocalSearchParams<{ method?: string }>();
+  const { method, review } = useLocalSearchParams<{ method?: string; review?: string }>();
   const ageRoute = method === 'GOVT_ID' ? '/age-assurance?method=GOVT_ID' : '/age-assurance';
   const {
     user,
@@ -46,17 +46,17 @@ export default function CameraPermissionRoute() {
     return <Redirect href="/community-rules" />;
   }
 
-  if (isPhotoVerified && user?.isAgeVerified) {
+  if (review !== '1' && isPhotoVerified && user?.isAgeVerified) {
     return <Redirect href="/verified" />;
   }
 
-  if (isPhotoVerified) {
+  if (review !== '1' && isPhotoVerified) {
     return <Redirect href={ageRoute} />;
   }
 
   return (
     <CameraPermissionScreen
-      onBack={() => router.replace('/media-prompts')}
+      onBack={() => router.replace('/media-prompts?review=1')}
       onPermissionGranted={() => router.replace(method === 'GOVT_ID' ? '/photo-verification?method=GOVT_ID' : '/photo-verification')}
     />
   );

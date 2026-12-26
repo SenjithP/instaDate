@@ -98,11 +98,13 @@ export interface VerificationStatusResponse {
 export interface KycSessionResponse {
   recordId: string;
   sessionId: string;
-  url: string;
-  status: 'PENDING';
-  provider: 'didit';
+  status: 'APPROVED' | 'PENDING' | 'REJECTED';
+  provider: 'local_free';
   docType: 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
   method: 'AGE_ESTIMATION' | 'GOVT_ID';
+  extractedAge?: number;
+  extractedDob?: string;
+  message?: string;
 }
 
 export interface AppealSubmitResponse {
@@ -526,6 +528,7 @@ export const authApi = {
   async createAgeVerificationSession(input: {
     docType?: 'DRIVING_LICENCE' | 'PASSPORT' | 'GOVT_ID';
     method?: 'AGE_ESTIMATION' | 'GOVT_ID';
+    imageBase64?: string;
     consentAccepted: true;
     callbackUrl?: string;
   }): Promise<KycSessionResponse> {
@@ -588,8 +591,8 @@ export const authApi = {
   },
 
   async updateRelationshipPreferences(input: {
-    relationshipStructure: RelationshipStructureOption;
-    reciprocalPreferences: RelationshipStructureOption[];
+    relationshipStructure?: RelationshipStructureOption | null;
+    reciprocalPreferences?: RelationshipStructureOption[];
   }): Promise<{ user: UserProfile }> {
     return apiRequest<{ user: UserProfile }>(
       '/api/v1/profile/relationship-preferences',

@@ -55,7 +55,7 @@ class MockEmailProvider implements EmailOtpProvider {
     if (env.NODE_ENV !== 'production') {
       localTestMailbox.push({
         to: email,
-        subject: 'Reset your MeetNow password',
+        subject: 'Reset your PurpleFlag password',
         resetUrl,
         createdAt: new Date(),
       });
@@ -90,13 +90,13 @@ class MockEmailProvider implements EmailOtpProvider {
 
 function buildOtpEmailText(code: string): string {
   return [
-    'MeetNow - Meet. Match. Maybe more.',
+    'PurpleFlag - Meet. Match. Maybe more.',
     '',
     'Hi there,',
     '',
-    `Your MeetNow verification code is: ${code}`,
+    `Your PurpleFlag verification code is: ${code}`,
     '',
-    'Enter this 6-digit code in the MeetNow app to sign in. This code expires in 5 minutes.',
+    'Enter this 6-digit code in the PurpleFlag app to sign in. This code expires in 5 minutes.',
     '',
     'If you did not request this code, you can safely ignore this email.',
   ].join('\n');
@@ -108,11 +108,11 @@ function buildOtpEmailHtml(code: string): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Your MeetNow Verification Code</title>
+  <title>Your PurpleFlag Verification Code</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F5EEFF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#2A104D;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    Your MeetNow verification code is ${code}. It expires in 5 minutes.
+    Your PurpleFlag verification code is ${code}. It expires in 5 minutes.
   </div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F5EEFF;padding:32px 16px;">
     <tr>
@@ -120,7 +120,7 @@ function buildOtpEmailHtml(code: string): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#FFFFFF;border-radius:24px;border:1px solid #E5D4FF;overflow:hidden;">
           <tr>
             <td align="center" style="background:linear-gradient(135deg,#7E36E8 0%,#4B168A 100%);background-color:#5E1CA8;padding:28px 24px;">
-              <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#FFFFFF;">MeetNow</div>
+              <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#FFFFFF;">PurpleFlag</div>
               <div style="margin-top:6px;font-size:13px;color:#EAD9FF;">Meet. Match. Maybe more.</div>
             </td>
           </tr>
@@ -130,7 +130,7 @@ function buildOtpEmailHtml(code: string): string {
                 Verify your email address
               </h1>
               <p style="margin:0 0 22px 0;font-size:14px;line-height:21px;color:#5A348A;text-align:center;">
-                Use the 6-digit verification code below to finish signing in to your MeetNow account.
+                Use the 6-digit verification code below to finish signing in to your PurpleFlag account.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
@@ -161,13 +161,13 @@ function buildOtpEmailHtml(code: string): string {
 
 function buildPasswordResetText(code: string): string {
   return [
-    'MeetNow - Meet. Match. Maybe more.',
+    'PurpleFlag - Meet. Match. Maybe more.',
     '',
     'Hi there,',
     '',
-    `Your MeetNow password reset code is: ${code}`,
+    `Your PurpleFlag password reset code is: ${code}`,
     '',
-    'Enter this 6-digit code in the MeetNow app to reset your password. This code expires in 5 minutes.',
+    'Enter this 6-digit code in the PurpleFlag app to reset your password. This code expires in 5 minutes.',
     '',
     'If you did not request a password reset, you can safely ignore this email.',
   ].join('\n');
@@ -179,11 +179,11 @@ function buildPasswordResetHtml(code: string): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Reset Your MeetNow Password</title>
+  <title>Reset Your PurpleFlag Password</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F5EEFF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#2A104D;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    Your MeetNow password reset code is ${code}. It expires in 5 minutes.
+    Your PurpleFlag password reset code is ${code}. It expires in 5 minutes.
   </div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F5EEFF;padding:32px 16px;">
     <tr>
@@ -191,7 +191,7 @@ function buildPasswordResetHtml(code: string): string {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;background-color:#FFFFFF;border-radius:24px;border:1px solid #E5D4FF;overflow:hidden;">
           <tr>
             <td align="center" style="background:linear-gradient(135deg,#7E36E8 0%,#4B168A 100%);background-color:#5E1CA8;padding:28px 24px;">
-              <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#FFFFFF;">MeetNow</div>
+              <div style="font-size:28px;font-weight:800;letter-spacing:-0.5px;color:#FFFFFF;">PurpleFlag</div>
               <div style="margin-top:6px;font-size:13px;color:#EAD9FF;">Meet. Match. Maybe more.</div>
             </td>
           </tr>
@@ -201,7 +201,7 @@ function buildPasswordResetHtml(code: string): string {
                 Reset your password
               </h1>
               <p style="margin:0 0 22px 0;font-size:14px;line-height:21px;color:#5A348A;text-align:center;">
-                Use the 6-digit verification code below to set a new password for your MeetNow account.
+                Use the 6-digit verification code below to set a new password for your PurpleFlag account.
               </p>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
@@ -257,7 +257,7 @@ class SmtpEmailProvider implements EmailOtpProvider {
         from: env.SMTP_FROM || env.SMTP_USER,
         replyTo: env.SMTP_USER,
         to: email,
-        subject: `${code} is your MeetNow verification code`,
+        subject: `${code} is your PurpleFlag verification code`,
         text: buildOtpEmailText(code),
         html: buildOtpEmailHtml(code),
       });
@@ -283,7 +283,7 @@ class SmtpEmailProvider implements EmailOtpProvider {
         from: env.SMTP_FROM || env.SMTP_USER,
         replyTo: env.SMTP_USER,
         to: email,
-        subject: `${code} is your MeetNow password reset code`,
+        subject: `${code} is your PurpleFlag password reset code`,
         text: buildPasswordResetText(code),
         html: buildPasswordResetHtml(code),
       });
@@ -309,17 +309,17 @@ class SmtpEmailProvider implements EmailOtpProvider {
         from: env.SMTP_FROM || env.SMTP_USER,
         replyTo: env.SMTP_USER,
         to: email,
-        subject: 'Reset your MeetNow password',
+        subject: 'Reset your PurpleFlag password',
         text: [
-          'MeetNow - Meet. Match. Maybe more.',
+          'PurpleFlag - Meet. Match. Maybe more.',
           '',
-          'We received a request to reset your MeetNow password.',
+          'We received a request to reset your PurpleFlag password.',
           `Open this secure link to set a new password: ${resetUrl}`,
           '',
           'This link expires soon and can only be used once.',
           'If you did not request a password reset, you can safely ignore this email.',
         ].join('\n'),
-        html: `<p>We received a request to reset your MeetNow password.</p><p><a href="${resetUrl}">Reset your password</a></p><p>This link expires soon and can only be used once.</p>`,
+        html: `<p>We received a request to reset your PurpleFlag password.</p><p><a href="${resetUrl}">Reset your password</a></p><p>This link expires soon and can only be used once.</p>`,
       });
     } catch (err) {
       logger.error({ err, email }, 'SMTP password reset link delivery failed');
@@ -353,13 +353,13 @@ class SmtpEmailProvider implements EmailOtpProvider {
     }
 
     try {
-      const noteLine = input.note ? `\nNote from MeetNow Support: ${input.note}\n` : '';
+      const noteLine = input.note ? `\nNote from PurpleFlag Support: ${input.note}\n` : '';
       await this.transporter.sendMail({
         from: env.SMTP_FROM || env.SMTP_USER,
         replyTo: env.SMTP_USER,
         to: input.to,
         subject: `Support Ticket #${input.ticketId} updated: ${input.status}`,
-        text: `Your MeetNow support request (${input.category}) is now ${input.status}.${noteLine}\nYou can view your ticket status anytime in the MeetNow app.`,
+        text: `Your PurpleFlag support request (${input.category}) is now ${input.status}.${noteLine}\nYou can view your ticket status anytime in the PurpleFlag app.`,
       });
     } catch (err) {
       logger.error({ err, email: input.to, ticketId: input.ticketId }, 'SMTP support update email failed');

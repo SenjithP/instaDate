@@ -45,8 +45,9 @@ import { colors, fonts, layout } from '../theme/tokens';
 
 const CHARACTERS_IMAGE = require('../../assets/images/characters.png');
 const CHARACTERS_PEEK_IMAGE = require('../../assets/images/characters_peek.png');
+const BRAND_LOGO_IMAGE = require('../../assets/logo.png');
 const CHARACTERS_ASPECT_RATIO = 1400 / 958;
-const BRAND_LETTERS = ['M', 'e', 'e', 't', 'N', 'o', 'w'] as const;
+const BRAND_LETTERS = ['P', 'u', 'r', 'p', 'l', 'e', 'F', 'l', 'a', 'g'] as const;
 
 export interface WelcomeScreenProps {
   nativeLogin?: React.ReactNode;
@@ -74,35 +75,6 @@ export function WelcomeScreen({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
-  const [selectedProvider, setSelectedProvider] = useState<'google' | 'email' | 'phone' | 'whatsapp' | null>(null);
-  const [selectionPrompt, setSelectionPrompt] = useState<string | null>(null);
-
-  const handleSelectProvider = (provider: 'google' | 'email' | 'phone' | 'whatsapp') => {
-    setSelectedProvider(provider);
-    setSelectionPrompt(null);
-  };
-
-  const handleChooseSignIn = () => {
-    if (!selectedProvider) {
-      setSelectionPrompt('Please choose a sign-in option first.');
-      return;
-    }
-    setSelectionPrompt(null);
-    switch (selectedProvider) {
-      case 'google':
-        onContinueWithGoogle?.();
-        break;
-      case 'email':
-        onContinueWithEmail?.();
-        break;
-      case 'phone':
-        onContinueWithPhone?.();
-        break;
-      case 'whatsapp':
-        onContinueWithWhatsApp?.();
-        break;
-    }
-  };
 
   const floatY = useSharedValue(0);
   const peekOpacity = useSharedValue(0);
@@ -230,86 +202,29 @@ export function WelcomeScreen({
           entering={reducedMotion ? undefined : FadeInDown.duration(420).easing(Easing.out(Easing.cubic))}
           style={[styles.header, { paddingHorizontal: buttonSidePadding }]}
         >
-          {/* Navigation: Back / Exit / Help */}
-          <View style={styles.navRow}>
-            <Pressable
-              onPress={onPressBack}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              style={styles.navButton}
-            >
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M19 12H5M12 19l-7-7 7-7"
-                  stroke={colors.brandPrimary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-            </Pressable>
-            <View style={styles.navSpacer} />
-            <Pressable
-              onPress={onPressExit}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Exit"
-              style={styles.navButton}
-            >
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                <Path
-                  d="M18 6L6 18M6 6l12 12"
-                  stroke={colors.textSecondary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>
-            </Pressable>
-            <View style={styles.navSpacer} />
-            <Pressable
-              onPress={onPressHelp}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Help"
-              style={styles.navButton}
-            >
-              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-                <Circle cx="12" cy="12" r="10" stroke={colors.brandPrimary} strokeWidth={2} />
-                <Path
-                  d="M12 16v-4M12 8h.01"
-                  stroke={colors.brandPrimary}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                />
-              </Svg>
-            </Pressable>
-          </View>
           <View style={styles.titleRow}>
+            <Image
+              source={BRAND_LOGO_IMAGE}
+              style={styles.brandLogo}
+              resizeMode="contain"
+              accessibilityLabel="PurpleFlag logo"
+            />
             <Text
               style={[
                 styles.brandTitle,
                 {
-                  fontSize: titleFontSize,
-                  lineHeight: Math.round(titleFontSize * 1.06),
+                  fontSize: Math.min(40, titleFontSize),
+                  lineHeight: Math.round(Math.min(40, titleFontSize) * 1.12),
                 },
               ]}
               maxFontSizeMultiplier={1.2}
             >
               {BRAND_LETTERS.map((letter, idx) => (
-                <Text key={idx} style={{ color: colors.brandStops[idx] }}>
+                <Text key={idx} style={{ color: colors.brandStops[idx % colors.brandStops.length] }}>
                   {letter}
                 </Text>
               ))}
             </Text>
-            <View style={styles.titleSparkle}>
-              <SparkleIcon
-                size={34}
-                color={colors.sparkleDeep}
-                animated
-                delayMs={150}
-              />
-            </View>
           </View>
 
           <Animated.Text
@@ -520,56 +435,40 @@ export function WelcomeScreen({
             <Animated.View entering={reducedMotion ? undefined : FadeInUp.delay(220).duration(360).easing(Easing.out(Easing.cubic))}>
               <AuthButton
                 label="Continue with WhatsApp"
-                icon={<WhatsAppIcon size={28} />}
-                variant={selectedProvider === 'whatsapp' ? 'outlined' : 'elevated'}
-                onPress={() => handleSelectProvider('whatsapp')}
+                icon={<WhatsAppIcon size={24} />}
+                variant="elevated"
+                onPress={onContinueWithWhatsApp}
                 shimmerDelayMs={900}
               />
             </Animated.View>
             <Animated.View entering={reducedMotion ? undefined : FadeInUp.delay(290).duration(360).easing(Easing.out(Easing.cubic))}>
               <AuthButton
                 label="Continue with Google"
-                icon={<GoogleIcon size={25} />}
-                variant={selectedProvider === 'google' ? 'outlined' : 'elevated'}
-                onPress={() => handleSelectProvider('google')}
+                icon={<GoogleIcon size={23} />}
+                variant="elevated"
+                onPress={onContinueWithGoogle}
                 shimmerDelayMs={1150}
               />
             </Animated.View>
             <Animated.View entering={reducedMotion ? undefined : FadeInUp.delay(360).duration(360).easing(Easing.out(Easing.cubic))}>
               <AuthButton
                 label="Continue with Phone"
-                icon={<PhoneIcon size={28} />}
-                variant={selectedProvider === 'phone' ? 'outlined' : 'elevated'}
-                onPress={() => handleSelectProvider('phone')}
+                icon={<PhoneIcon size={23} />}
+                variant="elevated"
+                onPress={onContinueWithPhone}
                 shimmerDelayMs={1275}
               />
             </Animated.View>
             <Animated.View entering={reducedMotion ? undefined : FadeInUp.delay(430).duration(360).easing(Easing.out(Easing.cubic))}>
               <AuthButton
                 label="Continue with Email"
-                icon={<GmailIcon size={29} />}
-                variant={selectedProvider === 'email' ? 'outlined' : 'elevated'}
-                onPress={() => handleSelectProvider('email')}
+                icon={<GmailIcon size={24} />}
+                variant="elevated"
+                onPress={onContinueWithEmail}
                 shimmerDelayMs={1550}
               />
             </Animated.View>
             {nativeLogin}
-            {selectionPrompt ? (
-              <Text style={styles.selectionPromptText} accessibilityRole="alert">
-                {selectionPrompt}
-              </Text>
-            ) : null}
-            <Pressable
-              onPress={handleChooseSignIn}
-              accessibilityRole="button"
-              accessibilityLabel="Choose sign-in"
-              style={({ pressed }) => [
-                styles.chooseSignInButton,
-                pressed && styles.chooseSignInButtonPressed,
-              ]}
-            >
-              <Text style={styles.chooseSignInText}>Choose sign-in</Text>
-            </Pressable>
           </View>
 
           <Animated.View
@@ -623,18 +522,19 @@ const styles = StyleSheet.create({
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+  },
+  brandLogo: {
+    width: 40,
+    height: 40,
   },
   brandTitle: {
     fontFamily: fonts.extraBold,
     color: colors.brandPrimary,
-    letterSpacing: -1.1,
+    letterSpacing: -0.9,
     textAlign: 'center',
-  },
-  titleSparkle: {
-    marginLeft: -3,
-    marginTop: -15,
   },
   tagline: {
     marginTop: 3,
@@ -643,9 +543,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   navRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     marginBottom: 8,
   },
   navSpacer: {

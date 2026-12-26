@@ -9,7 +9,6 @@ import { submitCommunityRulesAcceptance } from '../utils/communityRulesFlow';
 
 interface CommunityRulesScreenProps {
   onBack: () => void;
-  onDecline: () => Promise<void> | void;
   onAccept: () => Promise<void>;
 }
 
@@ -24,20 +23,22 @@ const COMMUNITY_RULES = [
   },
   {
     title: 'Keep First Meetings Public',
-    body: 'Meet in public venues for first dates, tell a trusted contact, and use MeetNow safety check-ins anytime.',
+    body: 'Meet in public venues for first dates, tell a trusted contact, and use PurpleFlag safety check-ins anytime.',
   },
   {
     title: 'Terms & Adult Eligibility (18+)',
-    body: 'You confirm you are at least 18 years old, use your own recent photos, and agree to MeetNow Terms of Service and Privacy Policy.',
+    body: 'You confirm you are at least 18 years old, use your own recent photos, and agree to PurpleFlag Terms of Service and Privacy Policy.',
   },
 ];
 
-export function CommunityRulesScreen({ onBack, onDecline, onAccept }: CommunityRulesScreenProps) {
+export function CommunityRulesScreen({ onBack, onAccept }: CommunityRulesScreenProps) {
   const insets = useSafeAreaInsets();
+  const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const handleAccept = async () => {
+    if (!accepted || submitting) return;
     setFeedback(null);
     setSubmitting(true);
     try {
@@ -53,12 +54,6 @@ export function CommunityRulesScreen({ onBack, onDecline, onAccept }: CommunityR
     }
   };
 
-  const handleDecline = async () => {
-    if (submitting) return;
-    setFeedback('You must accept the Community Rules and Terms before continuing.');
-    await onDecline();
-  };
-
   return (
     <View style={styles.root}>
       <MediaPromptsBackground />
@@ -69,18 +64,9 @@ export function CommunityRulesScreen({ onBack, onDecline, onAccept }: CommunityR
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={onBack}
-          style={styles.backBtn}
-        >
-          <BackArrowIcon />
-        </Pressable>
-
         <Text style={styles.title}>Community Rules</Text>
         <Text style={styles.subtitle}>
-          MeetNow is built for safe, real-world connections. Please review and accept our community standards to continue.
+          PurpleFlag is built for safe, real-world connections. Please review and accept our community standards to continue.
         </Text>
 
         <View style={styles.card}>
@@ -98,21 +84,30 @@ export function CommunityRulesScreen({ onBack, onDecline, onAccept }: CommunityR
           </View>
         ) : null}
 
+        <Pressable
+          onPress={() => setAccepted((prev) => !prev)}
+          style={styles.consentRow}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: accepted }}
+          testID="community-rules-checkbox"
+        >
+          <View style={[styles.checkbox, accepted && styles.checkboxChecked]}>
+            {accepted ? <Text style={styles.checkmark}>✓</Text> : null}
+          </View>
+          <Text style={styles.consentText}>
+            I have read and agree to the Community Rules, 18+ eligibility
+            requirement, Terms of Service, and Privacy Policy.
+          </Text>
+        </Pressable>
+
         <View style={styles.actions}>
           <PrimaryGradientButton
-            label={submitting ? 'Saving...' : 'I Agree & Continue'}
+            label={submitting ? 'Saving...' : 'Continue'}
             onPress={() => void handleAccept()}
-            disabled={submitting}
+            disabled={!accepted || submitting}
             isLoading={submitting}
+            testID="community-rules-continue"
           />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void handleDecline()}
-            disabled={submitting}
-            style={styles.declineBtn}
-          >
-            <Text style={styles.declineText}>Decline</Text>
-          </Pressable>
         </View>
       </ScrollView>
     </View>
@@ -184,18 +179,40 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#B91C1C',
   },
-  actions: {
-    marginTop: 24,
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: 12,
+    marginTop: 18,
   },
-  declineBtn: {
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: 'rgba(15, 23, 42, 0.25)',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    marginTop: 1,
   },
-  declineText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 15,
-    color: colors.textSecondary,
+  checkboxChecked: {
+    backgroundColor: colors.brandPrimary,
+    borderColor: colors.brandPrimary,
+  },
+  checkmark: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  consentText: {
+    flex: 1,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.textPrimary,
+  },
+  actions: {
+    marginTop: 20,
   },
 });

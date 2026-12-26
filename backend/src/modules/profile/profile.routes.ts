@@ -29,12 +29,7 @@ export function createProfileRouter(): Router {
   const router = Router();
   const { authLimiter, verificationLimiter } = createRateLimiters();
 
-  // Webhook & Moderator routes (authenticated by HMAC / Moderator secret rather than user JWT)
-  router.post(
-    '/kyc/webhook/didit',
-    asyncHandler(profileController.handleDiditWebhook)
-  );
-
+  // Moderator routes (authenticated by Moderator secret rather than user JWT)
   const requireModeratorSecret = (
     req: Request,
     _res: Response,
@@ -66,6 +61,19 @@ export function createProfileRouter(): Router {
     requireModeratorSecret,
     validate({ body: appealReviewSchema }),
     asyncHandler(profileController.reviewVerificationAppeal)
+  );
+
+  router.get(
+    '/verification/pending',
+    requireModeratorSecret,
+    asyncHandler(profileController.listPendingVerifications)
+  );
+
+  router.post(
+    '/verification/:recordId/review',
+    requireModeratorSecret,
+    validate({ body: appealReviewSchema }),
+    asyncHandler(profileController.reviewPendingVerification)
   );
 
   router.use(authGuard);

@@ -63,16 +63,17 @@ export function VerifiedScreen({ onEnterApp }: VerifiedScreenProps) {
           You&apos;re verified!
         </Text>
         <Text style={styles.subtitle}>
-          Both your live selfie and 18+ age verification are approved. Your
-          profile now displays a verified badge.
+          Both your live selfie and ID verification are approved. Your profile
+          now displays a verified badge.
         </Text>
 
         <View style={styles.disclaimerCard} testID="verified-safety-disclaimer">
           <Text style={styles.disclaimerTitle}>Safety Reminder</Text>
           <Text style={styles.disclaimerText}>
-            Verification confirms your live selfie and 18+ check, and provides
-            no safety guarantee when meeting people. Always meet in public
-            places and use MeetNow&apos;s Safety Center when planning a meetup.
+            Verification helps confirm that profiles belong to real people, but
+            always stay cautious when meeting someone new. Meet in public
+            places, tell a friend your plans, and use PurpleFlag&apos;s Safety
+            Center anytime you need support.
           </Text>
         </View>
 

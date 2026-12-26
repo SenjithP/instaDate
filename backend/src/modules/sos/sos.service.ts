@@ -329,7 +329,7 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     userName: string;
     liveTrackingUrl: string;
   }): Promise<AlertDeliveryResult> {
-    const body = `MeetNow SOS ALERT: ${params.userName} triggered an emergency alert. Track live location: ${params.liveTrackingUrl}`;
+    const body = `PurpleFlag SOS ALERT: ${params.userName} triggered an emergency alert. Track live location: ${params.liveTrackingUrl}`;
     return this.sendSms(params.toPhone, body);
   }
 
@@ -338,7 +338,7 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     contactName: string;
     userName: string;
   }): Promise<AlertDeliveryResult> {
-    const body = `MeetNow Safety Update: ${params.userName} cancelled their SOS alert and marked themselves safe.`;
+    const body = `PurpleFlag Safety Update: ${params.userName} cancelled their SOS alert and marked themselves safe.`;
     return this.sendSms(params.toPhone, body);
   }
 
@@ -348,7 +348,7 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     userName: string;
     meetupId: string;
   }): Promise<AlertDeliveryResult> {
-    const body = `MeetNow Safety Update: ${params.userName} confirmed they arrived home safely.`;
+    const body = `PurpleFlag Safety Update: ${params.userName} confirmed they arrived home safely.`;
     return this.sendSms(params.toPhone, body);
   }
 
@@ -358,7 +358,7 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     userName: string;
     confirmUrl: string;
   }): Promise<AlertDeliveryResult> {
-    const body = `MeetNow Safety: ${params.userName} added you (${params.contactName}) as a trusted contact. Confirm opt-in to receive safety alerts: ${params.confirmUrl}`;
+    const body = `PurpleFlag Safety: ${params.userName} added you (${params.contactName}) as a trusted contact. Confirm opt-in to receive safety alerts: ${params.confirmUrl}`;
     return this.sendSms(params.toPhone, body);
   }
 
@@ -370,7 +370,7 @@ class TwilioAlertDispatcher implements AlertDispatcher {
     scheduledTime: string;
     shareUrl: string;
   }): Promise<AlertDeliveryResult> {
-    const body = `MeetNow Safety Plan: ${params.userName} shared their date at ${params.spotName} (${params.scheduledTime}). View link: ${params.shareUrl}`;
+    const body = `PurpleFlag Safety Plan: ${params.userName} shared their date at ${params.spotName} (${params.scheduledTime}). View link: ${params.shareUrl}`;
     return this.sendSms(params.toPhone, body);
   }
 }

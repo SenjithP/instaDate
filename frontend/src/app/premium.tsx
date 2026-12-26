@@ -59,7 +59,7 @@ export default function GoPremiumRoute() {
         >
           <BackArrowIcon size={24} color={colors.brandPrimary} />
         </Pressable>
-        <Text style={styles.headerTitle}>MeetNow Access</Text>
+        <Text style={styles.headerTitle}>PurpleFlag Access</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -77,7 +77,7 @@ export default function GoPremiumRoute() {
             Everything Is Included
           </Text>
           <Text style={[styles.subtitle, { fontSize: scaleFont(15, textScale), color: a11y.textSecondary }]}>
-            MeetNow Release 1 has no paywalls, subscriptions, or daily like limits.
+            PurpleFlag Release 1 has no paywalls, subscriptions, or daily like limits.
             All nearby discovery, likes, messaging, and safety features are completely free.
           </Text>
         </View>
@@ -88,7 +88,7 @@ export default function GoPremiumRoute() {
           </Text>
           <Text style={[styles.previewCopy, { fontSize: scaleFont(14, textScale), color: a11y.textSecondary }]}>
             Optional future features may be explored in later research previews. Release 1 never
-            requires payment, purchases, or subscriptions to use MeetNow.
+            requires payment, purchases, or subscriptions to use PurpleFlag.
           </Text>
           <Pressable
             onPress={handleDismiss}

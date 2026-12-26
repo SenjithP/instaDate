@@ -101,20 +101,21 @@ export const profileController = {
       userId: req.auth!.userId,
       docType: req.body.docType,
       method: req.body.method,
+      imageBase64: req.body.imageBase64,
       consentAccepted: req.body.consentAccepted,
     });
     res.status(200).json({ success: true, data: session });
   },
 
-  async handleDiditWebhook(req: Request, res: Response): Promise<void> {
-    const rawReq = req as Request & { rawBody?: Buffer };
-    kycVerificationService.verifyDiditWebhookSignature({
-      headers: req.headers,
-      ...(rawReq.rawBody ? { rawBody: rawReq.rawBody } : {}),
-      parsedBody: (req.body ?? {}) as Record<string, unknown>,
-    });
-    const result = await kycVerificationService.processDiditWebhook(
-      (req.body ?? {}) as Record<string, unknown>
+  async listPendingVerifications(_req: Request, res: Response): Promise<void> {
+    const items = await kycVerificationService.listPendingAgeVerifications();
+    res.status(200).json({ success: true, data: { items } });
+  },
+
+  async reviewPendingVerification(req: Request, res: Response): Promise<void> {
+    const result = await kycVerificationService.reviewPendingAgeVerification(
+      String(req.params.recordId),
+      req.body
     );
     res.status(200).json({ success: true, data: result });
   },
