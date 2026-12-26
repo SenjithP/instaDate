@@ -187,7 +187,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     });
 
     await page.goto('/');
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     expect(meCalls).toBe(1);
 
     // Tokens MUST still be preserved after startup HTTP 503
