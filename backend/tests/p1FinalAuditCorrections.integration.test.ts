@@ -140,7 +140,7 @@ describe('P1-FINAL Independent Audit Corrections (A, B, C, D)', () => {
         safetyService.shareDatePlan(userA.id, {
           matchId: match.id,
           spotName: 'Public Park',
-          scheduledTime: '2026-12-20T18:00:00.000Z',
+          scheduledTime: new Date(Date.now() + (258 * 3600 + 0 * 60) * 1000).toISOString(),
           recipientContactIds: [tcConfirmed.contact.id],
         }),
       (err: any) => err?.code === 'INVALID_SHARE_RECIPIENTS'

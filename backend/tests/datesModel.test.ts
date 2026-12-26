@@ -17,7 +17,7 @@ describe('DatePlan Model Schema', () => {
       proposerId: 'user1',
       status: 'PROPOSED' as DatePlanStatus,
       version: 1,
-      scheduledFor: new Date('2026-12-15T18:00:00Z'),
+      scheduledFor: new Date(Date.now() + (138 * 3600 + 0 * 60) * 1000),
       activity: 'Coffee date',
       venue: {
         provider: 'google_places',

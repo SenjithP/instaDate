@@ -83,7 +83,7 @@ describe('Phase 1 Lost Write Acknowledgements & Same-Match Cross-Plan Conflicts 
       spotName: 'Ack Plan Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-29T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (474 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const orig = datePlanRepository.transitionPlanAtomically;
@@ -120,7 +120,7 @@ describe('Phase 1 Lost Write Acknowledgements & Same-Match Cross-Plan Conflicts 
       spotName: 'Ack Match Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-29T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (475 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const orig = matchesRepository.updateStatus;

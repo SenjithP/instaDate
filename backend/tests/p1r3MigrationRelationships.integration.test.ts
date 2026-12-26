@@ -38,7 +38,7 @@ describe('P1-R3 (1.18) — Migration Relationship Integrity & Recovery (Real Mon
       recipientId: users1[1],
       spotName: 'Historic Cafe',
       spotCategory: 'Cafe',
-      scheduledTime: '2026-12-20T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (258 * 3600 + 0 * 60) * 1000).toISOString(),
       status: 'ACCEPTED',
       createdAt: new Date(),
     });

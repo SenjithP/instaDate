@@ -184,7 +184,7 @@ describe('Phase 1 Final Database Integrity (3 Corrections, isolated MongoDB)', (
       spotName: 'Fault Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1.0,
-      scheduledTime: '2026-12-25T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (378 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origTransition = datesRepository.transitionInviteAtomically;
@@ -224,7 +224,7 @@ describe('Phase 1 Final Database Integrity (3 Corrections, isolated MongoDB)', (
       spotName: 'Commit Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1.0,
-      scheduledTime: '2026-12-26T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (402 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     try {
@@ -257,7 +257,7 @@ describe('Phase 1 Final Database Integrity (3 Corrections, isolated MongoDB)', (
       spotName: 'MatchFail Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1.0,
-      scheduledTime: '2026-12-27T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (426 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origMatchUpdate = matchesRepository.updateStatus;
@@ -288,7 +288,7 @@ describe('Phase 1 Final Database Integrity (3 Corrections, isolated MongoDB)', (
           datesService.respondToInvite(uF, invite3.id, {
             action: 'RESCHEDULE',
             version: 1,
-            scheduledTime: '2026-12-28T18:00:00.000Z',
+            scheduledTime: new Date(Date.now() + (450 * 3600 + 0 * 60) * 1000).toISOString(),
           }),
         /INJECTED_RESCHED_EXCEPTION/
       );

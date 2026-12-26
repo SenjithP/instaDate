@@ -40,7 +40,7 @@ describe('P1-R2 (1.14) — Durable Safety-Link Expiration & Revocation (Real Mon
     const shared = await safetyService.shareDatePlan(owner.id, {
       matchId: match.id,
       spotName: 'Third Wave Coffee',
-      scheduledTime: '2026-12-13T20:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (92 * 3600 + 0 * 60) * 1000).toISOString(),
       recipientContactIds: [tc.contact.id],
     });
     assert.ok(shared.shareId);
@@ -83,7 +83,7 @@ describe('P1-R2 (1.14) — Durable Safety-Link Expiration & Revocation (Real Mon
     const expLink = await safetyService.shareDatePlan(owner.id, {
       matchId: match.id,
       spotName: 'Expired Spot',
-      scheduledTime: '2026-12-13T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (91 * 3600 + 0 * 60) * 1000).toISOString(),
       recipientContactIds: [tc.contact.id],
     });
     await SharedDateLinkModel.updateOne(

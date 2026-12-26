@@ -130,7 +130,7 @@ describe('Phase 1 Final Seven Corrections (isolated MongoDB)', () => {
       spotName: 'Legacy Spot',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-21T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (283 * 3600 + 0 * 60) * 1000).toISOString(),
       status: 'PENDING',
     });
     await assert.rejects(
@@ -160,7 +160,7 @@ describe('Phase 1 Final Seven Corrections (isolated MongoDB)', () => {
         label: 'ACCEPT vs RESCHEDULE',
         actions: [
           { action: 'ACCEPT' },
-          { action: 'RESCHEDULE', scheduledTime: '2026-12-22T20:00:00.000Z' },
+          { action: 'RESCHEDULE', scheduledTime: new Date(Date.now() + (308 * 3600 + 0 * 60) * 1000).toISOString() },
         ],
       },
       {
@@ -170,8 +170,8 @@ describe('Phase 1 Final Seven Corrections (isolated MongoDB)', () => {
       {
         label: 'Competing RESCHEDULE',
         actions: [
-          { action: 'RESCHEDULE', scheduledTime: '2026-12-23T18:00:00.000Z' },
-          { action: 'RESCHEDULE', scheduledTime: '2026-12-23T21:00:00.000Z' },
+          { action: 'RESCHEDULE', scheduledTime: new Date(Date.now() + (330 * 3600 + 0 * 60) * 1000).toISOString() },
+          { action: 'RESCHEDULE', scheduledTime: new Date(Date.now() + (333 * 3600 + 0 * 60) * 1000).toISOString() },
         ],
       },
       {

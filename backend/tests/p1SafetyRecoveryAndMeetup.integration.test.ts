@@ -96,7 +96,7 @@ describe('Phase 1 Recovery Safety Precedence & Durable Meetup Revision Recovery 
       spotName: 'Unmatch Safety Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-31T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (522 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origWrite = datePlanRepository.transitionPlanAtomically;
@@ -141,7 +141,7 @@ describe('Phase 1 Recovery Safety Precedence & Durable Meetup Revision Recovery 
       spotName: 'Block Safety Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-31T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (523 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origWrite = datePlanRepository.transitionPlanAtomically;

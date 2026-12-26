@@ -73,7 +73,7 @@ describe('Phase 1D/1A (1.18) — Real MongoDB Integration & Idempotent Migration
       recipientId: 'u-m2',
       spotName: 'Central Cafe',
       spotCategory: 'Coffee',
-      scheduledTime: '2026-12-15T12:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (132 * 3600 + 0 * 60) * 1000).toISOString(),
       status: 'PENDING',
     });
     await db.collection('meetups').insertOne({

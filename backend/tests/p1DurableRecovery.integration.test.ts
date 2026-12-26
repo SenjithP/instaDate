@@ -93,7 +93,7 @@ describe('Phase 1 Durable Recovery & Legacy Source Conflicts (isolated MongoDB)'
       spotName: 'Durable Plan Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-30T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (498 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origWrite = datePlanRepository.transitionPlanAtomically;
@@ -141,7 +141,7 @@ describe('Phase 1 Durable Recovery & Legacy Source Conflicts (isolated MongoDB)'
       spotName: 'Durable Invite Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-30T19:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (499 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origWrite = datesRepository.transitionInviteAtomically;
@@ -189,7 +189,7 @@ describe('Phase 1 Durable Recovery & Legacy Source Conflicts (isolated MongoDB)'
       spotName: 'Durable Match Cafe',
       spotCategory: 'Cafe',
       distanceKm: 1,
-      scheduledTime: '2026-12-30T20:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (500 * 3600 + 0 * 60) * 1000).toISOString(),
     });
 
     const origWrite = matchesRepository.updateStatus;

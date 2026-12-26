@@ -90,7 +90,7 @@ describe('Phase 1A — Migration & Schema Safeguards', () => {
       recipientId: 'u-2',
       spotName: 'Cafe',
       spotCategory: 'Coffee',
-      scheduledTime: '2026-12-14T10:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (106 * 3600 + 0 * 60) * 1000).toISOString(),
       status: 'PENDING',
     });
     assert.equal(invite.status, 'PROPOSED');
@@ -490,7 +490,7 @@ describe('Phase 1D — Per-Participant Check-Ins, Explicit Date Mode, and 410 Sa
     const shared = await safetyService.shareDatePlan(user.id, {
       matchId: match.id,
       spotName: 'Cafe',
-      scheduledTime: '2026-12-14T18:00:00.000Z',
+      scheduledTime: new Date(Date.now() + (114 * 3600 + 0 * 60) * 1000).toISOString(),
       recipientContactIds: [tc.contact.id],
     });
     const readOk = await safetyService.getShareDatePlan(shared.shareId);
