@@ -421,7 +421,7 @@ Every primary case below is derived directly from `docs/r2/requirements/MeetNow_
 - **TC-R2-BND-008** (`2.132` / Play Together — `BOUNDARY_REMATCH`): One player requests rematch; other declines → Returns to chat; new session never starts without mutual accept
 - **TC-R2-BND-009** (`2.134` / G63 / Neon Air Hockey — `BOUNDARY_SCORE_AUTH`): Player attempts to move opponent paddle or score at 5 goals → Rejects opponent paddle move; ends match once at 5 goals
 - **TC-R2-BND-010** (`2.137` / G64 / Co-op Tower Stack — `RECOVERY_REJOIN`): Disconnect mid-drop in Co-op Tower Stack → Restores last settled block and correct turn owner on rejoin
-- **TC-R2-BND-011** (`2.140` / G65 / Reaction Duel — `BOUNDARY_FALSE_START`): Tap before GO cue or inhuman <80ms / repeat tap → Early tap loses round; repeat taps ignored; void round awards 0 points
+- **TC-R2-BND-011** (`2.140` / G65 / Reaction Duel — `BOUNDARY_FALSE_START`): Tap before GO cue, repeat tap, or missed signal → Early tap loses round; repeat taps ignored; indistinguishable tie replayed; missed signal voids round (0 pts)
 - **TC-R2-BND-012** (`2.142` / G66 / Speed Draw & Guess — `BOUNDARY_SECRET_LEAK`): Inspect guesser socket/REST payload during 20s turn → Secret word is never sent to guesser device; first correct guess counted once
 - **TC-R2-BND-013** (`2.146` / G67 / Pass-the-Canvas — `BOUNDARY_PRIVACY_EXPIRE`): Bottom turn expires or one player declines save to chat → Partial image never revealed on expiry; saved to chat only on mutual agreement
 - **TC-R2-BND-014** (`2.149` / G68 / Four in a Row — `BOUNDARY_POWER_MOVE`): Use Block Column or Remove Piece power twice or on full column → Rejects 2nd power use; full/blocked column rejected without spending turn

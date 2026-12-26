@@ -16,8 +16,12 @@
 
 ---
 
-## 2. External Regression Suite (CI)
+## 2. GitHub Actions CI & External Regression Kit Findings
 
-- On `release-version-1` (and now `release-2-development`), the full backend/frontend/Playwright regression suite is stored in the external verification kit commit `935b62c7d2f3e3b9ae24c73d4f022c045fca4bb0` and executed automatically by `.github/workflows/release-verification.yml`.
-- `.github/workflows/release-verification.yml` has been updated to trigger on `push` and `pull_request` for both `release-version-1` and `release-2-development`.
-- Full automated external regression suite execution is pending the first CI run on `release-2-development`.
+- **Workflow:** `.github/workflows/release-verification.yml` (updated to trigger on `release-version-1` and `release-2-development`, pulling external test kit `935b62c7d2f3e3b9ae24c73d4f022c045fca4bb0`).
+- **CI Runs Observed:**
+  - Run `51967833899` (`24f0786`) and Run `51968469264` (`ec01a4e`): Passed `Build the release before adding test support` and `Check dependency metadata`; failed in `Isolated API checks` (leaving `Client checks` and `Chrome without provider uploads` skipped).
+  - Baseline R1 run `51924813157` (`910531e` on `release-version-1`) also failed for the same reason.
+- **Confirmed Local Root Cause:**
+  - Running `tests/p1FinalDatabaseIntegrity.integration.test.ts` and `tests/p1FinalSevenCorrections.integration.test.ts` from `935b62c7` locally reproduced failures on `2026-12-26`: `BadRequestError: Scheduled date and time must be in the future. (INVALID_SCHEDULED_TIME)` because the pinned `935b62c7` test kit contains hardcoded `2026-12-13` through `2026-12-25` dates that are now in the past.
+- **Required Action:** Update the external verification kit ref beyond `935b62c7` to use dynamic future dates (`Date.now() + ...`) and re-run `.github/workflows/release-verification.yml` to record green `290+` backend, `215+` frontend, and `70+` browser results.

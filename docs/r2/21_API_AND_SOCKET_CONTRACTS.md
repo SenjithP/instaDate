@@ -30,9 +30,9 @@ All REST errors return `{ success: false, error: { code, message } }`:
 | `POST /:sessionId/rematch` | `{ accept: boolean }` | `{ rematchStatus, newSession? }` | Creates new `WAITING` session at score `0` only on mutual accept |
 
 ### Per-Game `moveData` / `answer` Schemas (`make-move` & `answer`)
-- **`G63` Neon Air Hockey:** `{ type: 'PADDLE_UPDATE' | 'GOAL_EVENT', yNorm: number(0..1), seqTs: number }` (server validates own paddle only & puck bounds; first to 5 goals).
+- **`G63` Neon Air Hockey:** `{ type: 'PADDLE_UPDATE', yNorm: number(0..1), seqTs: number }` (client controls own paddle only; **server simulates puck physics, detects goal-line crossings, and scores first to 5**).
 - **`G64` Co-op Tower Stack:** `{ type: 'DROP_BLOCK', dropX: number, clientTick: number }` (server computes overlap/overhang & turn handoff).
-- **`G65` Reaction Duel:** `{ type: 'TAP', tappedAtMs: number }` (server compares against `goAtMs`, rejects `<80ms` / repeat taps, penalizes early tap).
+- **`G65` Reaction Duel:** `{ type: 'TAP', tappedAtMs: number }` (server compares against hidden-delay `GO` cue; early tap loses round, repeat taps ignored, indistinguishable tie replayed, missed signal voids round).
 - **`G66` Speed Draw & Guess:** Artist `{ type: 'STROKE_BATCH', strokes: Stroke[] }` (<=32KB); Guesser `{ type: 'GUESS', text: string(1..60) }` (secret word never in guesser payload).
 - **`G67` Pass-the-Canvas:** `{ type: 'SUBMIT_TOP' | 'SUBMIT_BOTTOM' | 'SAVE_DECISION', strokes?, neckMarks?: [Point, Point], saveToChat?: boolean }` (top hidden until reveal; save only on mutual `true`).
 - **`G68` Four in a Row:** `{ type: 'DROP_PIECE', col: 0..6 } | { type: 'USE_POWER', power: 'REMOVE'|'BLOCK_COL', col: 0..6, row?: 0..5 }` (1 power/match, consumes turn).
@@ -48,8 +48,9 @@ All REST errors return `{ success: false, error: { code, message } }`:
 
 ## 3. Quests & Moderation REST Contracts (`/api/v1/quests`)
 - `GET /` (`?category=DAILY|WEEKLY|MONTHLY|ACHIEVEMENT`), `GET /:id`, `POST /` (create quest).
+- `POST /:id/approve`: `{ section: 'AREA' | 'CLUES', approved: boolean }` — enforces **mutual approval** from both match participants (`2.022` Area agreement & `2.024` Clue review) before quest becomes `ACTIVE`.
 - `POST /:id/review` (`{ decision: 'APPROVED' | 'REJECTED', reason? }`): Moderates user-created clues (`2.024` / `2.031` unsafe clue check).
-- `POST /:id/checkpoint/:checkpointIndex`: `{ verificationMethod: 'QR' | 'GEO' | 'PROMPT', qrToken?: string, lat?: number, lng?: number }` — validates signed QR token or 3 km public-area bounds; idempotent per `(userId, questId, checkpointIndex)`.
+- `POST /:id/checkpoint/:checkpointIndex`: `{ verificationMethod: 'QR' | 'GEO' | 'ACCESSIBLE_CONFIRM', qrToken?: string, lat?: number, lng?: number }` — validates signed QR token, 3 km public-area bounds, or accessible alternative confirmation (`2.026`); idempotent per `(userId, questId, checkpointIndex)`.
 
 ---
 

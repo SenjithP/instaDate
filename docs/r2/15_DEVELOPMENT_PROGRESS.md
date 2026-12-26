@@ -10,7 +10,7 @@
 
 | Phase | Scope | Status | Evidence |
 |---|---|---|---|
-| **Phase 0** | Baseline, 81-story PDFs, 23 planning/architecture/QA deliverables, isolated DB drill, CI config | 🟢 **Ready for CI Closure** | `docs/r2/00..25`, `meetnow-r2-baseline` tag, local `typecheck`/`build`/`tsc` passed, isolated DB restore drill passed; CI regression runs on push |
+| **Phase 0** | Baseline, 81-story PDFs, 23 planning/architecture/QA deliverables, isolated DB drill, CI config | 🟡 **Docs Complete / CI Regression Blocked on Pinned Test Kit** | `docs/r2/00..25`, `meetnow-r2-baseline` tag, local `typecheck`/`build`/`tsc` passed, isolated DB restore drill passed; CI `Isolated API checks` (`51967833899`, `51968469264`) failed due to hardcoded past dates (`2026-12-13..25`) in pinned kit `935b62c7` |
 | **Phase 1** | Fix R2 backend scaffolds (`gameId`, AI provider, in-memory guards, catalog, indexes) | 🟡 **Next** | Tracked in `02_GAP_ANALYSIS.md` & `09_MASTER_DEVELOPMENT_CHECKLIST.md` |
 | **Phase 2** | Play Hub (`2.001–2.004`), Play Together (`2.130–2.132`), Game Recovery (`2.029–2.032`) | ⚪ **Pending** | `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` |
 | **Phase 3** | Quests (`2.021–2.028`) | ⚪ **Pending** | `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` |

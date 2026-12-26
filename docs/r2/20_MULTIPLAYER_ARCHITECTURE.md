@@ -15,3 +15,7 @@ Aligned with `PD-R2-001`..`PD-R2-007` and `22_GAME_RULES_AND_EDGE_CASES.md`.
 - Every client move/action sends `{ sessionId, actionId, expectedSeq, payload }`.
 - Server deduplicates `actionId` in Redis/DB and rejects stale `expectedSeq` with `409 STALE_STATE` + current `game:state_sync` snapshot.
 - Rematch (`2.132`, `2.135`, `2.150`, `2.153`) creates a **fresh** `GameSession` at round 1 / score 0 **only after both players accept**.
+
+## 3. Fairness & Anti-Cheat
+- `G65 Reaction Duel`: Server issues green cue + `GO` text at a randomized hidden delay and compares elapsed time from the actual cue; early tap before `GO` loses the round, repeat taps are ignored, indistinguishable ties are replayed, and missed/uncomparable signals void the round (0 points).
+- `G63 Neon Air Hockey` / `G64 Co-op Tower Stack`: Server is authoritative for puck physics, goal detection (first to 5), paddle bounds, and tower block overlap/collapse.
