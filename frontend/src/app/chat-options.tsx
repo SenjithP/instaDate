@@ -387,7 +387,7 @@ export default function ChatOptionsRoute() {
               testID="chat-options-mute-switch"
               value={isMuted}
               onValueChange={() => void handleMuteToggle()}
-              disabled={loadingMute}
+              disabled={loadingMute || !matchVerified}
               trackColor={{ false: '#E2C9F9', true: colors.brandPrimary }}
               thumbColor={isMuted ? colors.brandPrimary : '#FFFFFF'}
             />
