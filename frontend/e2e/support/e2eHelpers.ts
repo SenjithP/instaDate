@@ -96,7 +96,6 @@ export async function readStoredTokens(page: Page): Promise<{
 export async function openEmailPasswordSheet(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByText('Continue with Email').click();
-  await page.getByRole('button', { name: 'Choose sign-in' }).click();
   await expect(page.getByText('Email Sign In')).toBeVisible();
 }
 
@@ -106,6 +105,5 @@ export async function openPhoneSheet(
 ): Promise<void> {
   await page.goto('/');
   await page.getByText(channel === 'WHATSAPP' ? 'Continue with WhatsApp' : 'Continue with Phone').click();
-  await page.getByRole('button', { name: 'Choose sign-in' }).click();
   await expect(page.getByText('Send code')).toBeVisible();
 }

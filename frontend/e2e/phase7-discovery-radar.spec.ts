@@ -109,12 +109,8 @@ test.describe('Phase 7 Rendered E2E — Discovery & Live Radar (1.028–1.032)',
 
     await expect(page).toHaveURL(/\/go-live\/intentions/, { timeout: 15_000 });
     await page.getByTestId('intention-chip-Casual').click();
-    await page.getByTestId('go-live-intentions-next').click();
-    await expect(page).toHaveURL(/\/go-live\/more-intentions/, { timeout: 15_000 });
-    await page.getByTestId('go-live-more-intentions-skip').click();
-    await expect(page).toHaveURL(/\/go-live\/preferences/, { timeout: 15_000 });
     await page.getByTestId('structure-option-Monogamous').click();
-    await page.getByTestId('go-live-preferences-save').click({ force: true });
+    await page.getByTestId('go-live-intentions-next').click();
     await expect(page).toHaveURL(/\/go-live\/availability/, { timeout: 15_000 });
     await page.getByTestId('availability-option-NOW').click();
     await page.getByTestId('activity-chip-Coffee now').click();

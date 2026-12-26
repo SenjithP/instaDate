@@ -2,40 +2,32 @@ import { expect, test } from './support/isolatedTest';
 import { getApiUrl, readStoredTokens, nextSyntheticClientIp } from './support/e2eHelpers';
 
 test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Route', () => {
-  test('E2E-01/E2E-15: Welcome renders 4 providers, validates Choose sign-in, opens Email Continue & Forgot password, returns via Back, and opens Help Center', async ({
+  test('E2E-01/E2E-15: Welcome renders 4 providers, opens Email Continue & Forgot password, returns via Back, and opens Legal', async ({
     page,
   }) => {
     await page.goto('/');
 
-    // 1. All 4 approved provider choices + Choose sign-in visible
+    // 1. All 4 approved provider choices visible
     await expect(page.getByText('Continue with WhatsApp')).toBeVisible();
     await expect(page.getByText('Continue with Google')).toBeVisible();
     await expect(page.getByText('Continue with Phone')).toBeVisible();
     await expect(page.getByText('Continue with Email')).toBeVisible();
-    const chooseBtn = page.getByRole('button', { name: 'Choose sign-in' });
-    await expect(chooseBtn).toBeVisible();
 
-    // 2. Proceeding without selection shows inline prompt
-    await chooseBtn.click();
-    await expect(page.getByText('Please choose a sign-in option first.')).toBeVisible();
-
-    // 3. Select Email -> Choose sign-in -> Email/password screen with Continue CTA
+    // 2. Clicking Continue with Email opens Email/password screen directly with Continue CTA
     await page.getByText('Continue with Email').click();
-    await chooseBtn.click();
     await expect(page.getByText('Email Sign In')).toBeVisible();
     await expect(page.getByText('Continue', { exact: true })).toBeVisible();
 
-    // 4. Open Forgot password -> Send link (no 6-digit recovery OTP) -> Back to Sign In returns to password mode
+    // 3. Open Forgot password -> Send link (no 6-digit recovery OTP) -> Back to Sign In returns to password mode
     await page.getByText('Forgot password?').click();
     await expect(page.getByText('Send link')).toBeVisible();
     await page.getByText('Back to Sign In').click();
     await expect(page.getByText('Email Sign In')).toBeVisible();
 
-    // 5. Close modal using modal's Back button -> verify Help routes to /help-center (1.086), not /safety-center
+    // 4. Close modal using modal's Back button -> verify Terms & Privacy Policy link opens /legal
     await page.getByRole('button', { name: 'Back' }).last().click();
-    await page.getByRole('button', { name: 'Help' }).last().click();
-    await expect(page).toHaveURL(/\/help-center/);
-    await expect(page.getByText('Help Center', { exact: true })).toBeVisible();
+    await page.getByText('Terms & Privacy Policy').click();
+    await expect(page).toHaveURL(/\/legal/);
   });
 
   test('E2E-05/E2E-15: Unified Phone + SMS/WhatsApp channel selector renders cleanly', async ({
@@ -43,7 +35,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Phone').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
 
     await expect(page.getByText('SMS', { exact: true })).toBeVisible();
     await expect(page.getByText('WhatsApp', { exact: true })).toBeVisible();
@@ -93,7 +84,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     });
 
     await page.goto('/');
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     const urlBefore = page.url();
 
     // Dispatch ordinary browser online event
@@ -106,12 +97,12 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     expect(chatApiCalls).toBe(0);
   });
 
-  test('E2E-15: Selecting provider without pressing Choose sign-in creates no auth tokens or navigation', async ({
+  test('E2E-15: Opening WhatsApp sheet without submitting creates no auth tokens or navigation', async ({
     page,
   }) => {
     await page.goto('/');
     await page.getByText('Continue with WhatsApp').click();
-    await expect(page.getByRole('button', { name: 'Choose sign-in' })).toBeVisible();
+    await expect(page.getByText('Send code')).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     const hasToken = await page.evaluate(
       () =>
@@ -128,7 +119,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Email').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('you@example.com').fill('alice@');
     await page.getByText('Continue', { exact: true }).click();
     await expect(page.getByText('Please enter a valid email address.')).toBeVisible();
@@ -142,7 +132,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Phone').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('9876543210').fill('12345');
     await page.getByText('Send code').click();
     await expect(page.getByText('Please enter a valid phone number.')).toBeVisible();
@@ -253,7 +242,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     await page.goto('/');
     await page.getByText('Continue with Email').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('you@example.com').fill('alice@test.meetnow');
     await page.getByPlaceholder('Password (min 8 chars)').fill('TestPass123!');
     await page.getByText('Continue', { exact: true }).click();
@@ -279,7 +267,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     await page.goto('/');
     await page.getByText('Continue with Phone').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('9876543210').fill('+919876543210');
     await page.getByText('SMS', { exact: true }).click();
     await page.getByText('Send code').click();
@@ -304,7 +291,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     await page.goto('/code-verification');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
   });
 
   test('E2E-07: Forgot password flow sends reset link for valid email', async ({
@@ -325,7 +312,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
 
     await page.goto('/');
     await page.getByText('Continue with Email').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByText('Forgot password?').click();
     await page.getByPlaceholder('you@example.com').fill('alice@test.meetnow');
     await page.getByText('Send link').click();
@@ -411,7 +397,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     const open = async () => {
       await page.goto('/');
       await page.getByText('Continue with Google').click();
-      await page.getByRole('button', { name: 'Choose sign-in' }).click();
       await page.getByPlaceholder('Test user alias (e.g. alex)').fill(alias);
     };
     const submit = async () => {
@@ -421,7 +406,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     };
     await open();
     await page.getByRole('button', { name: 'Back' }).last().click();
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     expect((await readStoredTokens(page)).accessToken).toBeNull();
     await open();
     // Only replace the provider credential once. The real server rejects it.
@@ -455,7 +440,7 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
     const logout = page.waitForResponse(r => r.url() === api + '/logout' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Log out', exact: true }).click();
     expect((await logout).status()).toBe(200);
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     expect(await draft()).toBeNull();
     expect(await readStoredTokens(page)).toEqual({ accessToken: null, refreshToken: null });
     expect((await request.get(api + '/me', { headers: { Authorization: 'Bearer ' + accessToken } })).status()).toBe(401);
@@ -470,7 +455,6 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Google').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
 
     await expect(page.getByText(/Google/i).first()).toBeVisible();
     const hasToken = await page.evaluate(() =>
@@ -507,12 +491,11 @@ test.describe('Phase 2 Rendered E2E — Welcome, Auth UI, Help Center & Reset Ro
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Email').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await expect(page.getByText('Email Sign In')).toBeVisible();
 
     // Go back using modal's Back button
     await page.getByRole('button', { name: 'Back' }).last().click();
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
 
     // Verify no tokens created

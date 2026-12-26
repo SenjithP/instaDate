@@ -51,7 +51,8 @@ test.describe('Phase 3 Rendered E2E — Onboarding & Eligibility (1.009–1.012)
     await expect(page).toHaveURL(/\/community-rules/, { timeout: 10_000 });
 
     // Accept community rules -> advances to Photo Upload (1.012)
-    await page.getByText('I Agree & Continue').click();
+    await page.getByTestId('community-rules-checkbox').click();
+    await page.getByTestId('community-rules-continue').click();
     await expect(page).toHaveURL(/\/media-prompts/, { timeout: 15_000 });
     await expect(page.getByText(/Add 1–4 photos/i)).toBeVisible();
 

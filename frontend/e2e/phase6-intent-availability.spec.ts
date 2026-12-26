@@ -106,24 +106,12 @@ test.describe('Phase 6 Rendered E2E — Intentions, Relationship Preferences & A
     });
     await page.getByTestId('home-go-live-button').click();
 
-    // 1.024 Intentions
+    // 1.024 Intentions & Relationship Preferences (optional 1st step -> directly to Availability)
     await expect(page).toHaveURL(/\/go-live\/intentions/, { timeout: 15_000 });
     await page.getByTestId('intention-chip-Casual').click();
     await page.getByTestId('intention-chip-Friendship').click();
-    await page.getByTestId('go-live-intentions-next').click();
-
-    // 1.025 More Intentions (Skip preserves previous selections)
-    await expect(page).toHaveURL(/\/go-live\/more-intentions/, {
-      timeout: 15_000,
-    });
-    await page.getByTestId('go-live-more-intentions-skip').click();
-
-    // 1.026 Relationship Preferences
-    await expect(page).toHaveURL(/\/go-live\/preferences/, { timeout: 15_000 });
     await page.getByTestId('structure-option-Monogamous').click();
-    const savePrefsBtn = page.getByTestId('go-live-preferences-save');
-    await expect(savePrefsBtn).toBeEnabled({ timeout: 5_000 });
-    await savePrefsBtn.click({ force: true });
+    await page.getByTestId('go-live-intentions-next').click();
 
     // 1.027 Availability & Activity (still offline BEFORE tapping Go Live)
     await expect(page).toHaveURL(/\/go-live\/availability/, { timeout: 15_000 });

@@ -110,7 +110,7 @@ test('Phase 16 E2E: Settings Hub -> Privacy -> Notifications -> Accessibility ->
     page.waitForEvent('download'),
     page.getByTestId('export-download-btn').click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^meetnow-export-.*\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^purpleflag-export-.*\.json$/);
   await expect(page.getByTestId('export-preview-card')).toBeVisible({ timeout: 10_000 });
   await page.getByTestId('export-data-back-btn').click();
 

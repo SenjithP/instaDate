@@ -94,7 +94,6 @@ test.describe('Backend-Connected E2E — Startup Recovery & Provider Boundaries 
   }) => {
     await page.goto('/');
     await page.getByText('Continue with Google').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
 
     await expect(
       page.getByText(
@@ -128,7 +127,6 @@ test.describe('Backend-Connected E2E — Startup Recovery & Provider Boundaries 
 
     await page.goto('/');
     await page.getByText('Continue with Email').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('you@example.com').fill(email);
     await page.getByPlaceholder('Password (min 8 chars)').fill(password);
     await page.getByText('Continue', { exact: true }).click();
@@ -168,7 +166,7 @@ test.describe('Backend-Connected E2E — Startup Recovery & Provider Boundaries 
     await page.route(me, route => route.abort('internetdisconnected'), { times: 1 });
     await page.reload();
     await failed;
-    await expect(page.getByText('Choose sign-in')).toBeVisible();
+    await expect(page.getByText('Continue with Email')).toBeVisible();
     expect(await readStoredTokens(page)).toEqual({
       accessToken: user.accessToken, refreshToken: user.refreshToken,
     });
@@ -198,7 +196,6 @@ test.describe('Backend-Connected E2E — Startup Recovery & Provider Boundaries 
 
     await page.goto('/');
     await page.getByText('Continue with Phone').click();
-    await page.getByRole('button', { name: 'Choose sign-in' }).click();
     await page.getByPlaceholder('9876543210').fill('9876543211');
     await page.getByText('Send code', { exact: true }).click();
 
