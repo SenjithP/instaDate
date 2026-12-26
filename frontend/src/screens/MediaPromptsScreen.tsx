@@ -147,45 +147,9 @@ export function MediaPromptsScreen({
 
   const retryCacheRef = useRef<Map<number, PendingRetryAsset>>(new Map());
   const slotsRef = useRef(slots);
-  slotsRef.current = slots;
-
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    if (!requireOptionalNativeModule('ExponentImagePicker')) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
-        const pending = await ImagePicker.getPendingResultAsync();
-        if (cancelled || !pending) return;
-        const recovered = Array.isArray(pending) ? pending[0] : pending;
-        if (!recovered || 'canceled' in recovered && recovered.canceled) return;
-        const assets = 'assets' in recovered ? recovered.assets : undefined;
-        const asset = assets?.[0];
-        if (!asset?.uri) return;
-        const emptySlot = slotsRef.current.find((s) => s.status === 'empty' || s.status === 'error');
-        if (!emptySlot) return;
-        const mediaType: MediaType = asset.type === 'video' ? 'video' : 'image';
-        const mimeType = inferMimeTypeFromAsset(asset.uri, asset.mimeType, mediaType);
-        const sizeBytes = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024 * 500;
-        const fileName = asset.fileName ?? `slot-${emptySlot.slotIndex}-${Date.now()}.jpg`;
-        await uploadAssetToSlot(emptySlot.slotIndex, {
-          fileUri: asset.uri,
-          fileName,
-          mimeType,
-          mediaType,
-          sizeBytes,
-          fingerprint: asset.assetId ? `asset:${asset.assetId}` : `uri:${asset.uri}`,
-        });
-      } catch {
-        // Ignore pending result recovery failures
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    slotsRef.current = slots;
+  }, [slots]);
 
   const isCompactHeight = height < 700;
   const isWideScreen = width >= 600;
@@ -293,6 +257,44 @@ export function MediaPromptsScreen({
       }));
     }
   };
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    if (!requireOptionalNativeModule('ExponentImagePicker')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
+        const pending = await ImagePicker.getPendingResultAsync();
+        if (cancelled || !pending) return;
+        const recovered = Array.isArray(pending) ? pending[0] : pending;
+        if (!recovered || 'canceled' in recovered && recovered.canceled) return;
+        const assets = 'assets' in recovered ? recovered.assets : undefined;
+        const asset = assets?.[0];
+        if (!asset?.uri) return;
+        const emptySlot = slotsRef.current.find((s) => s.status === 'empty' || s.status === 'error');
+        if (!emptySlot) return;
+        const mediaType: MediaType = asset.type === 'video' ? 'video' : 'image';
+        const mimeType = inferMimeTypeFromAsset(asset.uri, asset.mimeType, mediaType);
+        const sizeBytes = asset.fileSize && asset.fileSize > 0 ? asset.fileSize : 1024 * 500;
+        const fileName = asset.fileName ?? `slot-${emptySlot.slotIndex}-${Date.now()}.jpg`;
+        await uploadAssetToSlot(emptySlot.slotIndex, {
+          fileUri: asset.uri,
+          fileName,
+          mimeType,
+          mediaType,
+          sizeBytes,
+          fingerprint: asset.assetId ? `asset:${asset.assetId}` : `uri:${asset.uri}`,
+        });
+      } catch {
+        // Ignore pending result recovery failures
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handlePickMedia = async (
     slotIndex: 0 | 1 | 2 | 3,

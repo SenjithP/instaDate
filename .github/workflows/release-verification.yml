@@ -27,7 +27,7 @@ jobs:
       # Keep the regression suite out of the production tree and pin its version.
       - uses: actions/checkout@v4
         with:
-          ref: 60fd89fcd6785710c01dab96e5c00768e81f0c00
+          ref: f043d0b113bb836ab74dfd7914b9564518927137
           path: verification-kit
           persist-credentials: false
           sparse-checkout-cone-mode: false
