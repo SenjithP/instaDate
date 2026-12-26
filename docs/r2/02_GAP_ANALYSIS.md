@@ -56,9 +56,9 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 | 2.033 | Test membership | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.034 | Test checkout | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.035 | Test entitlement | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
-| 2.130 | Chat invitation | Play Together | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.131 | Live session | Play Together | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.132 | After the game | Play Together | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.130 | Chat invitation | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.131 | Live session | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.132 | After the game | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
 | 2.133 | Hockey warm-up | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
 | 2.134 | Defend your goal | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
 | 2.135 | Final score | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
@@ -98,7 +98,7 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 | 2.114 | Second Spark setup | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
 | 2.115 | Second Spark interaction | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
 | 2.116 | Second Spark outcome | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
-| 2.126 | Loading / pending | Shared recovery states | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.127 | Error / offline | Shared recovery states | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.128 | Empty / denied | Shared recovery states | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.129 | Success / exit | Shared recovery states | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.126 | Loading / pending | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.127 | Error / offline | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.128 | Empty / denied | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.129 | Success / exit | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |

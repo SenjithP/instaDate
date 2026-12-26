@@ -4,7 +4,7 @@ Aligned with `PD-R2-001`..`PD-R2-007` and `22_GAME_RULES_AND_EDGE_CASES.md`.
 
 ## 1. Authoritative Server & Session Modes
 - **Live Real-Time Mode** (`G63`, `G64`, `G65`, `G66`, `G68`, `G70`, `G71`, `G72`): Socket.IO (`backend/src/realtime/socket.ts`) with Redis adapter + REST fallback. Invite TTL = **120 seconds** (`PD-R2-002`). Disconnect triggers `ACTIVE` → `PAUSED` with **30-second grace window** (`PD-R2-003`).
-- **Asynchronous / Hybrid Mode** (`G67`, `G69`, `G22`, `G28`, `G43`): Invite TTL = **15 minutes** (`PD-R2-002`). Disconnect does **not** auto-abandon (`PD-R2-003`); session remains `ACTIVE` across app restarts/chat returns until completed, explicitly exited, or 24h inactivity expiry.
+- **Asynchronous / Hybrid Mode** (`G67`, `G69`, `G22`, `G28`, `G43`): Invite TTL = **15 minutes** (`PD-R2-002`). Disconnect does **not** auto-abandon (`PD-R2-003`); session remains `ACTIVE` across app restarts/chat returns until completed, explicitly exited, or **24-hour** inactivity expiry.
 
 ## 2. Room Topology & Private-State Projection
 - `user:<userId>`: Receives private per-player state ONLY (secret word in `G66`, private dice in `G70`, private cups in `G69`, clue-finder scene vs. lock-operator keypad in `G72`, private `Yes/Maybe/No` in `G43`, half-canvas draft in `G67`).

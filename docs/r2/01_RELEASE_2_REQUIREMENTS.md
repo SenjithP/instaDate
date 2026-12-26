@@ -23,7 +23,7 @@
 | 10 | Quest play | 2.025, 2.026, 2.027, 2.028 | Phase 3 | 4 |
 | 11 | Game recovery | 2.029, 2.030, 2.031, 2.032 | Phase 2 | 4 |
 | 12 | Sandbox billing | 2.033, 2.034, 2.035 | Phase 18 | 3 |
-| 13 | Play Together | 2.130, 2.131, 2.132 | Phase 3 | 3 |
+| 13 | Play Together | 2.130, 2.131, 2.132 | Phase 2 | 3 |
 | 14 | G63 / Neon Air Hockey | 2.133, 2.134, 2.135 | Phase 4 | 3 |
 | 15 | G64 / Co-op Tower Stack | 2.136, 2.137, 2.138 | Phase 5 | 3 |
 | 16 | G65 / Reaction Duel | 2.139, 2.140, 2.141 | Phase 6 | 3 |
@@ -37,7 +37,7 @@
 | 24 | G22 / Dream Date Builder | 2.081, 2.082, 2.083 | Phase 17 | 3 |
 | 25 | G28 / Treasure Hunt | 2.096, 2.097, 2.098 | Phase 17 | 3 |
 | 26 | G43 / Second Spark | 2.114, 2.115, 2.116 | Phase 17 | 3 |
-| 27 | Shared recovery states | 2.126, 2.127, 2.128, 2.129 | Phase 2 | 4 |
+| 27 | Shared recovery states | 2.126, 2.127, 2.128, 2.129 | Phase 19 | 4 |
 
 ## 3. All 81 Screen Stories
 
