@@ -462,16 +462,16 @@ describe('Phase 16 — Settings Hub, Privacy, Notifications, Accessibility, Unbl
     await fireEvent.press(nativeExpView.getByTestId('export-download-btn'));
     await waitFor(() => {
       expect(writeSpy).toHaveBeenCalledWith(
-        'file:///tmp/cache/meetnow-export-exp-native-1.json',
+        'file:///tmp/cache/purpleflag-export-exp-native-1.json',
         expect.any(String),
         expect.objectContaining({ encoding: 'utf8' })
       );
       expect(shareSpy).toHaveBeenCalledWith(
-        'file:///tmp/cache/meetnow-export-exp-native-1.json',
+        'file:///tmp/cache/purpleflag-export-exp-native-1.json',
         expect.objectContaining({ mimeType: 'application/json' })
       );
       expect(deleteSpy).toHaveBeenCalledWith(
-        'file:///tmp/cache/meetnow-export-exp-native-1.json',
+        'file:///tmp/cache/purpleflag-export-exp-native-1.json',
         { idempotent: true }
       );
     });

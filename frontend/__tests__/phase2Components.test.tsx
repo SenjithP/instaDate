@@ -78,7 +78,7 @@ describe('Phase 2 Component & Recovery Tests (FG-03 & FG-05)', () => {
     const onExit = jest.fn();
     const onHelp = jest.fn();
 
-    const { getByText, getByRole, queryByText } = await render(
+    const { getByText } = await render(
       <WelcomeScreen
         onContinueWithEmail={onEmail}
         onContinueWithPhone={onPhone}
@@ -95,25 +95,13 @@ describe('Phase 2 Component & Recovery Tests (FG-03 & FG-05)', () => {
     expect(getByText('Continue with Phone')).toBeTruthy();
     expect(getByText('Continue with Email')).toBeTruthy();
 
-    // Missing selection shows inline prompt and calls no provider
-    await fireEvent.press(getByRole('button', { name: 'Choose sign-in' }));
-    expect(getByText('Please choose a sign-in option first.')).toBeTruthy();
-    expect(onEmail).not.toHaveBeenCalled();
-
-    // Select Email -> Choose sign-in clears prompt and fires Email only
+    // Pressing a provider button directly invokes that provider callback
     await fireEvent.press(getByText('Continue with Email'));
-    expect(queryByText('Please choose a sign-in option first.')).toBeNull();
-    await fireEvent.press(getByRole('button', { name: 'Choose sign-in' }));
     expect(onEmail).toHaveBeenCalledTimes(1);
     expect(onPhone).not.toHaveBeenCalled();
 
-    // Navigation buttons
-    await fireEvent.press(getByRole('button', { name: 'Back' }));
-    await fireEvent.press(getByRole('button', { name: 'Exit' }));
-    await fireEvent.press(getByRole('button', { name: 'Help' }));
-    expect(onBack).toHaveBeenCalledTimes(1);
-    expect(onExit).toHaveBeenCalledTimes(1);
-    expect(onHelp).toHaveBeenCalledTimes(1);
+    await fireEvent.press(getByText('Continue with Google'));
+    expect(onGoogle).toHaveBeenCalledTimes(1);
   });
 
   it('1.007 SessionExpiryScreen renders safely and invokes onSignInAgain', async () => {

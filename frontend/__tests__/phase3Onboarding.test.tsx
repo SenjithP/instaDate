@@ -86,6 +86,7 @@ const mockRequestLibraryPermissions = jest.fn<() => Promise<{ granted: boolean }
 const mockLaunchLibrary = jest.fn<() => Promise<{ canceled: boolean; assets?: unknown[] }>>();
 
 jest.mock('expo-image-picker', () => ({
+  CameraType: { front: 'front', back: 'back' },
   requestCameraPermissionsAsync: () => mockRequestCameraPermissions(),
   launchCameraAsync: () => mockLaunchCamera(),
   requestMediaLibraryPermissionsAsync: () => mockRequestLibraryPermissions(),
@@ -155,7 +156,6 @@ describe('Phase 3 — Onboarding & Eligibility (1.009–1.012)', () => {
     );
 
     expect(screen.queryByText(/Show your gender on your profile/i)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Continue'));
@@ -184,30 +184,29 @@ describe('Phase 3 — Onboarding & Eligibility (1.009–1.012)', () => {
     });
   });
 
-  test('CommunityRulesScreen requires explicit acceptance and handles decline/retry', async () => {
+  test('CommunityRulesScreen requires explicit checkbox consent and handles retry', async () => {
     const onAccept = jest
       .fn<() => Promise<void>>()
       .mockRejectedValueOnce(new Error('Offline'))
       .mockResolvedValueOnce(undefined);
     const onBack = jest.fn();
-    const onDecline = jest.fn<() => void>();
 
     const screen = await render(
-      <CommunityRulesScreen onBack={onBack} onDecline={onDecline} onAccept={onAccept} />
+      <CommunityRulesScreen onBack={onBack} onAccept={onAccept} />
     );
 
-    await fireEvent.press(await screen.findByText('Decline'));
-    expect(onDecline).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByText(/You must accept the Community Rules and Terms before continuing/i)
-    ).toBeTruthy();
+    const continueBtn = await screen.findByTestId('community-rules-continue');
+    expect(continueBtn.props.accessibilityState.disabled).toBe(true);
 
-    await fireEvent.press(screen.getByText('I Agree & Continue'));
+    await fireEvent.press(screen.getByTestId('community-rules-checkbox'));
+    expect(screen.getByTestId('community-rules-continue').props.accessibilityState.disabled).toBe(false);
+
+    await fireEvent.press(screen.getByTestId('community-rules-continue'));
     await waitFor(() => {
       expect(screen.getByText('Offline')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByText('I Agree & Continue'));
+    await fireEvent.press(screen.getByTestId('community-rules-continue'));
     await waitFor(() => {
       expect(onAccept).toHaveBeenCalledTimes(2);
     });

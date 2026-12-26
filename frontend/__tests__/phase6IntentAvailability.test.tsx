@@ -98,6 +98,9 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
       .spyOn(authApi, 'updateIntentions')
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValueOnce({ user: {} as never });
+    jest
+      .spyOn(authApi, 'updateRelationshipPreferences')
+      .mockResolvedValue({ user: {} as never });
 
     const screen = await render(<GoLiveIntentionsScreen />);
 
@@ -115,7 +118,7 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
     // Add 3rd intention, then 4th should be blocked at max 3
     await fireEvent.press(screen.getByTestId('intention-chip-Chemistry'));
     await fireEvent.press(screen.getByTestId('intention-chip-Instant'));
-    expect(screen.getByText(/across all options/i)).toBeTruthy();
+    expect(screen.getByText(/in this section/i)).toBeTruthy();
 
     // Save error retains selections & shows Retry
     await fireEvent.press(screen.getByTestId('go-live-intentions-next'));
@@ -125,7 +128,7 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
 
     await fireEvent.press(screen.getByTestId('go-live-intentions-retry'));
     await waitFor(() => {
-      expect(router.push).toHaveBeenCalledWith('/go-live/more-intentions');
+      expect(router.push).toHaveBeenCalledWith('/go-live/availability');
     });
 
     await fireEvent.press(screen.getByTestId('go-live-intentions-back'));
@@ -181,7 +184,7 @@ describe('Phase 6 — Intentions, Relationship Preferences & Availability (1.024
     const screen = await render(<GoLiveAvailabilityScreen />);
 
     await fireEvent.press(screen.getByTestId('go-live-availability-back'));
-    expect(router.replace).toHaveBeenCalledWith('/go-live/preferences');
+    expect(router.replace).toHaveBeenCalledWith('/go-live/intentions');
     await fireEvent.press(screen.getByTestId('go-live-availability-help'));
     expect(router.push).toHaveBeenCalledWith('/help-center');
     await fireEvent.press(screen.getByTestId('go-live-availability-exit'));

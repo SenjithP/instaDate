@@ -58,15 +58,22 @@ jest.mock('../src/components/MediaPromptsBackground', () => ({
   MediaPromptsBackground: () => null,
 }));
 
+const mockRequestAgeLibrary = jest.fn<() => Promise<{ granted: boolean }>>();
+const mockLaunchAgeLibrary = jest.fn<() => Promise<{ canceled: boolean; assets?: { uri: string; base64: string }[] }>>();
+
+jest.mock('expo-image-picker', () => ({
+  CameraType: { front: 'front', back: 'back' },
+  requestMediaLibraryPermissionsAsync: () => mockRequestAgeLibrary(),
+  launchImageLibraryAsync: () => mockLaunchAgeLibrary(),
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+}));
+
 jest.mock('expo-camera', () => ({
   Camera: {
     getCameraPermissionsAsync: jest.fn(),
     requestCameraPermissionsAsync: jest.fn(),
   },
-}));
-
-jest.mock('expo-image-picker', () => ({
-  launchImageLibraryAsync: jest.fn(),
 }));
 
 afterEach(() => {
@@ -107,6 +114,11 @@ describe('Phase 4 — Identity & Age Verification Components (1.013–1.019)', (
   });
 
   test('1.015 AgeAssuranceScreen requires consent and fails closed on provider error', async () => {
+    mockRequestAgeLibrary.mockResolvedValueOnce({ granted: true });
+    mockLaunchAgeLibrary.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///id-card.jpg', base64: 'ZmFrZS1pZC1iYXNlNjQ=' }],
+    });
     const onSessionStarted = jest.fn();
     const createSpy = jest
       .spyOn(authApi, 'createAgeVerificationSession')
@@ -118,10 +130,13 @@ describe('Phase 4 — Identity & Age Verification Components (1.013–1.019)', (
       <AgeAssuranceScreen onSessionStarted={onSessionStarted} />
     );
 
-    // Must require consent before enabling submit
+    // Must require both government ID upload and consent before enabling submit
     expect(screen.getByTestId('age-assurance-submit').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('age-capture-library'));
     await fireEvent.press(screen.getByTestId('age-consent-checkbox'));
-    expect(screen.getByTestId('age-assurance-submit').props.accessibilityState.disabled).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByTestId('age-assurance-submit').props.accessibilityState.disabled).toBe(false);
+    });
 
     await fireEvent.press(screen.getByTestId('age-assurance-submit'));
 
