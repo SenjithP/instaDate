@@ -10,7 +10,7 @@
 
 | Phase | Scope | Status | Evidence |
 |---|---|---|---|
-| **Phase 0** | Baseline, 81-story PDFs, 23 planning/architecture/QA deliverables, isolated DB drill, CI config | 🟡 **Docs Complete / CI Regression Blocked on Pinned Test Kit** | `docs/r2/00..25`, `meetnow-r2-baseline` tag, local `typecheck`/`build`/`tsc` passed, isolated DB restore drill passed; CI `Isolated API checks` (`51967833899`, `51968469264`) failed due to hardcoded past dates (`2026-12-13..25`) in pinned kit `935b62c7` |
+| **Phase 0** | Baseline, 81-story PDFs, 23 planning/architecture/QA deliverables, isolated DB drill, CI config | 🟡 **Docs Verified / CI Blocked on Pinned Kit** | Verified counts: `81` stories (`08`), `47` transitions (`19`), `106` test cases (`18`), `400` files (`07`); local `typecheck`/`build`/`tsc` & isolated DB restore drill passed; CI `51967833899` & `51968469264` failed in `Isolated API checks` (hardcoded `2026-12-13..25` dates in `935b62c7`); `51970796606` in progress |
 | **Phase 1** | Backend Core Cleanup, Play Hub (`2.001–2.004`), Play Together (`2.130–2.132`) | 🟡 **Next** | Tracked in `02_GAP_ANALYSIS.md` & `09_MASTER_DEVELOPMENT_CHECKLIST.md` |
 | **Phase 2** | Quests (`2.021–2.028`: Quest Detailed & Quest Play) | ⚪ **Pending** | `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` |
 | **Phase 3** | Game Recovery (`2.029–2.032`) & Shared Recovery States (`2.126–2.129`) | ⚪ **Pending** | `08_REQUIREMENTS_TRACEABILITY_MATRIX.csv` |
