@@ -254,4 +254,27 @@ describe('Phase 4 — Identity & Age Verification (1.013–1.019)', () => {
       true
     );
   });
+
+  it('rejects underage DOB extraction and supports MMM DD YYYY and Passport MRZ formats', () => {
+    const mrz = extractDobFromIdText('P<INDDOE<<JOHN<<<<<<<<<<<<<<<<<<<\nA123456789IND9208154M3001015<<<<<<<<<<<<<<00', new Date('2026-12-26T00:00:00Z'));
+    assert.equal(mrz?.dobIso, '1992-08-15');
+    assert.equal(mrz?.age, 34);
+
+    const usFmt = extractDobFromIdText('DRIVER LICENSE DOB AUG 15, 1998', new Date('2026-12-26T00:00:00Z'));
+    assert.equal(usFmt?.dobIso, '1998-08-15');
+
+    const minor = extractDobFromIdText('NATIONAL ID DOB: 2012-05-10', new Date('2026-12-26T00:00:00Z'));
+    assert.ok(minor && minor.age < 18);
+  });
+
+  it('requires imageBase64 for GOVT_ID KYC verification session', async () => {
+    const user = await createOnboardedUser('kyc-img-req');
+    await userRepository.updateById(user.userId, { isPhotoVerified: true });
+    const missingImg = await requestJson('/api/v1/profile/kyc/session', {
+      method: 'POST',
+      token: user.token,
+      body: { method: 'GOVT_ID', docType: 'PASSPORT', consentAccepted: true },
+    });
+    assert.equal(missingImg.status, 400);
+  });
 });
