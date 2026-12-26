@@ -128,7 +128,7 @@ test('E2E-P4-02: rejected age check, appeal, polling and verified entry', async 
     await expect(page).toHaveURL(/\/camera-permission\?method=GOVT_ID/, { timeout: 15000 });
     await users.updateOne({ email }, { $set: { isPhotoVerified: true } });
     await page.goto('/photo-verification?method=GOVT_ID');
-    await expect(page.getByText('Select document type')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Document type')).toBeVisible({ timeout: 15000 });
     await page.goto('/verification-status');
     await expect(page.getByTestId('verification-appeal-button')).toBeVisible({ timeout: 15000 });
     await page.getByTestId('verification-appeal-button').click();

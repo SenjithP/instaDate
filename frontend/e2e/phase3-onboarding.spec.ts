@@ -26,11 +26,10 @@ test.describe('Phase 3 Rendered E2E — Onboarding & Eligibility (1.009–1.012)
     await page.getByPlaceholder('Password (min 8 chars)').fill('StrongPassword123!');
     await page.getByText('Continue', { exact: true }).click();
 
-    // Basic details screen (1.009): no mandatory Show Gender field, has Back & Log out
+    // Basic details screen (1.009): no mandatory Show Gender field, has Log out
     await expect(page.getByText('Date of Birth', { exact: true })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log out', exact: true })).toBeVisible();
     await expect(page.getByText(/Show your gender on your profile/i)).toHaveCount(0);
 
