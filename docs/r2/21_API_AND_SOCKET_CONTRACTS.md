@@ -42,7 +42,7 @@ All REST errors return `{ success: false, error: { code, message } }`:
 - **`G72` Escape the Room:** Lock Operator only: `{ type: 'TRY_CODE', code: string(1..16) }` (Clue finder returns `403 ROLE_FORBIDDEN`).
 - **`G22` Dream Date Builder:** `{ type: 'VOTE_OPTIONS', activity, budget, timeSlot } | { type: 'CONFIRM_PLAN' }`.
 - **`G28` Treasure Hunt:** `{ type: 'SET_AREA', lat, lng, radiusM(<=3000) } | { type: 'CHECKPOINT_SCAN', checkpointToken }`.
-- **`G43` Second Spark:** `{ type: 'SELECT_SPARK', choice: 'YES' | 'MAYBE' | 'NO' }` (reveals only on mutual `YES`).
+- **`G43` Second Spark (`2.114–2.116`):** `{ type: 'SELECT_SPARK', choice: 'YES' | 'MAYBE' | 'NO' } | { type: 'WITHDRAW' }` (`SELECT_SPARK` stores private choice in `user:<id>` scope; `WITHDRAW` transitions to `WITHDRAWN` privately without notifying or exposing choice to peer; **only mutual `YES`** reveals `MUTUAL_YES` + `planAgain`, while non-mutual `Maybe`/`No` closes as `CLOSED_NO_REVEAL` with zero choice disclosure).
 
 ---
 
@@ -51,6 +51,7 @@ All REST errors return `{ success: false, error: { code, message } }`:
 - `POST /:id/approve`: `{ section: 'AREA' | 'CLUES', approved: boolean }` — enforces **mutual approval** from both match participants (`2.022` Area agreement & `2.024` Clue review) before quest becomes `ACTIVE`.
 - `POST /:id/review` (`{ decision: 'APPROVED' | 'REJECTED', reason? }`): Moderates user-created clues (`2.024` / `2.031` unsafe clue check).
 - `POST /:id/checkpoint/:checkpointIndex`: `{ verificationMethod: 'QR' | 'GEO' | 'ACCESSIBLE_CONFIRM', qrToken?: string, lat?: number, lng?: number }` — validates signed QR token, 3 km public-area bounds, or accessible alternative confirmation (`2.026`); idempotent per `(userId, questId, checkpointIndex)`.
+- `POST /:id/meeting-point` (`2.027` Final meeting point): `{ placeName: string, lat: number, lng: number, meetingTime?: string, approved: boolean }` — enforces active match, no block, public venue within `3 km`, and **mutual approval from both participants** before locking final meeting point; declining/withdrawing returns cleanly to chat without exposing private coordinates.
 
 ---
 
@@ -63,10 +64,11 @@ All REST errors return `{ success: false, error: { code, message } }`:
 ---
 
 ## 5. Sandbox Billing REST Contracts (`/api/v1/billing`) — R2 Sandbox Only
-- `POST /transactions`: `{ transactionType: 'CREDIT'|'DEBIT'|'REFUND', amount, currency, sandboxToken }` → `403 SANDBOX_ONLY` in prod.
+- `POST /transactions`: `{ transactionType: 'CREDIT'|'DEBIT'|'REFUND', amount, currency, sandboxToken, sandboxExpiresAt? }` → `403 SANDBOX_ONLY` in prod.
 - `POST /transactions/:id/cancel` → Transitions `PENDING` → `CANCELLED`.
 - `POST /transactions/:id/refund` → Transitions `COMPLETED` → `REFUNDED` and revokes sandbox entitlement.
-- `POST /restore` → Re-syncs active sandbox entitlement (`2.035`).
+- `GET /entitlement` (`2.035`) → Returns `{ active: boolean, status: 'ACTIVE'|'EXPIRED'|'REFUNDED'|'NONE', sandboxExpiresAt? }`; if `now >= sandboxExpiresAt`, transitions entitlement to `EXPIRED` and returns `active: false`.
+- `POST /restore` (`2.035`) → Re-syncs active sandbox entitlement; returns `409 ENTITLEMENT_EXPIRED` if `now >= sandboxExpiresAt`, or `403 SANDBOX_ONLY` in production.
 
 ---
 
