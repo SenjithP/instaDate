@@ -1,8 +1,8 @@
 ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,ImplementationStatus,TestCaseID,QAStatus
-2.001,Play home,Play hub,4,Phase 1,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.001,NOT_STARTED
-2.002,Game details,Play hub,4,Phase 1,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.002,NOT_STARTED
-2.003,Invitation,Play hub,4,Phase 1,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.003,NOT_STARTED
-2.004,Game lobby,Play hub,4,Phase 1,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.004,NOT_STARTED
+2.001,Play home,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.001,NOT_STARTED
+2.002,Game details,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.002,NOT_STARTED
+2.003,Invitation,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.003,NOT_STARTED
+2.004,Game lobby,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.004,NOT_STARTED
 2.005,AI introduction,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.005,NOT_STARTED
 2.006,Twin preferences,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.006,NOT_STARTED
 2.007,Sync permissions,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.007,NOT_STARTED
@@ -19,24 +19,24 @@ ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,
 2.018,AI unavailable,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.018,NOT_STARTED
 2.019,AI accessibility,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.019,NOT_STARTED
 2.020,AI feedback,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.020,NOT_STARTED
-2.021,Treasure Hunt setup,Quest detailed,9,Phase 2,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.021,NOT_STARTED
-2.022,Area agreement,Quest detailed,9,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.022,NOT_STARTED
-2.023,Clue editor,Quest detailed,9,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.023,NOT_STARTED
-2.024,Clue review,Quest detailed,9,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.024,NOT_STARTED
-2.025,Hunt progress,Quest play,10,Phase 2,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.025,NOT_STARTED
-2.026,Checkpoint,Quest play,10,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.026,NOT_STARTED
-2.027,Final meeting point,Quest play,10,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.027,NOT_STARTED
-2.028,Quest complete,Quest play,10,Phase 2,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.028,NOT_STARTED
-2.029,Game paused,Game recovery,11,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.029,NOT_STARTED
-2.030,Invite declined,Game recovery,11,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.030,NOT_STARTED
-2.031,Unsafe clue,Game recovery,11,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.031,NOT_STARTED
-2.032,Switch to normal date,Game recovery,11,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.032,NOT_STARTED
+2.021,Treasure Hunt setup,Quest detailed,9,Phase 3,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.021,NOT_STARTED
+2.022,Area agreement,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.022,NOT_STARTED
+2.023,Clue editor,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.023,NOT_STARTED
+2.024,Clue review,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.024,NOT_STARTED
+2.025,Hunt progress,Quest play,10,Phase 3,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.025,NOT_STARTED
+2.026,Checkpoint,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.026,NOT_STARTED
+2.027,Final meeting point,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.027,NOT_STARTED
+2.028,Quest complete,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.028,NOT_STARTED
+2.029,Game paused,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.029,NOT_STARTED
+2.030,Invite declined,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.030,NOT_STARTED
+2.031,Unsafe clue,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.031,NOT_STARTED
+2.032,Switch to normal date,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.032,NOT_STARTED
 2.033,Test membership,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.033,NOT_STARTED
 2.034,Test checkout,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.034,NOT_STARTED
 2.035,Test entitlement,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.035,NOT_STARTED
-2.130,Chat invitation,Play Together,13,Phase 1,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.130,NOT_STARTED
-2.131,Live session,Play Together,13,Phase 1,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.131,NOT_STARTED
-2.132,After the game,Play Together,13,Phase 1,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.132,NOT_STARTED
+2.130,Chat invitation,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.130,NOT_STARTED
+2.131,Live session,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.131,NOT_STARTED
+2.132,After the game,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.132,NOT_STARTED
 2.133,Hockey warm-up,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.133,NOT_STARTED
 2.134,Defend your goal,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.134,NOT_STARTED
 2.135,Final score,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.135,NOT_STARTED
@@ -76,7 +76,7 @@ ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,
 2.114,Second Spark setup,G43 / Second Spark,26,Phase 17,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.114,NOT_STARTED
 2.115,Second Spark interaction,G43 / Second Spark,26,Phase 17,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.115,NOT_STARTED
 2.116,Second Spark outcome,G43 / Second Spark,26,Phase 17,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.116,NOT_STARTED
-2.126,Loading / pending,Shared recovery states,27,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.126,NOT_STARTED
-2.127,Error / offline,Shared recovery states,27,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.127,NOT_STARTED
-2.128,Empty / denied,Shared recovery states,27,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.128,NOT_STARTED
-2.129,Success / exit,Shared recovery states,27,Phase 3,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.129,NOT_STARTED
+2.126,Loading / pending,Shared recovery states,27,Phase 19,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.126,NOT_STARTED
+2.127,Error / offline,Shared recovery states,27,Phase 19,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.127,NOT_STARTED
+2.128,Empty / denied,Shared recovery states,27,Phase 19,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.128,NOT_STARTED
+2.129,Success / exit,Shared recovery states,27,Phase 19,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.129,NOT_STARTED

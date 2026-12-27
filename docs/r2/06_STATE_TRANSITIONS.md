@@ -20,7 +20,7 @@ Aligned with `PD-R2-002`, `PD-R2-003`, `PD-R2-007`, and `19_STATE_TRANSITION_MAT
 - `G69` Hidden Treasure Grid: `PLACING` → `BOTH_LOCKED` → `ACTIVE` → `COMPLETED`; `ABANDONED` never reveals unguessed cups.
 - `G70` Liar's Dice: `ROLLED` → `BIDDING` (`RAISE_BID` keeps `BIDDING` and **keeps dice private**); **only `CHALLENGE`** transitions `BIDDING` → `CUPS_REVEALED` → `COMPLETED`.
 - `G68` Four in a Row: Power (`REMOVE` or `BLOCK_COL`) transitions `POWER_AVAILABLE` → `POWER_USED` (1/match, consumes turn).
-- `G43` Second Spark: `PRIVATE_SELECTED` → `WAITING_PEER` → `MUTUAL_YES` (both Yes), `CLOSED_NO_REVEAL` (non-mutual Maybe/No, never exposed), or `WITHDRAWN` (private withdrawal at any time before reveal).
+- `G43` Second Spark: `PRIVATE_SELECTED` → (`SUBMIT_PRIVATE_CHOICE`) → `WAITING_PEER` → `MUTUAL_YES` (both Yes), `CLOSED_NO_REVEAL` (non-mutual Maybe/No, never exposed), or `WITHDRAWN` (private withdrawal from `PRIVATE_SELECTED` or `WAITING_PEER` at any time before reveal).
 
 ## 4. AI Consent, Quests & Sandbox Billing
 - AI: `OPTED_OUT` ↔ `OPTED_IN`; `DELETE /memory` purges history and resets to `OPTED_OUT`.

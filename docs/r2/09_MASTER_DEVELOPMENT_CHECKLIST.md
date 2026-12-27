@@ -11,23 +11,22 @@
 - [x] Align all `docs/r2/` documentation, matrices, and product decisions to the 81-story specification
 - [x] Complete isolated DB restore drill (`03_BACKUP_AND_RECOVERY.md`)
 - [x] Configure R1 regression CI for `release-2-development` (`25_RELEASE_1_REGRESSION_BASELINE.md`)
-- [ ] Execute full external R1 regression suite via CI on push (`release-verification.yml`)
+- [x] Execute full external R1 regression suite via CI on push (`release-verification.yml`, run `51991235345` passed)
 
-## Phase 1 — Backend Core Cleanup, Play Hub & Play Together (`2.001–2.004`, `2.130–2.132`)
+## Phase 1 — Backend Core Cleanup & R2 Foundation
 - [ ] Fix hardcoded `gameId: 'game-module'` in `backend/src/modules/games/games.service.ts:20`
 - [ ] Replace default `anthropic` provider (`ai.controller.ts:9`, `ai.model.ts:9`) with approved `AI_PROVIDER` (`gemini`) + consent & cost caps
 - [ ] Guard `ai.repository.ts:6` & `billing.repository.ts:5` against production in-memory fallback
 - [ ] Seed catalog for 10 games (`G63–G72`) and 3 experiences (`G22, G28, G43`) and add R2 models to `syncIndexes.ts`
+
+## Phase 2 — Play Hub, Play Together & Game Recovery (`2.001–2.004`, `2.130–2.132`, `2.029–2.032`)
 - [ ] Play Hub: Play home (`2.001`), Game details (`2.002`), Invitation (`2.003`), Game lobby (`2.004`)
 - [ ] Play Together: Chat invitation (`2.130`), Live session (`2.131`), After the game (`2.132`)
+- [ ] Game Recovery: Game paused (`2.029`), Invite declined (`2.030`), Unsafe clue (`2.031`), Switch to normal date (`2.032`)
 
-## Phase 2 — Quests (`2.021–2.028`)
+## Phase 3 — Quests (`2.021–2.028`)
 - [ ] Quest Detailed: Treasure Hunt setup (`2.021`), Area agreement (`2.022`), Clue editor (`2.023`), Clue review (`2.024`)
 - [ ] Quest Play: Hunt progress (`2.025`), Checkpoint (`2.026`), Final meeting point (`2.027`), Quest complete (`2.028`)
-
-## Phase 3 — Game & Shared Recovery (`2.029–2.032`, `2.126–2.129`)
-- [ ] Game Recovery: Game paused (`2.029`), Invite declined (`2.030`), Unsafe clue (`2.031`), Switch to normal date (`2.032`)
-- [ ] Shared Recovery States: Loading / pending (`2.126`), Error / offline (`2.127`), Empty / denied (`2.128`), Success / exit (`2.129`)
 
 ## Phases 4–13 — 10 Multiplayer Games (`2.133–2.162`)
 - [ ] Phase 4: `G63` Neon Air Hockey (`2.133–2.135`: Hockey warm-up, Defend your goal, Final score)
@@ -54,7 +53,8 @@
 ## Phase 18 — Sandbox Billing (`2.033–2.035`)
 - [ ] Test membership (`2.033`), Test checkout (`2.034`), Test entitlement (`2.035`) — strictly sandbox-only, zero real payments
 
-## Phase 19 — Full Integration, Multiplayer Stress, Accessibility & Security QA
+## Phase 19 — Shared Recovery States (`2.126–2.129`) & Full Integration, Multiplayer Stress, Accessibility & Security QA
+- [ ] Shared Recovery States: Loading / pending (`2.126`), Error / offline (`2.127`), Empty / denied (`2.128`), Success / exit (`2.129`)
 - [ ] Execute all 81 primary acceptance cases + 25 boundary/recovery cases (`18_TEST_COVERAGE_MATRIX.csv`)
 - [ ] Verify R1 regression suite passes 100%
 

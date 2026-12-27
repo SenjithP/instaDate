@@ -21,10 +21,10 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 
 | Screen ID | Title | Journey | Phase | Gap | Impl Status | Evidence |
 |---|---|---|---|---|---|---|
-| 2.001 | Play home | Play hub | Phase 1 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.002 | Game details | Play hub | Phase 1 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.003 | Invitation | Play hub | Phase 1 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.004 | Game lobby | Play hub | Phase 1 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
+| 2.001 | Play home | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
+| 2.002 | Game details | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
+| 2.003 | Invitation | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
+| 2.004 | Game lobby | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
 | 2.005 | AI introduction | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
 | 2.006 | Twin preferences | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
 | 2.007 | Sync permissions | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
@@ -41,24 +41,24 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 | 2.018 | AI unavailable | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
 | 2.019 | AI accessibility | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
 | 2.020 | AI feedback | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
-| 2.021 | Treasure Hunt setup | Quest detailed | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
-| 2.022 | Area agreement | Quest detailed | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.023 | Clue editor | Quest detailed | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.024 | Clue review | Quest detailed | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.025 | Hunt progress | Quest play | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
-| 2.026 | Checkpoint | Quest play | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.027 | Final meeting point | Quest play | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.028 | Quest complete | Quest play | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.029 | Game paused | Game recovery | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.030 | Invite declined | Game recovery | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.031 | Unsafe clue | Game recovery | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.032 | Switch to normal date | Game recovery | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
+| 2.021 | Treasure Hunt setup | Quest detailed | Phase 3 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
+| 2.022 | Area agreement | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
+| 2.023 | Clue editor | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
+| 2.024 | Clue review | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
+| 2.025 | Hunt progress | Quest play | Phase 3 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
+| 2.026 | Checkpoint | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
+| 2.027 | Final meeting point | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
+| 2.028 | Quest complete | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
+| 2.029 | Game paused | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
+| 2.030 | Invite declined | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
+| 2.031 | Unsafe clue | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
+| 2.032 | Switch to normal date | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
 | 2.033 | Test membership | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.034 | Test checkout | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.035 | Test entitlement | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
-| 2.130 | Chat invitation | Play Together | Phase 1 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.131 | Live session | Play Together | Phase 1 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.132 | After the game | Play Together | Phase 1 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.130 | Chat invitation | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.131 | Live session | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
+| 2.132 | After the game | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
 | 2.133 | Hockey warm-up | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
 | 2.134 | Defend your goal | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
 | 2.135 | Final score | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
@@ -98,7 +98,7 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 | 2.114 | Second Spark setup | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
 | 2.115 | Second Spark interaction | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
 | 2.116 | Second Spark outcome | G43 / Second Spark | Phase 17 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G43 / Second Spark not yet implemented. |
-| 2.126 | Loading / pending | Shared recovery states | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.127 | Error / offline | Shared recovery states | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.128 | Empty / denied | Shared recovery states | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
-| 2.129 | Success / exit | Shared recovery states | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.126 | Loading / pending | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.127 | Error / offline | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.128 | Empty / denied | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |
+| 2.129 | Success / exit | Shared recovery states | Phase 19 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Shared recovery states not yet implemented. |

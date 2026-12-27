@@ -28,6 +28,7 @@ G70LiarDice,ROLLED,START_BIDDING,BIDDING,Private 3-dice rolls locked per user:<i
 G70LiarDice,BIDDING,RAISE_BID,BIDDING,Higher count (<=6) or higher face; dice STAY PRIVATE,400/409 INVALID_BID
 G70LiarDice,BIDDING,CHALLENGE,CUPS_REVEALED,Only next player can challenge -> reveals both cups,403/409
 G70LiarDice,CUPS_REVEALED,SETTLE_ROUND,COMPLETED,actual >= claim -> bidder wins; else challenger wins,409
+G43SecondSpark,PRIVATE_SELECTED,SUBMIT_PRIVATE_CHOICE,WAITING_PEER,First player submits private Yes/Maybe/No; awaits peer without reveal,200
 G43SecondSpark,PRIVATE_SELECTED,WITHDRAW,WITHDRAWN,User withdraws privately before peer/reveal,200
 G43SecondSpark,WAITING_PEER,WITHDRAW,WITHDRAWN,User withdraws privately; choice never revealed,200
 G43SecondSpark,WAITING_PEER,PEER_SUBMIT_MUTUAL_YES,MUTUAL_YES,Both selected Yes -> reveals match & plan again,200
