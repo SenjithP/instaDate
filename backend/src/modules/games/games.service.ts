@@ -34,6 +34,7 @@ import {
   fourBlockMoveDataSchema,
   treasureLockGridMoveDataSchema,
   treasureSearchMoveDataSchema,
+  diceBidMoveDataSchema,
   type AnswerQuestionInput,
   type CompleteGameSessionInput,
   type CreateGameSessionInput,
@@ -111,6 +112,15 @@ import {
   type TreasurePrivateState,
   type TreasurePublicState,
 } from './treasure/treasure.engine.js';
+import {
+  applyDiceChallenge,
+  applyDiceRaiseBid,
+  applyDiceRoll,
+  buildDicePrivateByUser,
+  createInitialDiceState,
+  type DicePrivateState,
+  type DicePublicState,
+} from './dice/dice.engine.js';
 import { chatRepository } from '../chat/chat.repository.js';
 import { gamesRepository } from './games.repository.js';
 import { userRepository } from '../users/user.repository.js';
@@ -207,7 +217,7 @@ const GAME_ROUND_LIMITS: Record<
   G67: { defaultRounds: 1, minRounds: 1, maxRounds: 1 },
   G68: { defaultRounds: 1, minRounds: 1, maxRounds: 3 },
   G69: { defaultRounds: 1, minRounds: 1, maxRounds: 1 },
-  G70: { defaultRounds: 5, minRounds: 1, maxRounds: 9 },
+  G70: { defaultRounds: 1, minRounds: 1, maxRounds: 1 },
   G71: { defaultRounds: 5, minRounds: 3, maxRounds: 9 },
   G72: { defaultRounds: 1, minRounds: 1, maxRounds: 1 },
   G22: { defaultRounds: 1, minRounds: 1, maxRounds: 1 },
@@ -274,6 +284,15 @@ const RESERVED_MOVE_KEYS = new Set([
   'searchesByUser',
   'cupsFoundByUser',
   'lockedByUser',
+  'dice',
+  'diceSnapshot',
+  'privateDice',
+  'rollsByUser',
+  'myDice',
+  'currentBid',
+  'bidHistory',
+  'revealedRollsByUser',
+  'matchingCount',
   'postMatchReactions',
   'scores',
   'winnerId',
@@ -341,6 +360,35 @@ const ALLOWED_G69_MOVE_TYPES = new Set([
   'REACTION',
   'ROUND_PING',
 ]);
+
+const ALLOWED_G70_MOVE_TYPES = new Set([
+  'ROLL',
+  'RAISE_BID',
+  'CHALLENGE',
+  'REACTION',
+  'ROUND_PING',
+]);
+
+function broadcastDiceSync(session: any, userIds: string[]): void {
+  const projected = projectPublicSession(session);
+  const rawState = (session.stateData ?? {}) as Record<string, unknown>;
+  const privateByUser = (rawState.privateByUser ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const sent = new Set<string>();
+  for (const uid of userIds) {
+    if (!uid || sent.has(uid)) continue;
+    sent.add(uid);
+    emitToUser(uid, 'game:state_sync', {
+      sessionId: session.id,
+      session: projected,
+      seq: projected?.seq ?? 0,
+      publicState: projected?.publicState ?? {},
+      privateState: privateByUser[uid] ?? {},
+    });
+  }
+}
 
 function broadcastTreasureSync(session: any, userIds: string[]): void {
   const projected = projectPublicSession(session);
@@ -553,6 +601,7 @@ function projectPublicSession(session: any) {
     privateDraw: _dr,
     privateCanvas: _cv,
     privateTreasure: _tr,
+    privateDice: _dc,
     ...safeState
   } = rawState;
   return {
@@ -1380,6 +1429,37 @@ export const gamesService = {
         if (peerId && peerId !== userId) {
           emitToUser(peerId, 'game:started', startPayload);
         }
+      } else if (latestSession.gameId === 'G70') {
+        const guestId =
+          participants.find((p) => p.userId !== latestSession.hostId)?.userId ??
+          peerId ??
+          '';
+        const { state: diceState, privateDice } = createInitialDiceState(
+          latestSession.hostId,
+          guestId,
+          { autoRoll: false }
+        );
+        const privateByUser = buildDicePrivateByUser(
+          privateDice,
+          diceState.hostId,
+          diceState.guestId
+        );
+        latestSession =
+          (await gamesRepository.initializeDiceState(
+            sessionId,
+            diceState as unknown as Record<string, unknown>,
+            privateDice as unknown as Record<string, unknown>,
+            privateByUser
+          )) ?? latestSession;
+        const startPayload = {
+          sessionId,
+          gameId: 'G70',
+          currentTurnUserId: diceState.currentTurnUserId,
+        };
+        emitToUser(userId, 'game:started', startPayload);
+        if (peerId && peerId !== userId) {
+          emitToUser(peerId, 'game:started', startPayload);
+        }
       }
     }
 
@@ -1442,8 +1522,20 @@ export const gamesService = {
       session.status === 'ABANDONED' &&
       ((publicTreasurePhase && !terminalTreasurePhases.has(publicTreasurePhase)) ||
         (snapTreasurePhase && !terminalTreasurePhases.has(snapTreasurePhase)));
+    const terminalDicePhases = new Set(['ABANDONED', 'EXPIRED', 'CUPS_REVEALED']);
+    const publicDicePhase = session.stateData?.publicState?.dice?.phase as
+      | string
+      | undefined;
+    const snapDicePhase = session.diceSnapshot?.phase as string | undefined;
+    const needsG70Cleanup =
+      session.gameId === 'G70' &&
+      session.status === 'ABANDONED' &&
+      ((publicDicePhase && !terminalDicePhases.has(publicDicePhase)) ||
+        (snapDicePhase && !terminalDicePhases.has(snapDicePhase)));
     const needsSessionTransition =
-      nonTerminalStatuses.includes(session.status) || needsG69Cleanup;
+      nonTerminalStatuses.includes(session.status) ||
+      needsG69Cleanup ||
+      needsG70Cleanup;
     const transitionedSession = needsSessionTransition
       ? await gamesRepository.transitionSessionStatus(
           sessionId,
@@ -3113,6 +3205,197 @@ export const gamesService = {
             hit: result.hit,
             ended: result.ended,
             winnerId: result.state.winnerId,
+          };
+        }
+      }
+    }
+
+    if (session.gameId === 'G70') {
+      if (!ALLOWED_G70_MOVE_TYPES.has(moveType)) {
+        throw new BadRequestError(
+          `Unsupported Liar's Dice move type: ${moveType}`,
+          'INVALID_MOVE_TYPE'
+        );
+      }
+
+      if (moveType === 'ROLL' || moveType === 'RAISE_BID' || moveType === 'CHALLENGE') {
+        const rawState = (session.stateData ?? {}) as Record<string, unknown>;
+        const processedActions = (rawState.processedActions ?? {}) as Record<string, unknown>;
+        if (processedActions[input.actionId]) {
+          const projected = projectPublicSession(session);
+          return {
+            session: projected,
+            seq: projected?.seq ?? 0,
+            duplicate: true,
+          };
+        }
+
+        const currentSeq = Number(rawState.seq ?? 0);
+        if (
+          typeof input.expectedSeq !== 'number' ||
+          input.expectedSeq !== currentSeq
+        ) {
+          throw new ConflictError(
+            'Game state changed. Refreshing latest table.',
+            'STALE_STATE'
+          );
+        }
+
+        const existingPublic = (rawState.publicState ?? {}) as Record<string, unknown>;
+        let currentDice = existingPublic.dice as DicePublicState | undefined;
+        let privateDice = rawState.privateDice as DicePrivateState | undefined;
+
+        if (!currentDice || !privateDice) {
+          const guestId =
+            session.hostId === userId
+              ? peerId
+              : session.hostId === peerId
+                ? userId
+                : peerId;
+          const init = createInitialDiceState(session.hostId, guestId, {
+            autoRoll: false,
+          });
+          const privateByUser = buildDicePrivateByUser(
+            init.privateDice,
+            init.state.hostId,
+            init.state.guestId
+          );
+          const initialized = await gamesRepository.initializeDiceState(
+            sessionId,
+            init.state as unknown as Record<string, unknown>,
+            init.privateDice as unknown as Record<string, unknown>,
+            privateByUser
+          );
+          const initState = (initialized?.stateData ?? {}) as Record<string, unknown>;
+          const initPublic = (initState.publicState ?? {}) as Record<string, unknown>;
+          currentDice = initPublic.dice as DicePublicState | undefined;
+          privateDice = initState.privateDice as DicePrivateState | undefined;
+          if (!currentDice || !privateDice) {
+            throw new ConflictError("Liar's Dice table not ready", 'STALE_STATE');
+          }
+        }
+
+        if (moveType === 'ROLL') {
+          const result = applyDiceRoll(currentDice, privateDice, {
+            actorId: userId,
+          });
+          const privateByUser = buildDicePrivateByUser(
+            result.privateDice,
+            result.state.hostId,
+            result.state.guestId
+          );
+          const saved = await gamesRepository.persistDiceTransition(sessionId, {
+            expectedSeq: input.expectedSeq,
+            actionId: input.actionId,
+            nextDice: result.state as unknown as Record<string, unknown>,
+            privateDice: result.privateDice as unknown as Record<string, unknown>,
+            privateByUser,
+          });
+          if (!saved) {
+            throw new ConflictError(
+              'Roll conflicted with a concurrent update or duplicate action',
+              'STALE_STATE'
+            );
+          }
+          broadcastDiceSync(saved, [result.state.hostId, result.state.guestId]);
+          const projected = projectPublicSession(saved);
+          return {
+            session: projected,
+            seq: projected?.seq ?? 0,
+            rolled: true,
+            bothRolled: result.bothRolled,
+          };
+        }
+
+        if (moveType === 'RAISE_BID') {
+          const parsed = diceBidMoveDataSchema.safeParse(input.moveData);
+          if (!parsed.success) {
+            throw new BadRequestError(
+              'Bid count and face must be integers between 1 and 6',
+              'INVALID_BID'
+            );
+          }
+          const result = applyDiceRaiseBid(currentDice, {
+            actorId: userId,
+            count: parsed.data.count,
+            face: parsed.data.face,
+          });
+          const saved = await gamesRepository.persistDiceTransition(sessionId, {
+            expectedSeq: input.expectedSeq,
+            actionId: input.actionId,
+            nextDice: result.state as unknown as Record<string, unknown>,
+          });
+          if (!saved) {
+            throw new ConflictError(
+              'Bid conflicted with a concurrent update or duplicate action',
+              'STALE_STATE'
+            );
+          }
+          broadcastDiceSync(saved, [result.state.hostId, result.state.guestId]);
+          const projected = projectPublicSession(saved);
+          return {
+            session: projected,
+            seq: projected?.seq ?? 0,
+            bid: result.state.currentBid,
+          };
+        }
+
+        if (moveType === 'CHALLENGE') {
+          const result = applyDiceChallenge(currentDice, privateDice, {
+            actorId: userId,
+          });
+          const scores: Record<string, number> = {
+            [result.state.hostId]: result.winnerId === result.state.hostId ? 1 : 0,
+            [result.state.guestId]: result.winnerId === result.state.guestId ? 1 : 0,
+          };
+          const finalSummary = {
+            reason: 'COMPLETED',
+            completedAt: new Date().toISOString(),
+            currentRound: 1,
+            maxRounds: 1,
+            scores,
+            challengedBy: userId,
+            finalBid: currentDice.currentBid,
+            matchingCount: result.matchingCount,
+            bidderWon: result.bidderWon,
+            revealedRollsByUser: result.state.revealedRollsByUser,
+            winnerId: result.winnerId,
+          };
+          const saved = await gamesRepository.persistDiceTransition(sessionId, {
+            expectedSeq: input.expectedSeq,
+            actionId: input.actionId,
+            nextDice: result.state as unknown as Record<string, unknown>,
+            finalize: {
+              winnerId: result.winnerId,
+              finalSummary,
+            },
+          });
+          if (!saved) {
+            throw new ConflictError(
+              'Challenge conflicted with a concurrent update or duplicate action',
+              'STALE_STATE'
+            );
+          }
+          await gamesRepository.syncParticipantScores(sessionId, scores);
+          broadcastDiceSync(saved, [result.state.hostId, result.state.guestId]);
+          const endPayload = {
+            sessionId,
+            reason: 'COMPLETED',
+            winnerId: result.winnerId,
+            finalSummary: saved.finalSummary ?? finalSummary,
+          };
+          emitToGameRoom(sessionId, 'game:ended', endPayload);
+          emitToUser(result.state.hostId, 'game:ended', endPayload);
+          if (result.state.guestId !== result.state.hostId) {
+            emitToUser(result.state.guestId, 'game:ended', endPayload);
+          }
+          const projected = projectPublicSession(saved);
+          return {
+            session: projected,
+            seq: projected?.seq ?? 0,
+            winnerId: result.winnerId,
+            matchingCount: result.matchingCount,
+            bidderWon: result.bidderWon,
           };
         }
       }

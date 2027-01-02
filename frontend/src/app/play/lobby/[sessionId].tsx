@@ -16,6 +16,7 @@ import { DuelSetup } from '../../../components/games/duel/DuelSetup';
 import { DrawSetup } from '../../../components/games/draw/DrawSetup';
 import { CanvasSetup } from '../../../components/games/canvas/CanvasSetup';
 import { FourSetup } from '../../../components/games/four/FourSetup';
+import { DiceSetup } from '../../../components/games/dice/DiceSetup';
 import type { FourPower } from '../../../hooks/useFourInARow';
 import {
   gamesApi,
@@ -288,6 +289,9 @@ export default function GameLobbyScreen() {
           <Text style={styles.subtitle}>
             Hide 3 coffee cups on your private 4×4 grid once both players are ready! Your cups stay strictly hidden from your match.
           </Text>
+        )}
+        {session.gameId === 'G70' && (
+          <DiceSetup hostId={session.hostId} userId={user?.id} />
         )}
 
         {startSignal && (

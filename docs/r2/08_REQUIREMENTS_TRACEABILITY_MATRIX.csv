@@ -58,9 +58,9 @@ ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,
 2.151,Hide your treasures,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.151,PASSED
 2.152,Search the grid,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.152,PASSED
 2.153,Treasures found,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.153,PASSED
-2.154,Private roll,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.154,NOT_STARTED
-2.155,Raise or challenge,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.155,NOT_STARTED
-2.156,Lift the cups,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.156,NOT_STARTED
+2.154,Private roll,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/dice/,IMPLEMENTED,COMPLETE,TC-R2-2.154,PASSED
+2.155,Raise or challenge,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/dice/,IMPLEMENTED,COMPLETE,TC-R2-2.155,PASSED
+2.156,Lift the cups,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/dice/,IMPLEMENTED,COMPLETE,TC-R2-2.156,PASSED
 2.157,Sound check,G71 / Beat Battle,22,Phase 12,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.157,NOT_STARTED
 2.158,Name that beat,G71 / Beat Battle,22,Phase 12,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.158,NOT_STARTED
 2.159,Beat results,G71 / Beat Battle,22,Phase 12,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.159,NOT_STARTED

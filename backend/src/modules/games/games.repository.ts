@@ -81,6 +81,7 @@ function mapDoc(doc: any): any {
     maxRounds: doc.maxRounds,
     stateData: doc.stateData ? { ...doc.stateData } : {},
     treasureSnapshot: doc.treasureSnapshot ?? null,
+    diceSnapshot: doc.diceSnapshot ?? null,
     disconnectedUserId: doc.disconnectedUserId ?? null,
     graceEndsAt: doc.graceEndsAt ?? null,
     rematchVotes: doc.rematchVotes ?? {},
@@ -980,6 +981,23 @@ export const gamesRepository = {
             updated.treasureSnapshot.updatedAt = now.toISOString();
           }
         }
+        if (
+          nextStatus === 'ABANDONED' &&
+          updated.gameId === 'G70' &&
+          updated.stateData?.publicState?.dice &&
+          ['ROLLING', 'BIDDING'].includes(updated.stateData.publicState.dice.phase)
+        ) {
+          updated.stateData.publicState.dice.phase = 'ABANDONED';
+          updated.stateData.publicState.dice.currentTurnUserId = null;
+          updated.stateData.publicState.dice.revealedRollsByUser = null;
+          updated.stateData.publicState.dice.updatedAt = now.toISOString();
+          if (updated.diceSnapshot && typeof updated.diceSnapshot === 'object') {
+            updated.diceSnapshot.phase = 'ABANDONED';
+            updated.diceSnapshot.currentTurnUserId = null;
+            updated.diceSnapshot.revealedRollsByUser = null;
+            updated.diceSnapshot.updatedAt = now.toISOString();
+          }
+        }
         mockSessions.set(sessionId, updated);
         return mapDoc(updated);
       }
@@ -990,11 +1008,85 @@ export const gamesRepository = {
     if (nextStatus === 'ABANDONED') {
       setFields.endedAt = now;
     }
-    const doc = await GameSessionModel.findOneAndUpdate(
-      { _id: sessionId, status: { $in: allowedFrom as any } },
-      { $set: setFields },
-      { new: true }
-    );
+    const iso = now.toISOString();
+    const g70NonTerminal = ['ROLLING', 'BIDDING'];
+    const g70AbandonStage = {
+      $set: {
+        status: 'ABANDONED',
+        endedAt: { $ifNull: ['$endedAt', now] },
+        'stateData.publicState.dice': {
+          $cond: [
+            {
+              $and: [
+                { $eq: [{ $type: '$stateData.publicState.dice' }, 'object'] },
+                { $in: ['$stateData.publicState.dice.phase', g70NonTerminal] },
+              ],
+            },
+            {
+              $mergeObjects: [
+                '$stateData.publicState.dice',
+                {
+                  phase: 'ABANDONED',
+                  currentTurnUserId: null,
+                  revealedRollsByUser: null,
+                  updatedAt: iso,
+                },
+              ],
+            },
+            '$stateData.publicState.dice',
+          ],
+        },
+        diceSnapshot: {
+          $cond: [
+            {
+              $and: [
+                { $eq: [{ $type: '$diceSnapshot' }, 'object'] },
+                { $in: ['$diceSnapshot.phase', g70NonTerminal] },
+              ],
+            },
+            {
+              $mergeObjects: [
+                '$diceSnapshot',
+                {
+                  phase: 'ABANDONED',
+                  currentTurnUserId: null,
+                  revealedRollsByUser: null,
+                  updatedAt: iso,
+                },
+              ],
+            },
+            '$diceSnapshot',
+          ],
+        },
+      },
+    };
+    const isG70Abandon =
+      nextStatus === 'ABANDONED' &&
+      (await GameSessionModel.findById(sessionId).select('gameId').lean())?.gameId === 'G70';
+    const doc = isG70Abandon
+      ? await GameSessionModel.findOneAndUpdate(
+          {
+            _id: sessionId,
+            $or: [
+              { status: { $in: allowedFrom as any } },
+              {
+                status: 'ABANDONED',
+                gameId: 'G70',
+                $or: [
+                  { 'stateData.publicState.dice.phase': { $in: g70NonTerminal } },
+                  { 'diceSnapshot.phase': { $in: g70NonTerminal } },
+                ],
+              },
+            ],
+          },
+          [g70AbandonStage],
+          { new: true, updatePipeline: true }
+        )
+      : await GameSessionModel.findOneAndUpdate(
+          { _id: sessionId, status: { $in: allowedFrom as any } },
+          { $set: setFields },
+          { new: true }
+        );
     const targetDoc =
       doc ??
       (nextStatus === 'ABANDONED'
@@ -1030,6 +1122,40 @@ export const gamesRepository = {
             'treasureSnapshot.currentTurnUserId': null,
             'treasureSnapshot.lastNotifiedTurnKey': null,
             'treasureSnapshot.updatedAt': iso,
+          },
+        }
+      );
+      const refreshed = await GameSessionModel.findById(sessionId).lean();
+      return refreshed ? mapDoc(refreshed) : mapDoc(targetDoc);
+    }
+    if (targetDoc && nextStatus === 'ABANDONED' && targetDoc.gameId === 'G70') {
+      const iso = now.toISOString();
+      const nonTerminalPhases = ['ROLLING', 'BIDDING'];
+      await GameSessionModel.updateOne(
+        {
+          _id: sessionId,
+          'stateData.publicState.dice.phase': { $in: nonTerminalPhases },
+        },
+        {
+          $set: {
+            'stateData.publicState.dice.phase': 'ABANDONED',
+            'stateData.publicState.dice.currentTurnUserId': null,
+            'stateData.publicState.dice.revealedRollsByUser': null,
+            'stateData.publicState.dice.updatedAt': iso,
+          },
+        }
+      );
+      await GameSessionModel.updateOne(
+        {
+          _id: sessionId,
+          'diceSnapshot.phase': { $in: nonTerminalPhases },
+        },
+        {
+          $set: {
+            'diceSnapshot.phase': 'ABANDONED',
+            'diceSnapshot.currentTurnUserId': null,
+            'diceSnapshot.revealedRollsByUser': null,
+            'diceSnapshot.updatedAt': iso,
           },
         }
       );
@@ -1658,6 +1784,22 @@ export const gamesRepository = {
         s.status = 'ABANDONED';
         s.endedAt = now;
         s.updatedAt = now;
+        if (
+          s.gameId === 'G70' &&
+          s.stateData?.publicState?.dice &&
+          ['ROLLING', 'BIDDING'].includes(s.stateData.publicState.dice.phase)
+        ) {
+          s.stateData.publicState.dice.phase = 'ABANDONED';
+          s.stateData.publicState.dice.currentTurnUserId = null;
+          s.stateData.publicState.dice.revealedRollsByUser = null;
+          s.stateData.publicState.dice.updatedAt = now.toISOString();
+          if (s.diceSnapshot && typeof s.diceSnapshot === 'object') {
+            s.diceSnapshot.phase = 'ABANDONED';
+            s.diceSnapshot.currentTurnUserId = null;
+            s.diceSnapshot.revealedRollsByUser = null;
+            s.diceSnapshot.updatedAt = now.toISOString();
+          }
+        }
         return { session: mapDoc(s), expired: true, wrongPlayer: false };
       }
       if (s.disconnectedUserId && s.disconnectedUserId !== resumingUserId) {
@@ -1735,15 +1877,83 @@ export const gamesRepository = {
       return { session: mapDoc(s), expired: false, wrongPlayer: false };
     }
 
-    // Atomically abandon if grace deadline already expired
+    // Atomically abandon (and repair partially abandoned G70) if grace deadline already expired
+    const g70LateIso = now.toISOString();
+    const g70LateNonTerminal = ['ROLLING', 'BIDDING'];
     const abandonedDue = await GameSessionModel.findOneAndUpdate(
       {
         _id: sessionId,
-        status: 'PAUSED',
-        graceEndsAt: { $ne: null, $lte: now },
+        $or: [
+          {
+            status: 'PAUSED',
+            graceEndsAt: { $ne: null, $lte: now },
+          },
+          {
+            status: 'ABANDONED',
+            gameId: 'G70',
+            graceEndsAt: { $ne: null, $lte: now },
+            $or: [
+              { 'stateData.publicState.dice.phase': { $in: g70LateNonTerminal } },
+              { 'diceSnapshot.phase': { $in: g70LateNonTerminal } },
+            ],
+          },
+        ],
       },
-      { $set: { status: 'ABANDONED', endedAt: now } },
-      { new: true }
+      [
+        {
+          $set: {
+            status: 'ABANDONED',
+            endedAt: { $ifNull: ['$endedAt', now] },
+            'stateData.publicState.dice': {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$gameId', 'G70'] },
+                    { $eq: [{ $type: '$stateData.publicState.dice' }, 'object'] },
+                    { $in: ['$stateData.publicState.dice.phase', g70LateNonTerminal] },
+                  ],
+                },
+                {
+                  $mergeObjects: [
+                    '$stateData.publicState.dice',
+                    {
+                      phase: 'ABANDONED',
+                      currentTurnUserId: null,
+                      revealedRollsByUser: null,
+                      updatedAt: g70LateIso,
+                    },
+                  ],
+                },
+                '$stateData.publicState.dice',
+              ],
+            },
+            diceSnapshot: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ['$gameId', 'G70'] },
+                    { $eq: [{ $type: '$diceSnapshot' }, 'object'] },
+                    { $in: ['$diceSnapshot.phase', g70LateNonTerminal] },
+                  ],
+                },
+                {
+                  $mergeObjects: [
+                    '$diceSnapshot',
+                    {
+                      phase: 'ABANDONED',
+                      currentTurnUserId: null,
+                      revealedRollsByUser: null,
+                      updatedAt: g70LateIso,
+                    },
+                  ],
+                },
+                '$diceSnapshot',
+              ],
+            },
+          },
+        },
+      ],
+      { new: true, updatePipeline: true }
     ).lean();
     if (abandonedDue) {
       return { session: mapDoc(abandonedDue), expired: true, wrongPlayer: false };
@@ -1916,6 +2126,22 @@ export const gamesRepository = {
             s.stateData.publicState.canvas.updatedAt = now.toISOString();
             s.canvasSnapshot = { ...s.stateData.publicState.canvas };
           }
+          if (
+            s.gameId === 'G70' &&
+            s.stateData?.publicState?.dice &&
+            ['ROLLING', 'BIDDING'].includes(s.stateData.publicState.dice.phase)
+          ) {
+            s.stateData.publicState.dice.phase = 'ABANDONED';
+            s.stateData.publicState.dice.currentTurnUserId = null;
+            s.stateData.publicState.dice.revealedRollsByUser = null;
+            s.stateData.publicState.dice.updatedAt = now.toISOString();
+            if (s.diceSnapshot && typeof s.diceSnapshot === 'object') {
+              s.diceSnapshot.phase = 'ABANDONED';
+              s.diceSnapshot.currentTurnUserId = null;
+              s.diceSnapshot.revealedRollsByUser = null;
+              s.diceSnapshot.updatedAt = now.toISOString();
+            }
+          }
           abandoned.push(mapDoc(s));
         }
       }
@@ -1975,6 +2201,22 @@ export const gamesRepository = {
           setFields['treasureSnapshot.currentTurnUserId'] = null;
           setFields['treasureSnapshot.lastNotifiedTurnKey'] = null;
           setFields['treasureSnapshot.updatedAt'] = now.toISOString();
+        }
+      }
+      if (
+        d.gameId === 'G70' &&
+        d.stateData?.publicState?.dice &&
+        ['ROLLING', 'BIDDING'].includes(d.stateData.publicState.dice.phase)
+      ) {
+        setFields['stateData.publicState.dice.phase'] = 'ABANDONED';
+        setFields['stateData.publicState.dice.currentTurnUserId'] = null;
+        setFields['stateData.publicState.dice.revealedRollsByUser'] = null;
+        setFields['stateData.publicState.dice.updatedAt'] = now.toISOString();
+        if (d.diceSnapshot && typeof d.diceSnapshot === 'object') {
+          setFields['diceSnapshot.phase'] = 'ABANDONED';
+          setFields['diceSnapshot.currentTurnUserId'] = null;
+          setFields['diceSnapshot.revealedRollsByUser'] = null;
+          setFields['diceSnapshot.updatedAt'] = now.toISOString();
         }
       }
       const updated = await GameSessionModel.findOneAndUpdate(
@@ -2064,10 +2306,40 @@ export const gamesRepository = {
     const changed = await Promise.all(active.map(({ _id, gameId }) => {
       const end = { status: 'ABANDONED', endedAt: now };
       const treasure = gameId === 'G69';
+      const dice = gameId === 'G70';
+      const diceCleanup = {
+        'stateData.publicState.dice.phase': { $literal: 'ABANDONED' },
+        'stateData.publicState.dice.currentTurnUserId': { $literal: null },
+        'stateData.publicState.dice.revealedRollsByUser': { $literal: null },
+        'diceSnapshot.phase': { $literal: 'ABANDONED' },
+        'diceSnapshot.currentTurnUserId': { $literal: null },
+        'diceSnapshot.revealedRollsByUser': { $literal: null },
+      };
+      if (treasure) {
+        return GameSessionModel.findOneAndUpdate(
+          { _id, matchId, status: { $in: activeStatuses } },
+          [{ $set: { ...end, ...grids } }],
+          { new: true, updatePipeline: true }
+        ).lean();
+      }
+      if (dice) {
+        return GameSessionModel.findOneAndUpdate(
+          { _id, matchId, status: { $in: activeStatuses } },
+          [
+            {
+              $set: {
+                ...end,
+                ...diceCleanup,
+              },
+            },
+          ],
+          { new: true, updatePipeline: true }
+        ).lean();
+      }
       return GameSessionModel.findOneAndUpdate(
         { _id, matchId, status: { $in: activeStatuses } },
-        treasure ? [{ $set: { ...end, ...grids } }] : { $set: end },
-        { new: true, updatePipeline: treasure }
+        { $set: end },
+        { new: true }
       ).lean();
     }));
     return changed.flatMap((doc) => doc ? [mapDoc(doc)] : []);
@@ -3648,6 +3920,131 @@ export const gamesRepository = {
     if (payload.privateTreasure) setFields['stateData.privateTreasure'] = payload.privateTreasure;
     if (payload.privateByUser) setFields['stateData.privateByUser'] = payload.privateByUser;
     if (payload.expiresAt) setFields.expiresAt = payload.expiresAt;
+    if (payload.actionId) {
+      setFields[`stateData.processedActions.${payload.actionId}`] = { at: now.toISOString() };
+    }
+    if (payload.finalize) {
+      setFields.status = 'COMPLETED';
+      setFields.winnerId = payload.finalize.winnerId;
+      setFields.finalSummary = payload.finalize.finalSummary;
+      setFields.endedAt = now;
+      setFields['stateData.publicState.serverEnded'] = true;
+      setFields['stateData.publicState.completedByServer'] = true;
+    }
+    const updated = await GameSessionModel.findOneAndUpdate(
+      filter,
+      { $set: setFields, $inc: { 'stateData.seq': 1 } },
+      { new: true }
+    ).lean();
+    return updated ? mapDoc(updated) : null;
+  },
+
+  async initializeDiceState(
+    sessionId: string,
+    diceState: Record<string, unknown>,
+    privateDice: Record<string, unknown>,
+    privateByUser: Record<string, Record<string, unknown>>
+  ): Promise<any | null> {
+    const now = new Date();
+    if (!isDatabaseEnabled()) {
+      const s = mockSessions.get(sessionId);
+      if (!s) return null;
+      s.stateData = s.stateData ?? { seq: 0, publicState: {}, privateByUser: {}, processedActions: {} };
+      if (!s.stateData.publicState?.dice) {
+        s.stateData.publicState = { ...(s.stateData.publicState ?? {}), dice: diceState };
+        s.stateData.privateDice = privateDice;
+        s.stateData.privateByUser = privateByUser;
+        s.diceSnapshot = diceState;
+        s.lastActivityAt = now;
+        s.updatedAt = now;
+      }
+      return mapDoc(s);
+    }
+    const updated = await GameSessionModel.findOneAndUpdate(
+      { _id: sessionId, 'stateData.publicState.dice': { $exists: false } },
+      {
+        $set: {
+          'stateData.publicState.dice': diceState,
+          'stateData.privateDice': privateDice,
+          'stateData.privateByUser': privateByUser,
+          diceSnapshot: diceState,
+          lastActivityAt: now,
+        },
+      },
+      { new: true }
+    ).lean();
+    if (updated) return mapDoc(updated);
+    const existing = await GameSessionModel.findById(sessionId).lean();
+    return existing ? mapDoc(existing) : null;
+  },
+
+  async persistDiceTransition(
+    sessionId: string,
+    payload: {
+      expectedSeq?: number;
+      actionId?: string;
+      nextDice: Record<string, unknown>;
+      privateDice?: Record<string, unknown>;
+      privateByUser?: Record<string, Record<string, unknown>>;
+      finalize?: {
+        winnerId: string | null;
+        finalSummary: Record<string, unknown>;
+      };
+    }
+  ): Promise<any | null> {
+    const now = new Date();
+    if (!isDatabaseEnabled()) {
+      const s = mockSessions.get(sessionId);
+      if (!s || s.status !== 'ACTIVE') return null;
+      if (
+        typeof payload.expectedSeq === 'number' &&
+        Number(s.stateData?.seq ?? 0) !== payload.expectedSeq
+      ) {
+        return null;
+      }
+      if (payload.actionId && s.stateData?.processedActions?.[payload.actionId]) {
+        return null;
+      }
+      s.stateData.publicState = { ...(s.stateData.publicState ?? {}), dice: payload.nextDice };
+      s.diceSnapshot = payload.nextDice;
+      if (payload.privateDice) s.stateData.privateDice = payload.privateDice;
+      if (payload.privateByUser) s.stateData.privateByUser = payload.privateByUser;
+      s.stateData.seq = Number(s.stateData?.seq ?? 0) + 1;
+      if (payload.actionId) {
+        s.stateData.processedActions = {
+          ...(s.stateData.processedActions ?? {}),
+          [payload.actionId]: { at: now.toISOString() },
+        };
+      }
+      if (payload.finalize) {
+        s.status = 'COMPLETED';
+        s.winnerId = payload.finalize.winnerId;
+        s.finalSummary = payload.finalize.finalSummary;
+        s.endedAt = now;
+        s.stateData.publicState.serverEnded = true;
+        s.stateData.publicState.completedByServer = true;
+      }
+      s.lastActivityAt = now;
+      s.updatedAt = now;
+      return mapDoc(s);
+    }
+
+    const filter: Record<string, unknown> = {
+      _id: sessionId,
+      status: 'ACTIVE',
+      'stateData.publicState.dice.phase': { $in: ['ROLLING', 'BIDDING'] },
+    };
+    if (typeof payload.expectedSeq === 'number') filter['stateData.seq'] = payload.expectedSeq;
+    if (payload.actionId) {
+      filter[`stateData.processedActions.${payload.actionId}`] = { $exists: false };
+    }
+    const setFields: Record<string, unknown> = {
+      'stateData.publicState.dice': payload.nextDice,
+      diceSnapshot: payload.nextDice,
+      lastActivityAt: now,
+    };
+    if (payload.privateDice) setFields['stateData.privateDice'] = payload.privateDice;
+    if (payload.privateByUser) setFields['stateData.privateByUser'] = payload.privateByUser;
     if (payload.actionId) {
       setFields[`stateData.processedActions.${payload.actionId}`] = { at: now.toISOString() };
     }

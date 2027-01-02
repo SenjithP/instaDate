@@ -240,6 +240,13 @@ export const treasureLockGridMoveDataSchema = z
 
 export const treasureSearchMoveDataSchema = treasureCoordSchema;
 
+export const diceBidMoveDataSchema = z
+  .object({
+    count: z.number().int().min(1).max(6),
+    face: z.number().int().min(1).max(6),
+  })
+  .strict();
+
 export const answerQuestionSchema = z.object({
   actionId: z.string().uuid(),
   expectedSeq: z.number().int().min(0),

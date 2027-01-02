@@ -21,6 +21,7 @@ import { CanvasReveal } from '../../../components/games/canvas/CanvasReveal';
 import { FourBoard } from '../../../components/games/four/FourBoard';
 import { TreasureSetup } from '../../../components/games/treasure/TreasureSetup';
 import { TreasureBoard } from '../../../components/games/treasure/TreasureBoard';
+import { DiceBoard } from '../../../components/games/dice/DiceBoard';
 import { useAuth } from '../../../context/AuthContext';
 import { useGameSession } from '../../../hooks/useGameSession';
 import { useHockeyGame } from '../../../hooks/useHockeyGame';
@@ -30,6 +31,7 @@ import { useSpeedDraw } from '../../../hooks/useSpeedDraw';
 import { usePassTheCanvas } from '../../../hooks/usePassTheCanvas';
 import { useFourInARow } from '../../../hooks/useFourInARow';
 import { useHiddenTreasure } from '../../../hooks/useHiddenTreasure';
+import { useLiarsDice } from '../../../hooks/useLiarsDice';
 import { gamesApi } from '../../../services/games';
 import { colors, fonts } from '../../../theme/tokens';
 
@@ -122,6 +124,13 @@ export default function LiveGameSessionScreen() {
     privateState,
     sendMove,
     onRefresh: refresh,
+  });
+  const diceGame = useLiarsDice({
+    session,
+    publicState,
+    privateState,
+    userId: user?.id,
+    sendMove,
   });
 
   // A session stays mounted under safety and date review. Only the visible
@@ -469,6 +478,20 @@ export default function LiveGameSessionScreen() {
                 onSearch={(row, col) => void treasureGame.searchCell(row, col)}
               />
             )
+          ) : session.gameId === 'G70' ? (
+            <DiceBoard
+              dice={diceGame.dice}
+              myDice={diceGame.myDice}
+              hasRolled={diceGame.hasRolled}
+              userId={user?.id}
+              isMyTurn={diceGame.isMyTurn}
+              canChallenge={diceGame.canChallenge}
+              submitting={diceGame.submitting}
+              actionError={diceGame.actionError}
+              onRoll={() => void diceGame.rollDice()}
+              onRaiseBid={(count, face) => void diceGame.raiseBid(count, face)}
+              onChallenge={() => void diceGame.challenge()}
+            />
           ) : (
             <>
               <Text style={styles.boardHeading}>Live Session Connected</Text>

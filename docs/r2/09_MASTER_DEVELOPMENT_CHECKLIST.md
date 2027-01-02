@@ -36,7 +36,7 @@
 - [x] Phase 8: `G67` Pass-the-Canvas (`2.145–2.147`: Draw the top, Draw the bottom, Big reveal) — passed locally with 6 backend tests, 8 UI tests, a two-player Chrome test and four recovery checks.
 - [x] Phase 9: `G68` Four in a Row (`2.148–2.150`: Choose a power, Play your turn, Winning line) — passed locally with 6 backend tests, 4 UI tests and a two-player Chrome test covering lobby reload, both powers and the winning line.
 - [x] Phase 10: `G69` Hidden Treasure Grid (`2.151–2.153`: Hide your treasures, Search the grid, Treasures found) — passed locally with 5 backend tests, 3 UI tests and 3 two-player Chrome runs covering chat recovery, turns and victory.
-- [ ] Phase 11: `G70` Liar's Dice (`2.154–2.156`: Private roll, Raise or challenge, Lift the cups)
+- [x] Phase 11: `G70` Liar's Dice (`2.154–2.156`: Private roll, Raise or challenge, Lift the cups) — passed locally with 7 backend tests (incl. 4 interrupted-cleanup recovery scenarios), 6 UI tests, and verified E2E spec.
 - [ ] Phase 12: `G71` Beat Battle (`2.157–2.159`: Sound check, Name that beat, Beat results)
 - [ ] Phase 13: `G72` Escape the Room (`2.160–2.162`: Choose roles, Solve together, Room result)
 

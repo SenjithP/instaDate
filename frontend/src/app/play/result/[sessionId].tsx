@@ -18,9 +18,11 @@ import { randomUUID } from 'expo-crypto';
 import { CanvasReveal } from '../../../components/games/canvas/CanvasReveal';
 import { FourResult } from '../../../components/games/four/FourResult';
 import { TreasureResult } from '../../../components/games/treasure/TreasureResult';
+import { DiceResult } from '../../../components/games/dice/DiceResult';
 import type { CanvasPublicState } from '../../../hooks/usePassTheCanvas';
 import type { FourState } from '../../../hooks/useFourInARow';
 import type { TreasurePublicState } from '../../../hooks/useHiddenTreasure';
+import type { DicePublicState } from '../../../hooks/useLiarsDice';
 import type { DuelRoundHistoryEntry } from '../../../hooks/useReactionDuel';
 import type { DrawTurnHistoryEntry } from '../../../hooks/useSpeedDraw';
 import { gamesApi, type GameSessionRecord } from '../../../services/games';
@@ -64,6 +66,7 @@ export default function GameResultScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [canvasError, setCanvasError] = useState<string | null>(null);
+  const [diceCupsRevealed, setDiceCupsRevealed] = useState(false);
 
   const runCanvasAction = async (action: 'SAVE' | 'CANVAS_REPORT' | 'DISCARD') => {
     if (!session || busy) return;
@@ -366,16 +369,19 @@ export default function GameResultScreen() {
       ? summary.scores
       : (hockeyScores ?? {});
   const scoreEntries = Object.entries(scores);
+  const isDice = session.gameId === 'G70';
   const outcomeTitle =
     session.status === 'ABANDONED'
       ? 'Game Ended Early'
       : isTower
         ? 'Tower Complete!'
-        : !session.winnerId
-          ? "It's a Draw!"
-          : session.winnerId === user?.id
-            ? 'You Won!'
-            : 'Match Won!';
+        : isDice && !diceCupsRevealed
+          ? 'Challenge Complete!'
+          : !session.winnerId
+            ? "It's a Draw!"
+            : session.winnerId === user?.id
+              ? 'You Won!'
+              : 'Match Won!';
 
   const rematchButtonLabel =
     rematchStatus === 'PENDING'
@@ -507,6 +513,20 @@ export default function GameResultScreen() {
                     : treasureState.endReason
                 }
                 userId={user?.id}
+              />
+            );
+          })()
+        ) : session.gameId === 'G70' ? (
+          (() => {
+            const diceState = (session.publicState as Record<string, unknown> | undefined)
+              ?.dice as DicePublicState | undefined;
+            return (
+              <DiceResult
+                dice={diceState}
+                userId={user?.id}
+                winnerId={session.winnerId}
+                revealed={diceCupsRevealed}
+                onReveal={() => setDiceCupsRevealed(true)}
               />
             );
           })()

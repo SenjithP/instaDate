@@ -31,6 +31,7 @@ const gameSessionSchema = new Schema(
     canvasSnapshot: { type: Schema.Types.Mixed, default: null },
     fourSnapshot: { type: Schema.Types.Mixed, default: null },
     treasureSnapshot: { type: Schema.Types.Mixed, default: null },
+    diceSnapshot: { type: Schema.Types.Mixed, default: null },
     disconnectedUserId: { type: String, default: null },
     graceEndsAt: { type: Date, default: null, index: true },
     rematchVotes: { type: Schema.Types.Mixed, default: {} },

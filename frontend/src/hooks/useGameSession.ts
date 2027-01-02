@@ -248,7 +248,8 @@ export function useGameSession(sessionId: string | undefined) {
             session.gameId === 'G66' ||
             session.gameId === 'G67' ||
             session.gameId === 'G68' ||
-            session.gameId === 'G69'
+            session.gameId === 'G69' ||
+            session.gameId === 'G70'
           ) {
             throw err;
           }
