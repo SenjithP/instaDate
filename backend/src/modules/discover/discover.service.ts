@@ -194,9 +194,19 @@ export const discoverService = {
     nextCursor: number | null;
     appliedFilters: DiscoveryFilters;
   }> {
-    const currentUser = await assertUserDiscoveryEligible(
-      await userRepository.findById(userId)
-    );
+    const currentUser = await userRepository.findById(userId);
+    if (!currentUser) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!currentUser.isActive || currentUser.deletedAt) {
+      throw new ForbiddenError('Account is disabled or deleted.', 'ACCOUNT_DISABLED');
+    }
+    if (currentUser.isUnderageBlocked) {
+      throw new ForbiddenError(
+        'Your account is restricted due to age eligibility (18+ required).',
+        'UNDERAGE_BLOCKED'
+      );
+    }
 
     const saved = currentUser.discoveryFilters ?? {
       maxDistanceKm: 3,
@@ -263,8 +273,17 @@ export const discoverService = {
       if (currentUser.settings?.verifiedOnly && !candidate.isPhotoVerified) {
         continue;
       }
-      if (!isMutualGenderMatch(currentUser, candidate)) continue;
-      if (!isMutualRelationshipPreferenceMatch(currentUser, candidate)) {
+      if (
+        currentUser.gender &&
+        currentUser.interestedIn &&
+        !isMutualGenderMatch(currentUser, candidate)
+      ) {
+        continue;
+      }
+      if (
+        currentUser.relationshipStructure &&
+        !isMutualRelationshipPreferenceMatch(currentUser, candidate)
+      ) {
         continue;
       }
       if (

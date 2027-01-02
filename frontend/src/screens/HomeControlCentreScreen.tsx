@@ -27,8 +27,10 @@ import {
 } from '../services/datingApi';
 import { colors, fonts, radii, shadows } from '../theme/tokens';
 import {
+  getMissingGoLiveRequirements,
   resolveDiscoveryActionGate,
   shouldRequireCommunityRules,
+  type GoLiveRequirement,
 } from '../utils/communityRulesFlow';
 import { checkAndSyncPreciseLocation } from '../utils/locationGate';
 import { safeImpact } from '../utils/safeHaptics';
@@ -53,6 +55,7 @@ export function HomeControlCentreScreen() {
     isLoadingState,
     statusError,
     refreshDiscoveryStatus,
+    startDiscovery,
     stopDiscovery,
   } = useDiscovery();
 
@@ -62,6 +65,7 @@ export function HomeControlCentreScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [missingRequirements, setMissingRequirements] = useState<GoLiveRequirement[]>([]);
 
   const loadActivity = useCallback(async () => {
     try {
@@ -91,10 +95,16 @@ export function HomeControlCentreScreen() {
 
   const handleGoLive = async () => {
     setErrorText(null);
+    setMissingRequirements([]);
     if (user?.isPaused) {
       setErrorText(
         'Your account is paused. Resume in Settings to Go Live. Existing chats remain open.'
       );
+      return;
+    }
+    const missing = getMissingGoLiveRequirements(user);
+    if (missing.length > 0) {
+      setMissingRequirements(missing);
       return;
     }
     const rulesGate = resolveDiscoveryActionGate(user);
@@ -116,6 +126,25 @@ export function HomeControlCentreScreen() {
     }
 
     await safeImpact('medium');
+    const hasSavedPrefs = Boolean(
+      user?.intentions &&
+        user.intentions.length > 0 &&
+        user?.availabilityWindow
+    );
+    if (hasSavedPrefs) {
+      try {
+        await startDiscovery(selectedVibe, user!.availabilityWindow);
+        router.replace('/(tabs)/radar' as never);
+        return;
+      } catch (err) {
+        setErrorText(
+          err instanceof Error
+            ? err.message
+            : 'Unable to start Live discovery. Please try again.'
+        );
+        return;
+      }
+    }
     router.push('/go-live/intentions' as never);
   };
 
@@ -213,6 +242,48 @@ export function HomeControlCentreScreen() {
                 </Text>
               </Pressable>
             </SurfaceCard>
+          ) : null}
+
+          {missingRequirements.length > 0 ? (
+            <View testID="go-live-missing-card">
+              <SurfaceCard style={{ marginBottom: 14 }}>
+                <Text style={[styles.greeting, { fontSize: 16, marginBottom: 6 }]}>
+                  Complete your profile to Go Live
+                </Text>
+                <Text style={[styles.subGreeting, { marginBottom: 8 }]}>
+                  You can browse live profiles anytime, but before going live please complete:
+                </Text>
+                {missingRequirements.map((item) => (
+                  <Text
+                    key={item.key}
+                    style={{
+                      fontFamily: fonts.medium,
+                      fontSize: 13,
+                      color: colors.textPrimary,
+                      marginBottom: 4,
+                    }}
+                  >
+                    • {item.label}
+                  </Text>
+                ))}
+                <Pressable
+                  onPress={() => router.push(missingRequirements[0]!.route as never)}
+                  testID="go-live-complete-profile-btn"
+                  style={{
+                    alignSelf: 'flex-start',
+                    backgroundColor: colors.brandPrimary,
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    marginTop: 8,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontFamily: fonts.bold, fontSize: 13 }}>
+                    Complete Profile
+                  </Text>
+                </Pressable>
+              </SurfaceCard>
+            </View>
           ) : null}
 
           {/* Discovery Control Card */}

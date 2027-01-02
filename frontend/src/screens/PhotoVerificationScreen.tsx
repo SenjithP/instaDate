@@ -262,7 +262,7 @@ export function PhotoVerificationScreen({
                 entering={
                   reducedMotion
                     ? undefined
-                    : ZoomIn.springify().damping(12).stiffness(180)
+                    : ZoomIn.duration(180)
                 }
                 style={styles.verifiedBadgeOuter}
               >

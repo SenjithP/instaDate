@@ -5,7 +5,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withSequence,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { colors, fonts } from '../theme/tokens';
 import { CheckBadgeIcon, ChevronRightIcon } from './MediaPromptsIcons';
@@ -36,8 +36,8 @@ export function PromptCard({
       checkScale.value = reducedMotion
         ? 1
         : withSequence(
-            withSpring(1.2, { damping: 12, stiffness: 320 }),
-            withSpring(1, { damping: 14, stiffness: 260 })
+            withTiming(1.2, { duration: 110 }),
+            withTiming(1, { duration: 110 })
           );
     } else if (!isCompleted) {
       checkScale.value = 0;
@@ -55,12 +55,12 @@ export function PromptCard({
 
   const handlePressIn = () => {
     if (reducedMotion) return;
-    scale.set(withSpring(0.98, { damping: 18, stiffness: 320 }));
+    scale.set(withTiming(0.98, { duration: 110 }));
   };
 
   const handlePressOut = () => {
     if (reducedMotion) return;
-    scale.set(withSpring(1, { damping: 16, stiffness: 280 }));
+    scale.set(withTiming(1, { duration: 110 }));
   };
 
   return (

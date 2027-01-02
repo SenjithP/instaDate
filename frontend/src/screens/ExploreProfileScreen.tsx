@@ -18,7 +18,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -30,6 +30,7 @@ import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { CheckBadgeIcon } from '../components/MediaPromptsIcons';
 import { PrimaryGradientButton } from '../components/PrimaryGradientButton';
 import { datingApi, type DiscoverCard, type DiscoveryFilters } from '../services/datingApi';
+import { ProfileFeedSkeleton } from '../components/ui/SkeletonCard';
 import { colors, fonts } from '../theme/tokens';
 
 export function ExploreProfileScreen() {
@@ -109,8 +110,8 @@ export function ExploreProfileScreen() {
 
     if (!reducedMotion) {
       const target = action === 'LIKE' ? likeScale : passScale;
-      target.set(withSpring(0.9, { damping: 12, stiffness: 320 }));
-      setTimeout(() => target.set(withSpring(1)), 120);
+      target.set(withTiming(0.9, { duration: 110 }));
+      setTimeout(() => target.set(withTiming(1)), 120);
     }
 
     try {
@@ -200,10 +201,7 @@ export function ExploreProfileScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={colors.brandPrimary} />
-          <Text style={styles.loadingText}>Loading profile...</Text>
-        </View>
+        <ProfileFeedSkeleton />
       ) : loadError ? (
         <View
           style={[

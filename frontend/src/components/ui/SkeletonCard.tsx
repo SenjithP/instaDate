@@ -70,7 +70,46 @@ export function SkeletonCard({ rows = 2 }: { rows?: number }) {
   );
 }
 
+/** Layout-matched skeleton for profile discovery cards to prevent layout shift. */
+export function ProfileFeedSkeleton() {
+  return (
+    <View style={styles.profileSkeletonWrap}>
+      <View style={styles.profilePhotoSkeleton}>
+        <SkeletonLine width="100%" height={360} borderRadius={24} />
+      </View>
+      <View style={styles.card}>
+        <SkeletonLine width="56%" height={20} style={{ marginBottom: 8 }} />
+        <SkeletonLine width="38%" height={14} style={{ marginBottom: 12 }} />
+        <SkeletonLine width="82%" height={13} />
+      </View>
+      <View style={styles.actionsSkeletonRow}>
+        <SkeletonLine width={56} height={56} borderRadius={28} />
+        <SkeletonLine width={64} height={64} borderRadius={32} />
+        <SkeletonLine width={56} height={56} borderRadius={28} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  profileSkeletonWrap: {
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    gap: 14,
+  },
+  profilePhotoSkeleton: {
+    width: '100%',
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  actionsSkeletonRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 24,
+    paddingVertical: 6,
+  },
   bone: {
     backgroundColor: '#EAD5FC',
   },

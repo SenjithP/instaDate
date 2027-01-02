@@ -80,6 +80,76 @@ function formatLetsChatSummary(
     .join(' · ');
 }
 
+interface ProfilePreviewPhotoProps {
+  uri: string;
+  cardWidth: number;
+  cardHeight: number;
+}
+
+/**
+ * Fits each photo cleanly edge-to-edge inside the card without blurry side bars.
+ * For tall portrait photos, anchors near the top so the face/head stays inside the border.
+ */
+function ProfilePreviewPhoto({
+  uri,
+  cardWidth,
+  cardHeight,
+}: ProfilePreviewPhotoProps) {
+  const [naturalSize, setNaturalSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const cardAspect = cardWidth / cardHeight;
+  const imgAspect =
+    naturalSize && naturalSize.height > 0
+      ? naturalSize.width / naturalSize.height
+      : null;
+
+  const isTallerThanCard = imgAspect !== null && imgAspect < cardAspect;
+  const scaledHeight = isTallerThanCard ? cardWidth / imgAspect : cardHeight;
+  const overflowY = Math.max(0, scaledHeight - cardHeight);
+  // Keep top anchored (bias 15% down) so faces/heads never crop off the top border
+  const topOffset = isTallerThanCard ? -Math.round(overflowY * 0.15) : 0;
+
+  return (
+    <View
+      style={{
+        width: cardWidth,
+        height: cardHeight,
+        overflow: 'hidden',
+        backgroundColor: '#EDE0FC',
+      }}
+    >
+      <Image
+        source={{ uri }}
+        fadeDuration={120}
+        onLoad={(e) => {
+          const { width, height } = e.nativeEvent.source ?? {};
+          if (width > 0 && height > 0) {
+            setNaturalSize({ width, height });
+          }
+        }}
+        style={
+          isTallerThanCard
+            ? {
+                position: 'absolute',
+                left: 0,
+                top: topOffset,
+                width: cardWidth,
+                height: scaledHeight,
+              }
+            : {
+                width: cardWidth,
+                height: cardHeight,
+              }
+        }
+        resizeMode="cover"
+      />
+    </View>
+  );
+}
+
 export function ProfilePreviewScreen({
   onBack,
   onEdit,
@@ -100,7 +170,9 @@ export function ProfilePreviewScreen({
     ? Math.max(36, Math.round((width - 420) / 2))
     : 22;
   const cardWidth = Math.max(260, width - horizontalPadding * 2);
-  const mediaCardHeight = Math.min(360, Math.round(cardWidth * 1.05));
+  const [innerCardWidth, setInnerCardWidth] = useState<number>(cardWidth);
+  const pageWidth = innerCardWidth > 0 ? innerCardWidth : cardWidth;
+  const mediaCardHeight = Math.min(500, Math.round(pageWidth * 1.25));
 
   const requestSeqRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -173,7 +245,7 @@ export function ProfilePreviewScreen({
 
   const handleMediaScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;
-    const nextIndex = Math.round(offsetX / cardWidth);
+    const nextIndex = Math.round(offsetX / pageWidth);
     if (nextIndex >= 0) {
       setActivePhotoIndex(nextIndex);
     }
@@ -263,172 +335,132 @@ export function ProfilePreviewScreen({
           </View>
         ) : (
           <View style={styles.cardsStack}>
-            {/* 1. Primary Media Carousel Card */}
-            <Animated.View
-              entering={
-                reducedMotion
-                  ? undefined
-                  : FadeInUp.delay(70).duration(320).easing(Easing.out(Easing.cubic))
-              }
-              style={[styles.mediaCard, { height: mediaCardHeight }]}
-            >
-              {mediaItems.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  pagingEnabled
-                  showsHorizontalScrollIndicator={false}
-                  onMomentumScrollEnd={handleMediaScrollEnd}
-                  decelerationRate="fast"
-                >
-                  {mediaItems.map((item) => (
-                    <View
-                      key={item.publicId}
-                      style={{
-                        width: cardWidth,
-                        height: mediaCardHeight,
-                        backgroundColor: '#EDE0FC',
-                      }}
-                    >
-                      <Image
-                        source={{ uri: item.url }}
-                        style={styles.mediaBackdrop}
-                        resizeMode="cover"
-                        blurRadius={18}
-                      />
-                      <Image
-                        source={{ uri: item.url }}
-                        style={{ width: cardWidth, height: mediaCardHeight }}
-                        resizeMode="contain"
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              ) : (
-                <LinearGradient
-                  colors={['#E2C8FD', '#BA8DF4']}
-                  start={{ x: 0.2, y: 0 }}
-                  end={{ x: 0.8, y: 1 }}
-                  style={styles.mediaPlaceholder}
-                >
-                  <Text style={styles.mediaPlaceholderLabel}>Your photo</Text>
-                </LinearGradient>
-              )}
-
-              {/* Verified badge */}
-              {preview?.isPhotoVerified && (
-                <View style={styles.verifiedPill}>
-                  <CheckBadgeIcon size={13} color="#FFFFFF" />
-                  <Text style={styles.verifiedPillText}>Verified</Text>
-                </View>
-              )}
-
-              {/* Carousel pagination dots */}
-              {mediaItems.length > 1 && (
-                <View style={styles.dotsRow}>
-                  {mediaItems.map((item, idx) => (
-                    <View
-                      key={item.publicId}
-                      style={[
-                        styles.dot,
-                        idx === activePhotoIndex && styles.dotActive,
-                      ]}
-                    />
-                  ))}
-                </View>
-              )}
-            </Animated.View>
-
-            {/* 2. Identity Card */}
-            <Animated.View
-              entering={
-                reducedMotion
-                  ? undefined
-                  : FadeInUp.delay(130).duration(320).easing(Easing.out(Easing.cubic))
-              }
-              style={styles.infoCard}
-            >
-              <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                {identityTitle}
-              </Text>
-              <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                {identitySubtitle}
-              </Text>
-            </Animated.View>
-
-            {/* 3. About me Card */}
             {(() => {
+              const infoCards: Array<{
+                key: string;
+                title: string;
+                body: string;
+                testID?: string;
+              }> = [
+                {
+                  key: 'identity',
+                  title: identityTitle,
+                  body: identitySubtitle,
+                },
+              ];
               const aboutSummary = formatAboutMeSummary(preview?.about_me ?? null);
-              if (!aboutSummary) return null;
-              return (
-                <Animated.View
-                  entering={
-                    reducedMotion
-                      ? undefined
-                      : FadeInUp.delay(190).duration(320).easing(Easing.out(Easing.cubic))
-                  }
-                  style={styles.infoCard}
-                  testID="profile-preview-about-me-card"
-                >
-                  <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                    About me
-                  </Text>
-                  <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                    {aboutSummary}
-                  </Text>
-                </Animated.View>
-              );
-            })()}
-
-            {/* 4. Date vibes Card */}
-            {(() => {
+              if (aboutSummary) {
+                infoCards.push({
+                  key: 'about_me',
+                  title: 'About me',
+                  body: aboutSummary,
+                  testID: 'profile-preview-about-me-card',
+                });
+              }
               const dateVibesSummary = formatDateVibesSummary(preview?.date_vibes ?? null);
-              if (!dateVibesSummary) return null;
-              return (
-                <Animated.View
-                  entering={
-                    reducedMotion
-                      ? undefined
-                      : FadeInUp.delay(250).duration(320).easing(Easing.out(Easing.cubic))
-                  }
-                  style={styles.infoCard}
-                  testID="profile-preview-date-vibes-card"
-                >
-                  <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                    Date vibes
-                  </Text>
-                  <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                    {dateVibesSummary}
-                  </Text>
-                </Animated.View>
-              );
-            })()}
-
-            {/* 5. Let's chat about Card (below the fold) */}
-            {(() => {
+              if (dateVibesSummary) {
+                infoCards.push({
+                  key: 'date_vibes',
+                  title: 'Date vibes',
+                  body: dateVibesSummary,
+                  testID: 'profile-preview-date-vibes-card',
+                });
+              }
               const letsChatSummary = formatLetsChatSummary(
                 preview?.lets_chat_about ?? null
               );
-              if (!letsChatSummary) return null;
-              return (
+              if (letsChatSummary) {
+                infoCards.push({
+                  key: 'lets_chat',
+                  title: "Let's chat about",
+                  body: letsChatSummary,
+                  testID: 'profile-preview-lets-chat-card',
+                });
+              }
+
+              const renderPhoto = (
+                item: (typeof mediaItems)[number],
+                idx: number
+              ) => (
                 <Animated.View
+                  key={`photo-${item.publicId}`}
                   entering={
                     reducedMotion
                       ? undefined
-                      : FadeInUp.delay(300)
+                      : FadeInUp.delay(Math.min(300, idx * 70))
+                          .duration(320)
+                          .easing(Easing.out(Easing.cubic))
+                  }
+                  style={[styles.mediaCard, { height: mediaCardHeight }]}
+                >
+                  <ProfilePreviewPhoto
+                    uri={item.url}
+                    cardWidth={pageWidth}
+                    cardHeight={mediaCardHeight}
+                  />
+                  {idx === 0 && preview?.isPhotoVerified && (
+                    <View style={styles.verifiedPill}>
+                      <CheckBadgeIcon size={13} color="#FFFFFF" />
+                      <Text style={styles.verifiedPillText}>Verified</Text>
+                    </View>
+                  )}
+                </Animated.View>
+              );
+
+              const renderInfo = (
+                card: (typeof infoCards)[number],
+                idx: number
+              ) => (
+                <Animated.View
+                  key={`info-${card.key}`}
+                  entering={
+                    reducedMotion
+                      ? undefined
+                      : FadeInUp.delay(Math.min(320, 70 + idx * 60))
                           .duration(320)
                           .easing(Easing.out(Easing.cubic))
                   }
                   style={styles.infoCard}
-                  testID="profile-preview-lets-chat-card"
+                  {...(card.testID ? { testID: card.testID } : {})}
                 >
                   <Text style={styles.cardTitle} maxFontSizeMultiplier={1.2}>
-                    Let&apos;s chat about
+                    {card.title}
                   </Text>
                   <Text style={styles.cardBody} maxFontSizeMultiplier={1.2}>
-                    {letsChatSummary}
+                    {card.body}
                   </Text>
                 </Animated.View>
               );
+
+              const nodes: React.ReactNode[] = [];
+              if (mediaItems.length === 0) {
+                nodes.push(
+                  <View
+                    key="placeholder"
+                    style={[styles.mediaCard, { height: mediaCardHeight }]}
+                  >
+                    <LinearGradient
+                      colors={['#E2C8FD', '#BA8DF4']}
+                      start={{ x: 0.2, y: 0 }}
+                      end={{ x: 0.8, y: 1 }}
+                      style={styles.mediaPlaceholder}
+                    >
+                      <Text style={styles.mediaPlaceholderLabel}>Your photo</Text>
+                    </LinearGradient>
+                  </View>
+                );
+              }
+
+              const maxLen = Math.max(mediaItems.length, infoCards.length);
+              for (let i = 0; i < maxLen; i += 1) {
+                if (mediaItems[i]) {
+                  nodes.push(renderPhoto(mediaItems[i]!, i));
+                }
+                if (infoCards[i]) {
+                  nodes.push(renderInfo(infoCards[i]!, i));
+                }
+              }
+              return nodes;
             })()}
           </View>
         )}
@@ -552,14 +584,6 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 4 },
       },
     }),
-  },
-  mediaBackdrop: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    opacity: 0.45,
   },
   mediaPlaceholder: {
     flex: 1,

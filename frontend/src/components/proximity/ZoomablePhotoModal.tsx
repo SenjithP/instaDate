@@ -13,7 +13,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -63,10 +63,10 @@ export function ZoomablePhotoModal({
       translateY.value = clamped <= 1 ? 0 : targetY;
       return;
     }
-    const cfg = { damping: 20, stiffness: 240, mass: 0.7 };
-    scale.value = withSpring(clamped, cfg);
-    translateX.value = withSpring(clamped <= 1 ? 0 : targetX, cfg);
-    translateY.value = withSpring(clamped <= 1 ? 0 : targetY, cfg);
+    const cfg = { duration: 130 };
+    scale.value = withTiming(clamped, cfg);
+    translateX.value = withTiming(clamped <= 1 ? 0 : targetX, cfg);
+    translateY.value = withTiming(clamped <= 1 ? 0 : targetY, cfg);
   };
 
   useEffect(() => {

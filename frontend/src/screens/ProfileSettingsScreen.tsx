@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import { MediaPromptsBackground } from '../components/MediaPromptsBackground';
 import { CheckBadgeIcon, ChevronRightIcon } from '../components/MediaPromptsIcons';
 import { EmergencyContactModal } from '../components/proximity/EmergencyContactModal';
@@ -18,6 +19,32 @@ import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { colors, fonts } from '../theme/tokens';
+import { getMissingGoLiveRequirements } from '../utils/communityRulesFlow';
+
+function computeProfileCompletion(user: ReturnType<typeof useAuth>['user']): {
+  percentage: number;
+  isFullyComplete: boolean;
+  nextRoute: string;
+} {
+  const missingReqs = getMissingGoLiveRequirements(user);
+  const hasPhoto = Boolean(user?.media && user.media.length > 0);
+  const totalSteps = 5;
+  const completedSteps =
+    (missingReqs.some((r) => r.key === 'basicDetails') ? 0 : 1) +
+    (hasPhoto ? 1 : 0) +
+    (missingReqs.some((r) => r.key === 'communityRules') ? 0 : 1) +
+    (missingReqs.some((r) => r.key === 'photoVerification') ? 0 : 1) +
+    (missingReqs.some((r) => r.key === 'ageAssurance') ? 0 : 1);
+  const percentage = Math.round((completedSteps / totalSteps) * 100);
+  const nextRoute = !hasPhoto
+    ? '/manage-photos'
+    : (missingReqs[0]?.route ?? '/edit-profile');
+  return {
+    percentage,
+    isFullyComplete: completedSteps === totalSteps,
+    nextRoute,
+  };
+}
 
 function computeLocalAge(dob?: string): number | null {
   if (!dob) return null;
@@ -44,6 +71,7 @@ export function ProfileSettingsScreen() {
 
   const age = computeLocalAge(user?.dateOfBirth);
   const primaryPhoto = user?.media?.[0]?.url;
+  const completion = computeProfileCompletion(user);
 
   return (
     <LinearGradient colors={colors.canvasGradient} style={styles.root}>
@@ -62,20 +90,86 @@ export function ProfileSettingsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.profileHeader}>
-          <View style={styles.avatarCircle}>
-            {primaryPhoto ? (
-              <Image source={{ uri: primaryPhoto }} style={styles.avatarImg} />
-            ) : null}
-          </View>
+          <Pressable
+            onPress={() => {
+              if (completion.isFullyComplete) {
+                router.push('/edit-profile');
+                return;
+              }
+              router.push(completion.nextRoute as never);
+            }}
+            style={styles.avatarRingWrap}
+            accessibilityRole={completion.isFullyComplete ? 'image' : 'progressbar'}
+            accessibilityValue={
+              completion.isFullyComplete
+                ? undefined
+                : { min: 0, max: 100, now: completion.percentage }
+            }
+            testID={
+              completion.isFullyComplete
+                ? 'profile-verified-avatar'
+                : 'profile-completion-progress'
+            }
+          >
+            <Svg width={116} height={116} style={styles.progressSvg}>
+              <Circle
+                cx={58}
+                cy={58}
+                r={53}
+                stroke="rgba(124, 58, 237, 0.16)"
+                strokeWidth={5}
+                fill="none"
+              />
+              <Circle
+                cx={58}
+                cy={58}
+                r={53}
+                stroke={colors.brandPrimary}
+                strokeWidth={5}
+                strokeLinecap="round"
+                fill="none"
+                strokeDasharray={2 * Math.PI * 53}
+                strokeDashoffset={
+                  2 * Math.PI * 53 * (1 - completion.percentage / 100)
+                }
+                rotation={-90}
+                origin="58, 58"
+              />
+            </Svg>
+            <View style={styles.avatarCircle}>
+              {primaryPhoto ? (
+                <Image source={{ uri: primaryPhoto }} style={styles.avatarImg} />
+              ) : null}
+            </View>
+            {!completion.isFullyComplete && (
+              <View style={styles.percentPill}>
+                <Text style={styles.percentPillText}>
+                  {completion.percentage}%
+                </Text>
+              </View>
+            )}
+          </Pressable>
+
           <Text style={styles.name}>
             {user?.displayName ?? 'Your name'}
             {age !== null ? `, ${age}` : ''}
           </Text>
-          {user?.isPhotoVerified && (
-            <View style={styles.verifiedRow}>
-              <CheckBadgeIcon size={14} color={colors.brandSecondary} />
+
+          {completion.isFullyComplete ? (
+            <View style={styles.verifiedRow} testID="profile-verified-badge">
+              <CheckBadgeIcon size={15} color={colors.brandSecondary} />
               <Text style={styles.verifiedText}>Verified</Text>
             </View>
+          ) : (
+            <Pressable
+              onPress={() => router.push(completion.nextRoute as never)}
+              style={styles.completeProfilePill}
+              testID="profile-complete-cta"
+            >
+              <Text style={styles.completeProfilePillText}>
+                Complete my profile
+              </Text>
+            </Pressable>
           )}
         </View>
 
@@ -114,32 +208,20 @@ export function ProfileSettingsScreen() {
             testID="me-edit-profile-btn"
           >
             <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Edit profile</Text>
-              <Text style={styles.rowSub}>Essentials, prompts & personal details</Text>
+              <Text style={styles.rowTitle}>Enhance &amp; preview profile</Text>
+              <Text style={styles.rowSub}>Edit details, photos &amp; view how others see you</Text>
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
 
           <Pressable
-            onPress={() => router.push('/manage-photos' as never)}
+            onPress={() => router.push('/go-live/intentions' as never)}
             style={styles.rowCard}
-            testID="me-manage-photos-btn"
+            testID="me-live-preferences-btn"
           >
             <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Manage photos</Text>
-              <Text style={styles.rowSub}>Add, reorder or replace photos</Text>
-            </View>
-            <ChevronRightIcon size={20} color={colors.brandPrimary} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/profile-preview')}
-            style={styles.rowCard}
-            testID="me-preview-profile-btn"
-          >
-            <View style={styles.rowCopy}>
-              <Text style={styles.rowTitle}>Preview profile</Text>
-              <Text style={styles.rowSub}>See how others view your profile</Text>
+              <Text style={styles.rowTitle}>Live preferences</Text>
+              <Text style={styles.rowSub}>Set intentions, vibe &amp; availability for one-tap Go Live</Text>
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
@@ -166,6 +248,22 @@ export function ProfileSettingsScreen() {
             </View>
             <ChevronRightIcon size={20} color={colors.brandPrimary} />
           </Pressable>
+
+          {!user?.isAgeVerified && (
+            <Pressable
+              onPress={() => router.push('/age-assurance?fromProfile=1' as never)}
+              style={styles.rowCard}
+              testID="me-verify-id-btn"
+            >
+              <View style={styles.rowCopy}>
+                <Text style={styles.rowTitle}>Verify Government ID</Text>
+                <Text style={styles.rowSub}>
+                  Complete before your first swipe to unlock discovery
+                </Text>
+              </View>
+              <ChevronRightIcon size={20} color={colors.brandPrimary} />
+            </Pressable>
+          )}
 
           <Pressable
             onPress={() => router.push('/settings' as never)}
@@ -212,6 +310,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
+  avatarRingWrap: {
+    width: 116,
+    height: 116,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  progressSvg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
   avatarCircle: {
     width: 96,
     height: 96,
@@ -220,6 +330,40 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
     borderColor: '#FFFFFF',
     overflow: 'hidden',
+  },
+  percentPill: {
+    position: 'absolute',
+    bottom: -4,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: colors.brandPrimary,
+    shadowColor: colors.brandPrimary,
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  percentPillText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    color: colors.brandPrimary,
+  },
+  completeProfilePill: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(124, 58, 237, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.25)',
+  },
+  completeProfilePillText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    color: colors.brandPrimary,
   },
   avatarImg: { width: '100%', height: '100%' },
   name: {

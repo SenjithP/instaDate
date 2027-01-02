@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,8 @@ import { BackArrowIcon } from '../components/aboutMe/AboutMeIcons';
 import { DateVibesFlowModal } from '../components/dateVibes/DateVibesFlowModal';
 import { LetsChatFlowModal } from '../components/letsChat/LetsChatFlowModal';
 import { useAuth } from '../context/AuthContext';
+import { ProfilePhotoGrid } from '../components/ProfilePhotoGrid';
+import { ProfilePreviewScreen } from '../screens/ProfilePreviewScreen';
 import {
   formatAboutMePreview,
   formatDateVibesPreview,
@@ -34,6 +37,7 @@ import {
 } from '../schemas/mediaPromptsSchema';
 import { datingApi } from '../services/datingApi';
 import { colors, fonts } from '../theme/tokens';
+import { getMissingGoLiveRequirements } from '../utils/communityRulesFlow';
 
 export default function EditProfileRoute() {
   const insets = useSafeAreaInsets();
@@ -66,8 +70,40 @@ export default function EditProfileRoute() {
   }>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'edit' | 'view'>('edit');
+  const [draggingPhoto, setDraggingPhoto] = useState(false);
+  const pagerRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const pagerScrollX = useRef(new Animated.Value(0)).current;
   const aboutMeSnapshotRef = useRef<AboutMeDetails | null>(null);
   const dirtyAboutMeFieldsRef = useRef<Set<keyof AboutMeDetails>>(new Set());
+
+  const indicatorTranslateX = pagerScrollX.interpolate({
+    inputRange: [0, Math.max(1, width)],
+    outputRange: [0, width / 2],
+    extrapolate: 'clamp',
+  });
+
+  const switchTab = useCallback(
+    (tab: 'edit' | 'view') => {
+      setActiveTab(tab);
+      pagerRef.current?.scrollTo({
+        x: tab === 'view' ? width : 0,
+        animated: true,
+      });
+    },
+    [width]
+  );
+
+  const missingReqs = getMissingGoLiveRequirements(user);
+  const hasPhoto = Boolean(user?.media && user.media.length > 0);
+  const completedSteps =
+    (missingReqs.some((r) => r.key === 'basicDetails') ? 0 : 1) +
+    (hasPhoto ? 1 : 0) +
+    (missingReqs.some((r) => r.key === 'communityRules') ? 0 : 1) +
+    (missingReqs.some((r) => r.key === 'photoVerification') ? 0 : 1) +
+    (missingReqs.some((r) => r.key === 'ageAssurance') ? 0 : 1);
+  const completionPct = Math.round((completedSteps / 5) * 100);
+  const headerName = (user?.displayName ?? 'Profile').split(' ')[0];
 
   const aboutMe = dirtySections.about_me
     ? draftAboutMe
@@ -166,10 +202,80 @@ export default function EditProfileRoute() {
         >
           <BackArrowIcon size={22} color={colors.brandPrimary} />
         </Pressable>
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {headerName} · <Text style={styles.headerPct}>{completionPct}%</Text>
+        </Text>
         <View style={styles.placeholder} />
       </View>
 
+      {/* Edit | View Tab Bar with live sliding indicator */}
+      <View style={styles.tabBar} testID="edit-profile-tab-bar">
+        <Pressable
+          onPress={() => switchTab('edit')}
+          style={styles.tabItem}
+          testID="edit-profile-tab-edit"
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'edit' && styles.tabLabelActive,
+            ]}
+          >
+            Edit
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => switchTab('view')}
+          style={styles.tabItem}
+          testID="edit-profile-tab-view"
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'view' && styles.tabLabelActive,
+            ]}
+          >
+            View
+          </Text>
+        </Pressable>
+        <Animated.View
+          style={[
+            styles.tabIndicator,
+            {
+              width: width / 2,
+              transform: [{ translateX: indicatorTranslateX }],
+            },
+          ]}
+        />
+      </View>
+
+      <Animated.ScrollView
+        ref={pagerRef}
+        horizontal
+        pagingEnabled
+        bounces={false}
+        overScrollMode="never"
+        directionalLockEnabled
+        nestedScrollEnabled
+        scrollEnabled={!draggingPhoto}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        showsHorizontalScrollIndicator={false}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { x: pagerScrollX } } }],
+          { useNativeDriver: true }
+        )}
+        onMomentumScrollEnd={(e) => {
+          const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+          setActiveTab(idx >= 1 ? 'view' : 'edit');
+        }}
+        style={styles.flex}
+        keyboardShouldPersistTaps="handled"
+      >
+      <View style={{ width, flex: 1 }}>
       <ScrollView
+        nestedScrollEnabled
+        scrollEnabled={!draggingPhoto}
         style={styles.flex}
         contentContainerStyle={[
           styles.content,
@@ -185,6 +291,13 @@ export default function EditProfileRoute() {
             Update your prompts anytime to keep matches fresh.
           </Text>
 
+          <ProfilePhotoGrid
+            media={(user?.media ?? []).filter((m) => m.type === 'image') as any}
+            containerWidth={width - horizontalPadding * 2}
+            onUpdated={refreshProfile}
+            onDragStateChange={setDraggingPhoto}
+          />
+
           <View style={styles.stack}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
               <Pressable
@@ -192,7 +305,7 @@ export default function EditProfileRoute() {
                 testID="edit-profile-essentials-btn"
                 style={{
                   flex: 1,
-                  minWidth: '30%',
+                  minWidth: '45%',
                   backgroundColor: 'rgba(255,255,255,0.9)',
                   borderWidth: 1,
                   borderColor: '#E2C9F9',
@@ -207,30 +320,11 @@ export default function EditProfileRoute() {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => router.push('/manage-photos' as never)}
-                testID="edit-profile-photos-btn"
-                style={{
-                  flex: 1,
-                  minWidth: '30%',
-                  backgroundColor: 'rgba(255,255,255,0.9)',
-                  borderWidth: 1,
-                  borderColor: '#E2C9F9',
-                  borderRadius: 14,
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  alignItems: 'center',
-                }}
-              >
-                <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: colors.brandPrimary }}>
-                  Manage Photos
-                </Text>
-              </Pressable>
-              <Pressable
                 onPress={() => router.push('/personal-details' as never)}
                 testID="edit-profile-personal-details-btn"
                 style={{
                   flex: 1,
-                  minWidth: '30%',
+                  minWidth: '45%',
                   backgroundColor: 'rgba(255,255,255,0.9)',
                   borderWidth: 1,
                   borderColor: '#E2C9F9',
@@ -364,6 +458,14 @@ export default function EditProfileRoute() {
           </Pressable>
         </View>
       </ScrollView>
+      </View>
+      <View style={{ width, flex: 1 }} testID="edit-profile-view-pane">
+        <ProfilePreviewScreen
+          isPostOnboarding
+          onLooksGood={() => switchTab('edit')}
+        />
+      </View>
+      </Animated.ScrollView>
 
       <AboutMeFlowModal
         key={openFlow === 'about_me' ? 'about-open' : 'about-closed'}
@@ -436,6 +538,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   placeholder: { width: 36, height: 36 },
+  headerTitle: {
+    fontFamily: fonts.extraBold,
+    fontSize: 17,
+    color: colors.textPrimary,
+  },
+  headerPct: {
+    color: colors.brandPrimary,
+  },
+  tabBar: {
+    position: 'relative',
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(124, 58, 237, 0.14)',
+    marginBottom: 4,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    height: 2.5,
+    backgroundColor: colors.brandPrimary,
+    borderRadius: 999,
+  },
+  tabLabel: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    color: colors.textSecondary,
+  },
+  tabLabelActive: {
+    fontFamily: fonts.bold,
+    color: colors.textPrimary,
+  },
   content: {
     flexGrow: 1,
     justifyContent: 'space-between',

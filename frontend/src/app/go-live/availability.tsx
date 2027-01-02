@@ -4,10 +4,10 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { GoLiveAvailabilityScreen } from '../../screens/GoLiveAvailabilityScreen';
 import { colors } from '../../theme/tokens';
+import { getMissingGoLiveRequirements } from '../../utils/communityRulesFlow';
 
 export default function GoLiveAvailabilityRoute() {
-  const { isAuthenticated, isOnboardingComplete, onboardingStep, isLoading } =
-    useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -17,8 +17,8 @@ export default function GoLiveAvailabilityRoute() {
     );
   }
   if (!isAuthenticated) return <Redirect href="/" />;
-  if (!isOnboardingComplete && onboardingStep !== 'ONBOARDING_COMPLETED') {
-    return <Redirect href="/" />;
+  if (getMissingGoLiveRequirements(user).length > 0) {
+    return <Redirect href="/home" />;
   }
 
   return <GoLiveAvailabilityScreen />;

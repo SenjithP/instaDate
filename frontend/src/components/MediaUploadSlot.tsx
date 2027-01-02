@@ -12,7 +12,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import type { MediaItemPayload, MediaType } from '../schemas/mediaPromptsSchema';
@@ -60,12 +60,12 @@ export function MediaUploadSlot({
 
   const handlePressIn = () => {
     if (reducedMotion || slot.status === 'uploading') return;
-    scale.set(withSpring(0.94, { damping: 18, stiffness: 320 }));
+    scale.set(withTiming(0.94, { duration: 110 }));
   };
 
   const handlePressOut = () => {
     if (reducedMotion) return;
-    scale.set(withSpring(1, { damping: 16, stiffness: 280 }));
+    scale.set(withTiming(1, { duration: 110 }));
   };
 
   const previewUri = slot.localUri ?? slot.uploaded?.url;

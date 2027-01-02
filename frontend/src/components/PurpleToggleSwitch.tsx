@@ -5,7 +5,6 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useAccessibility } from '../providers/AccessibilityProvider';
@@ -39,13 +38,7 @@ export function PurpleToggleSwitch({
     if (reducedMotion) {
       progress.set(withTiming(target, { duration: 0 }));
     } else {
-      progress.set(
-        withSpring(target, {
-          damping: 16,
-          stiffness: 240,
-          mass: 0.7,
-        })
-      );
+      progress.set(withTiming(target, { duration: 120 }));
     }
   }, [progress, reducedMotion, value]);
 

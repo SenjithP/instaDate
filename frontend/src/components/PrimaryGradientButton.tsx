@@ -15,7 +15,6 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useAccessibility } from '../providers/AccessibilityProvider';
@@ -59,8 +58,8 @@ export function PrimaryGradientButton({
     if (wasMutedRef.current && !isMuted && !reducedMotion) {
       scale.set(
         withSequence(
-          withSpring(1.025, { damping: 14, stiffness: 320 }),
-          withSpring(1, { damping: 16, stiffness: 280 })
+          withTiming(1.025, { duration: 110 }),
+          withTiming(1, { duration: 110 })
         )
       );
     }
@@ -96,12 +95,12 @@ export function PrimaryGradientButton({
 
   const handlePressIn = () => {
     if (isActuallyDisabled || reducedMotion) return;
-    scale.set(withSpring(0.975, { damping: 18, stiffness: 320 }));
+    scale.set(withTiming(0.975, { duration: 110 }));
   };
 
   const handlePressOut = () => {
     if (reducedMotion) return;
-    scale.set(withSpring(1, { damping: 16, stiffness: 280 }));
+    scale.set(withTiming(1, { duration: 110 }));
   };
 
   const gradientColors: readonly [string, string, string] = isMuted

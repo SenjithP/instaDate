@@ -22,6 +22,7 @@ import {
   type NearbyRadarUser,
 } from '../services/proximityApi';
 import { getConnectedSocket } from '../services/socketClient';
+import { SkeletonCard } from '../components/ui/SkeletonCard';
 import { colors, fonts } from '../theme/tokens';
 
 function toNearbyProfile(card: DiscoverCard): NearbyRadarUser {
@@ -254,11 +255,11 @@ export function LikesScreen() {
           ) : null}
 
           {loading ? (
-            <ActivityIndicator
-              size="large"
-              color={colors.brandPrimary}
-              style={styles.loader}
-            />
+            <View style={styles.loader}>
+              <SkeletonCard rows={2} />
+              <SkeletonCard rows={2} />
+              <SkeletonCard rows={2} />
+            </View>
           ) : loadError ? (
             <View style={styles.emptyCard} testID="likes-load-error">
               <Text style={styles.emptyTitle}>Connection issue</Text>

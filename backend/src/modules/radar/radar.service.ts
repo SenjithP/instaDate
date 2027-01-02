@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { cache } from '../../config/cache.js';
-import { BadRequestError, ForbiddenError } from '../../utils/errors.js';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../utils/errors.js';
 import { discoveryRepository } from '../discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { interestsRepository } from '../interests/interests.repository.js';
@@ -261,12 +261,6 @@ export const radarService = {
     recentAreaCount: number;
   }> {
     const mySession = await discoveryRepository.findActiveByUserId(userId);
-    if (!mySession) {
-      throw new ForbiddenError(
-        'Start a 90-minute Discovery session to view nearby people.',
-        'DISCOVERY_NOT_ACTIVE'
-      );
-    }
 
     const startOfDay = new Date();
     startOfDay.setUTCHours(0, 0, 0, 0);
@@ -289,7 +283,19 @@ export const radarService = {
       matchesRepository.getMatchedUserIds(userId),
     ]);
 
-    const validCurrentUser = await assertUserDiscoveryEligible(currentUser);
+    if (!currentUser) {
+      throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+    }
+    if (!currentUser.isActive || currentUser.deletedAt) {
+      throw new ForbiddenError('Account is disabled or deleted.', 'ACCOUNT_DISABLED');
+    }
+    if (currentUser.isUnderageBlocked) {
+      throw new ForbiddenError(
+        'Your account is restricted due to age eligibility (18+ required).',
+        'UNDERAGE_BLOCKED'
+      );
+    }
+    const validCurrentUser = currentUser;
     const savedFilters = validCurrentUser.discoveryFilters;
     const effectiveMaxDistanceKm = Math.min(
       3,
@@ -335,7 +341,7 @@ export const radarService = {
 
     const excludedIds = new Set([
       userId,
-      ...mySession.skippedUserIds,
+      ...(mySession?.skippedUserIds ?? []),
       ...blockedIds,
       ...sentInterestTargetIds,
       ...matchedUserIds,
@@ -382,13 +388,18 @@ export const radarService = {
       }
 
       if (
-        !acceptsGender(validCurrentUser.interestedIn, candidate.gender) ||
-        !acceptsGender(candidate.interestedIn, validCurrentUser.gender)
+        validCurrentUser.gender &&
+        validCurrentUser.interestedIn &&
+        (!acceptsGender(validCurrentUser.interestedIn, candidate.gender) ||
+          !acceptsGender(candidate.interestedIn, validCurrentUser.gender))
       ) {
         continue;
       }
 
-      if (!isMutualRelationshipPreferenceMatch(validCurrentUser, candidate)) {
+      if (
+        validCurrentUser.relationshipStructure &&
+        !isMutualRelationshipPreferenceMatch(validCurrentUser, candidate)
+      ) {
         continue;
       }
 
@@ -419,9 +430,9 @@ export const radarService = {
         continue;
       }
 
-      if (mySession.verifiedOnly && !candidate.isPhotoVerified) continue;
+      if (mySession?.verifiedOnly && !candidate.isPhotoVerified) continue;
       if (cSession.verifiedOnly && !validCurrentUser.isPhotoVerified) continue;
-      if (mySession.womenFirstOnly && candidate.gender !== 'Women') continue;
+      if (mySession?.womenFirstOnly && candidate.gender !== 'Women') continue;
       if (cSession.womenFirstOnly && validCurrentUser.gender !== 'Women') continue;
 
       const candCoords = resolveAuthoritativeCoords(candidate, loc, {

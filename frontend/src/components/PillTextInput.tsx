@@ -12,7 +12,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { colors, fonts, layout } from '../theme/tokens';
 
@@ -62,14 +62,14 @@ export function PillTextInput({
           onFocus={(e) => {
             setIsFocused(true);
             if (!reducedMotion) {
-              focusScale.set(withSpring(1.012, { damping: 18, stiffness: 320 }));
+              focusScale.set(withTiming(1.012, { duration: 110 }));
             }
             onFocus?.(e);
           }}
           onBlur={(e) => {
             setIsFocused(false);
             if (!reducedMotion) {
-              focusScale.set(withSpring(1, { damping: 18, stiffness: 300 }));
+              focusScale.set(withTiming(1, { duration: 110 }));
             }
             onBlur?.(e);
           }}

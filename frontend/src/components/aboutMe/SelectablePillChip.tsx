@@ -6,7 +6,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withSequence,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useAccessibility } from '../../providers/AccessibilityProvider';
 import { colors, fonts, layout } from '../../theme/tokens';
@@ -42,8 +42,8 @@ export function SelectablePillChip({
     if (selected && !wasSelectedRef.current && !reducedMotion) {
       scale.set(
         withSequence(
-          withSpring(1.045, { damping: 12, stiffness: 360 }),
-          withSpring(1, { damping: 14, stiffness: 280 })
+          withTiming(1.045, { duration: 110 }),
+          withTiming(1, { duration: 110 })
         )
       );
     }
@@ -56,12 +56,12 @@ export function SelectablePillChip({
 
   const handlePressIn = () => {
     if (disabled || reducedMotion) return;
-    scale.set(withSpring(0.96, { damping: 18, stiffness: 320 }));
+    scale.set(withTiming(0.96, { duration: 110 }));
   };
 
   const handlePressOut = () => {
     if (reducedMotion) return;
-    scale.set(withSpring(1, { damping: 16, stiffness: 280 }));
+    scale.set(withTiming(1, { duration: 110 }));
   };
 
   return (

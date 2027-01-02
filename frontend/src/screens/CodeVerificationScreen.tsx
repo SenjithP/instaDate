@@ -43,11 +43,10 @@ function OtpDigitBox({
 
   useEffect(() => {
     if (!char) return;
-    popScale.setValue(0.84);
-    Animated.spring(popScale, {
+    popScale.setValue(0.94);
+    Animated.timing(popScale, {
       toValue: 1,
-      friction: 5,
-      tension: 180,
+      duration: 120,
       useNativeDriver: true,
     }).start();
   }, [char, popScale]);

@@ -11,7 +11,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { colors, fonts, radii, shadows } from '../../theme/tokens';
 import { PrimaryGradientButton } from '../PrimaryGradientButton';
@@ -45,7 +45,7 @@ export function ProximityMatchModal({
 
   useEffect(() => {
     if (visible) {
-      scale.value = reducedMotion ? 1 : withSpring(1, { damping: 12, stiffness: 150 });
+      scale.value = reducedMotion ? 1 : withTiming(1, { duration: 110 });
     } else if (!reducedMotion) {
       scale.value = 0.8;
     }

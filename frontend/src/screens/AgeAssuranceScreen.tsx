@@ -19,6 +19,7 @@ type DocType = 'GOVT_ID' | 'DRIVING_LICENCE' | 'PASSPORT';
 
 interface AgeAssuranceScreenProps {
   onSessionStarted: (result?: KycSessionResponse) => Promise<void> | void;
+  onSkip?: (() => void) | undefined;
 }
 
 const DOCUMENT_OPTIONS: ReadonlyArray<{
@@ -45,6 +46,7 @@ const DOCUMENT_OPTIONS: ReadonlyArray<{
 
 export function AgeAssuranceScreen({
   onSessionStarted,
+  onSkip,
 }: AgeAssuranceScreenProps) {
   const insets = useSafeAreaInsets();
   const [docType, setDocType] = useState<DocType>('GOVT_ID');
@@ -276,6 +278,24 @@ export function AgeAssuranceScreen({
           isLoading={submitting}
           testID="age-assurance-submit"
         />
+
+        {onSkip ? (
+          <View style={styles.skipContainer}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={submitting}
+              onPress={onSkip}
+              style={styles.skipButton}
+              testID="age-assurance-skip"
+            >
+              <Text style={styles.skipButtonText}>Skip for now</Text>
+            </Pressable>
+            <Text style={styles.skipHint}>
+              You can verify your government ID later in Profile before your
+              first swipe.
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </LinearGradient>
   );
@@ -477,5 +497,32 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 13,
     color: '#B91C1C',
+  },
+  skipContainer: {
+    marginTop: 14,
+    alignItems: 'center',
+    gap: 6,
+  },
+  skipButton: {
+    width: '100%',
+    paddingVertical: 13,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    alignItems: 'center',
+  },
+  skipButtonText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    color: colors.brandPrimary,
+  },
+  skipHint: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 });

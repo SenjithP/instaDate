@@ -683,8 +683,25 @@ export const profileService = {
     if (!existing.isActive) {
       throw new ForbiddenError('Account is disabled', 'ACCOUNT_DISABLED');
     }
-
-    await this.requireVerificationForEntry(userId);
+    if (existing.isUnderageBlocked) {
+      throw new ForbiddenError(
+        'Your account is restricted due to age eligibility (18+ required).',
+        'UNDERAGE_BLOCKED'
+      );
+    }
+    if (!existing.communityRulesAcceptedAt) {
+      throw new BadRequestError(
+        'Please accept Community Rules first.',
+        'COMMUNITY_RULES_REQUIRED'
+      );
+    }
+    const verStatus = await this.getVerificationStatus(userId);
+    if (!existing.isPhotoVerified && verStatus.selfieStatus !== 'APPROVED') {
+      throw new ForbiddenError(
+        'Live selfie verification must be approved before entering the app.',
+        'VERIFICATION_INCOMPLETE'
+      );
+    }
     const updated = await userRepository.updateById(userId, {
       permissions: input.permissions,
       ...(input.permissions.location && input.coordinates

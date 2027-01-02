@@ -7,7 +7,12 @@ import { colors } from '../theme/tokens';
 import { shouldRequireCommunityRules } from '../utils/communityRulesFlow';
 
 export default function AgeAssuranceRoute() {
-  const params = useLocalSearchParams<{ method?: string; review?: string }>();
+  const params = useLocalSearchParams<{
+    method?: string;
+    review?: string;
+    fromProfile?: string;
+  }>();
+  const isFromProfile = params.fromProfile === '1';
   const {
     user,
     isAuthenticated,
@@ -34,7 +39,10 @@ export default function AgeAssuranceRoute() {
     return <Redirect href="/age-restriction" />;
   }
 
-  if (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED') {
+  if (
+    !isFromProfile &&
+    (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED')
+  ) {
     return <Redirect href="/home" />;
   }
 
@@ -46,7 +54,12 @@ export default function AgeAssuranceRoute() {
     return <Redirect href={params.method === 'GOVT_ID' ? '/camera-permission?method=GOVT_ID' : '/camera-permission'} />;
   }
 
-  if (params.review !== '1' && isPhotoVerified && user?.isAgeVerified) {
+  if (
+    !isFromProfile &&
+    params.review !== '1' &&
+    isPhotoVerified &&
+    user?.isAgeVerified
+  ) {
     return <Redirect href="/verified" />;
   }
 
@@ -55,10 +68,17 @@ export default function AgeAssuranceRoute() {
       onSessionStarted={async (result) => {
         if (result?.status === 'APPROVED') {
           await refreshProfile();
-          router.replace('/verified');
+          router.replace(isFromProfile ? '/(tabs)/profile' : '/verified');
           return;
         }
         router.replace('/verification-status');
+      }}
+      onSkip={() => {
+        if (isFromProfile) {
+          router.canGoBack() ? router.back() : router.replace('/(tabs)/profile');
+          return;
+        }
+        router.replace('/profile-preview');
       }}
     />
   );

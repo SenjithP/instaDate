@@ -31,7 +31,7 @@ export function SurfaceCard({
       entering={
         reducedMotion || typeof FadeInDown?.delay !== 'function'
           ? undefined
-          : FadeInDown.delay(delayMs).duration(280).springify().damping(18)
+          : FadeInDown.delay(delayMs).duration(200)
       }
       style={[
         styles.card,

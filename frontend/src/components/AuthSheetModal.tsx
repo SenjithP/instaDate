@@ -66,11 +66,10 @@ function OtpDigitBox({
 
   useEffect(() => {
     if (!char) return;
-    popScale.setValue(0.84);
-    Animated.spring(popScale, {
+    popScale.setValue(0.94);
+    Animated.timing(popScale, {
       toValue: 1,
-      friction: 5,
-      tension: 180,
+      duration: 120,
       useNativeDriver: true,
     }).start();
   }, [char, popScale]);
@@ -626,16 +625,17 @@ export function AuthSheetModal({
               onClose();
             });
           } else {
-            Animated.spring(translateY, {
+            Animated.timing(translateY, {
               toValue: 0,
+              duration: 140,
               useNativeDriver: true,
-              bounciness: 6,
             }).start();
           }
         },
         onPanResponderTerminate: () => {
-          Animated.spring(translateY, {
+          Animated.timing(translateY, {
             toValue: 0,
+            duration: 140,
             useNativeDriver: true,
           }).start();
         },

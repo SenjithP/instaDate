@@ -18,6 +18,7 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { DiscoveryProvider } from '../context/DiscoveryContext';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { AccessibilityProvider } from '../providers/AccessibilityProvider';
+import { colors } from '../theme/tokens';
 import { NetworkProvider, useNetwork } from '../providers/NetworkProvider';
 import { ApiError } from '../services/apiClient';
 import {
@@ -406,7 +407,14 @@ export default function RootLayout() {
               <SessionRecoveryCoordinator />
               <OnboardingHardwareBackHandler />
               <StatusBar style="dark" />
-              <Stack screenOptions={{ headerShown: false }} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.canvasBase },
+                  animation: Platform.OS === 'web' ? 'fade' : 'slide_from_right',
+                  animationDuration: 180,
+                }}
+              />
             </DiscoveryProvider>
           </AccessibilityProvider>
         </AuthProvider>

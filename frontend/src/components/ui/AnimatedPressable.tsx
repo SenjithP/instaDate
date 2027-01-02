@@ -10,7 +10,7 @@ import {
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useAccessibility } from '../../providers/AccessibilityProvider';
 
@@ -20,7 +20,7 @@ interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
   children: React.ReactNode;
 }
 
-const SPRING_CONFIG = { damping: 18, stiffness: 260, mass: 0.8 };
+const TIMING_CONFIG = { duration: 110 };
 
 export function AnimatedPressable({
   style,
@@ -67,15 +67,15 @@ export function AnimatedPressable({
       }}
       onPressIn={(e) => {
         if (!reducedMotion && !disabled) {
-          scale.set(withSpring(scaleTo, SPRING_CONFIG));
-          opacity.set(withSpring(0.92, SPRING_CONFIG));
+          scale.set(withTiming(scaleTo, TIMING_CONFIG));
+          opacity.set(withTiming(0.92, TIMING_CONFIG));
         }
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
         if (!reducedMotion) {
-          scale.set(withSpring(1, SPRING_CONFIG));
-          opacity.set(withSpring(1, SPRING_CONFIG));
+          scale.set(withTiming(1, TIMING_CONFIG));
+          opacity.set(withTiming(1, TIMING_CONFIG));
         }
         onPressOut?.(e);
       }}

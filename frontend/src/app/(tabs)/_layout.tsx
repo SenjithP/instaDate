@@ -100,23 +100,18 @@ export default function TabsLayout() {
     return <Redirect href="/" />;
   }
 
-  if (!isOnboardingComplete && onboardingStep !== 'ONBOARDING_COMPLETED') {
-    if (isPhotoVerified || onboardingStep === 'VERIFIED_COMPLETED') {
-      return <Redirect href="/profile-preview" />;
-    }
-    if (onboardingStep === 'MEDIA_PROMPTS_COMPLETED') {
-      return <Redirect href="/photo-verification" />;
-    }
-    if (onboardingStep === 'PROFILE_BASIC_COMPLETED') {
-      return <Redirect href="/media-prompts" />;
-    }
-    return <Redirect href="/" />;
+  if (user?.isUnderageBlocked) {
+    return <Redirect href="/age-restriction" />;
   }
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        lazy: true,
+        freezeOnBlur: true,
+        animation: 'fade',
+        sceneStyle: { backgroundColor: colors.canvasBase },
         tabBarActiveTintColor: colors.brandPrimary,
         tabBarInactiveTintColor: '#8D6BB8',
         tabBarLabelStyle: {

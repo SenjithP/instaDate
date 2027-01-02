@@ -9,7 +9,6 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { colors, fonts, layout } from '../theme/tokens';
@@ -66,7 +65,7 @@ export function AuthButton({
       opacity.set(0.85);
       return;
     }
-    scale.set(withSpring(0.975, { damping: 18, stiffness: 320 }));
+    scale.set(withTiming(0.975, { duration: 110 }));
     opacity.set(withTiming(0.92, { duration: 100 }));
   };
 
@@ -75,7 +74,7 @@ export function AuthButton({
       opacity.set(1);
       return;
     }
-    scale.set(withSpring(1, { damping: 16, stiffness: 280 }));
+    scale.set(withTiming(1, { duration: 110 }));
     opacity.set(withTiming(1, { duration: 140 }));
   };
 
