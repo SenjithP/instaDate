@@ -107,6 +107,7 @@ export const chatService = {
         readBy: m.readBy,
         safetyWarning: m.safetyWarning,
         ...(m.safetyReason ? { safetyReason: m.safetyReason } : {}),
+        ...(m.canvasArtwork ? { canvasArtwork: m.canvasArtwork } : {}),
         createdAt: m.createdAt.toISOString(),
       })),
       nextCursor: result.nextCursor,

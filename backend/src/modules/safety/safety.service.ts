@@ -210,6 +210,14 @@ async function executeBlockSideEffects(
       await pendingOperationRepository.markReconciledByMatchId(m.id);
       await meetupsRepository.cancelByMatchId(m.id);
       await dateModeSessionRepository.endActiveByMatchId(m.id, actorUserId);
+      const { gamesService } = await import('../games/games.service.js');
+      await gamesService.handleMatchTerminated(m.id, 'USER_BLOCKED');
+      const { questsService } = await import('../quests/quests.service.js');
+      await questsService.terminateHuntsForUsers(
+        actorUserId,
+        targetUserId,
+        'USER_BLOCKED'
+      );
       emitToMatch(m.id, 'location_share_stopped', {
         matchId: m.id,
         stoppedBy: actorUserId,

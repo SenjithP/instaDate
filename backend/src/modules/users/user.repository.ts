@@ -1194,6 +1194,29 @@ export const userRepository = {
     );
   },
 
+  async removePendingMediaCleanup(id: string, entries: string[]): Promise<void> {
+    if (entries.length === 0) return;
+    if (!isDatabaseEnabled()) {
+      const existing = mockUsers.get(id);
+      if (!existing || !existing.accountDeletion) return;
+      const removeSet = new Set(entries);
+      mockUsers.set(id, {
+        ...existing,
+        accountDeletion: {
+          ...existing.accountDeletion,
+          pendingMediaCleanup: (
+            existing.accountDeletion.pendingMediaCleanup ?? []
+          ).filter((e) => !removeSet.has(e)),
+        },
+      });
+      return;
+    }
+    await UserModel.updateOne(
+      { _id: id },
+      { $pull: { 'accountDeletion.pendingMediaCleanup': { $in: entries } } }
+    );
+  },
+
   async purgeExpiredDeletedAccount(id: string): Promise<boolean> {
     if (!isDatabaseEnabled()) {
       const existing = mockUsers.get(id);

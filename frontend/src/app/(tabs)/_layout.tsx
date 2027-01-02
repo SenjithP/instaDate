@@ -8,6 +8,7 @@ import {
   ProfileUserIcon,
 } from '../../components/AppIcons';
 import { useAuth } from '../../context/AuthContext';
+import { useGameRecovery } from '../../hooks/useGameRecovery';
 import { datingApi } from '../../services/datingApi';
 import { proximityApi } from '../../services/proximityApi';
 import { colors, fonts, shadows } from '../../theme/tokens';
@@ -26,6 +27,13 @@ export default function TabsLayout() {
     isLoading,
   } = useAuth();
   const [unreadChats, setUnreadChats] = useState(0);
+
+  useGameRecovery(
+    Boolean(
+      isAuthenticated &&
+        (isOnboardingComplete || onboardingStep === 'ONBOARDING_COMPLETED')
+    )
+  );
 
   useEffect(() => {
     if (
@@ -169,6 +177,15 @@ export default function TabsLayout() {
           tabBarBadgeStyle: styles.badge,
           tabBarIcon: ({ color, focused }) => (
             <ChatsBubbleIcon size={22} color={String(color)} filled={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="play"
+        options={{
+          title: 'Play',
+          tabBarIcon: ({ color, focused }) => (
+            <DiscoverFlameIcon size={22} color={String(color)} filled={focused} />
           ),
         }}
       />

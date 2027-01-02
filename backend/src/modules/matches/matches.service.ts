@@ -162,6 +162,14 @@ export const matchesService = {
     const peerUserId = match.users[0] === userId ? match.users[1] : match.users[0];
     await matchesRepository.unmatch(matchId, userId, reason);
     await pendingOperationRepository.markReconciledByMatchId(matchId);
+    const { gamesService } = await import('../games/games.service.js');
+    await gamesService.handleMatchTerminated(matchId, 'MATCH_UNMATCHED');
+    const { questsService } = await import('../quests/quests.service.js');
+    await questsService.terminateHuntsForUsers(
+      userId,
+      peerUserId,
+      'MATCH_UNMATCHED'
+    );
     emitToMatch(matchId, 'location_share_stopped', {
       matchId,
       stoppedBy: userId,

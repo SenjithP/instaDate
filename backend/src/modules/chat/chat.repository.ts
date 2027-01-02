@@ -11,6 +11,22 @@ export interface MessageRecord {
   readBy: string[];
   safetyWarning: boolean;
   safetyReason?: string;
+  hidden?: boolean;
+  canvasArtwork?: {
+    sessionId: string;
+    topStrokes: Array<{
+      id: string;
+      color: string;
+      width: number;
+      points: Array<{ x: number; y: number }>;
+    }>;
+    bottomStrokes: Array<{
+      id: string;
+      color: string;
+      width: number;
+      points: Array<{ x: number; y: number }>;
+    }>;
+  } | null | undefined;
   createdAt: Date;
 }
 
@@ -46,6 +62,7 @@ export const chatRepository = {
       readBy: doc.readBy,
       safetyWarning: Boolean(doc.safetyWarning),
       ...(doc.safetyReason ? { safetyReason: doc.safetyReason } : {}),
+      ...(doc.canvasArtwork ? { canvasArtwork: doc.canvasArtwork as MessageRecord['canvasArtwork'] } : {}),
       createdAt: doc.createdAt,
     };
   },
@@ -57,6 +74,8 @@ export const chatRepository = {
     clientMessageId?: string;
     safetyWarning?: boolean;
     safetyReason?: string;
+    hidden?: boolean;
+    canvasArtwork?: MessageRecord['canvasArtwork'];
   }): Promise<{ message: MessageRecord; created: boolean }> {
     if (!isDatabaseEnabled()) {
       if (input.clientMessageId) {
@@ -78,6 +97,8 @@ export const chatRepository = {
         readBy: [input.senderId],
         safetyWarning: Boolean(input.safetyWarning),
         ...(input.safetyReason ? { safetyReason: input.safetyReason } : {}),
+        ...(input.hidden ? { hidden: true } : {}),
+        ...(input.canvasArtwork ? { canvasArtwork: input.canvasArtwork } : {}),
         createdAt: new Date(),
       };
       const existing = mockMessages.get(input.matchId) ?? [];
@@ -94,6 +115,8 @@ export const chatRepository = {
         readBy: [input.senderId],
         safetyWarning: Boolean(input.safetyWarning),
         ...(input.safetyReason ? { safetyReason: input.safetyReason } : {}),
+        hidden: Boolean(input.hidden),
+        ...(input.canvasArtwork ? { canvasArtwork: input.canvasArtwork } : {}),
       });
       return {
         message: {
@@ -105,6 +128,10 @@ export const chatRepository = {
           readBy: created.readBy,
           safetyWarning: Boolean(created.safetyWarning),
           ...(created.safetyReason ? { safetyReason: created.safetyReason } : {}),
+          ...(created.hidden ? { hidden: true } : {}),
+          ...(created.canvasArtwork
+            ? { canvasArtwork: created.canvasArtwork as MessageRecord['canvasArtwork'] }
+            : {}),
           createdAt: created.createdAt,
         },
         created: true,
@@ -130,9 +157,9 @@ export const chatRepository = {
     options: { cursor?: string; limit: number }
   ): Promise<{ messages: MessageRecord[]; nextCursor: string | null }> {
     if (!isDatabaseEnabled()) {
-      const all = [...(mockMessages.get(matchId) ?? [])].sort(
-        (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
-      );
+      const all = [...(mockMessages.get(matchId) ?? [])]
+        .filter((m) => !m.hidden)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       const filtered = options.cursor
         ? all.filter((m) => m.createdAt.toISOString() < options.cursor!)
         : all;
@@ -149,7 +176,7 @@ export const chatRepository = {
       query.createdAt = { $lt: new Date(options.cursor) };
     }
 
-    const docs = await MessageModel.find(query)
+    const docs = await MessageModel.find({ ...query, hidden: { $ne: true } })
       .sort({ createdAt: -1 })
       .limit(options.limit + 1)
       .lean();
@@ -164,6 +191,7 @@ export const chatRepository = {
       readBy: d.readBy,
       safetyWarning: Boolean(d.safetyWarning),
       ...(d.safetyReason ? { safetyReason: d.safetyReason } : {}),
+      ...(d.canvasArtwork ? { canvasArtwork: d.canvasArtwork as MessageRecord['canvasArtwork'] } : {}),
       createdAt: d.createdAt,
     }));
 
@@ -178,7 +206,7 @@ export const chatRepository = {
     userId: string
   ): Promise<{ lastMessage: MessageRecord | null; unreadCount: number }> {
     if (!isDatabaseEnabled()) {
-      const msgs = mockMessages.get(matchId) ?? [];
+      const msgs = (mockMessages.get(matchId) ?? []).filter((m) => !m.hidden);
       const last = msgs.length > 0 ? msgs[msgs.length - 1]! : null;
       const unreadCount = msgs.filter(
         (m) => m.senderId !== userId && !m.readBy.includes(userId)
@@ -187,9 +215,10 @@ export const chatRepository = {
     }
 
     const [lastDoc, unreadCount] = await Promise.all([
-      MessageModel.findOne({ matchId }).sort({ createdAt: -1 }).lean(),
+      MessageModel.findOne({ matchId, hidden: { $ne: true } }).sort({ createdAt: -1 }).lean(),
       MessageModel.countDocuments({
         matchId,
+        hidden: { $ne: true },
         senderId: { $ne: userId },
         readBy: { $ne: userId },
       }),
@@ -207,6 +236,9 @@ export const chatRepository = {
             ...(lastDoc.safetyReason
               ? { safetyReason: lastDoc.safetyReason }
               : {}),
+            ...(lastDoc.canvasArtwork
+              ? { canvasArtwork: lastDoc.canvasArtwork as MessageRecord['canvasArtwork'] }
+              : {}),
             createdAt: lastDoc.createdAt,
           }
         : null,
@@ -216,7 +248,7 @@ export const chatRepository = {
 
   async markMatchRead(matchId: string, userId: string): Promise<void> {
     if (!isDatabaseEnabled()) {
-      const msgs = mockMessages.get(matchId) ?? [];
+      const msgs = (mockMessages.get(matchId) ?? []).filter((m) => !m.hidden);
       mockMessages.set(
         matchId,
         msgs.map((m) =>
@@ -230,5 +262,52 @@ export const chatRepository = {
       { matchId, readBy: { $ne: userId } },
       { $addToSet: { readBy: userId } }
     );
+  },
+
+  // Publication and cancellation compete for the same hidden message.
+  async cancelHiddenArtwork(messageId: string): Promise<boolean> {
+    if (!isDatabaseEnabled()) {
+      for (const [matchId, msgs] of mockMessages) {
+        const target = msgs.find(m => m.id === messageId);
+        if (!target) continue;
+        if (!target.hidden) return false;
+        mockMessages.set(matchId, msgs.filter(m => m.id !== messageId));
+        return true;
+      }
+      return true;
+    }
+    const removed = await MessageModel.deleteOne({ _id: messageId, hidden: true });
+    // A report can be retried if the session write failed after deletion.
+    return removed.deletedCount === 1 || !(await MessageModel.exists({ _id: messageId }));
+  },
+
+  async publishMessageById(messageId: string): Promise<void> {
+    if (!isDatabaseEnabled()) {
+      for (const msgs of mockMessages.values()) {
+        const target = msgs.find(m => m.id === messageId);
+        if (target) {
+          target.hidden = false;
+          return;
+        }
+      }
+    } else {
+      const result = await MessageModel.updateOne({ _id: messageId }, { $set: { hidden: false } });
+      if (result.matchedCount === 1) return;
+    }
+    throw new Error('Artwork no longer available');
+  },
+
+  async deleteMessageById(messageId: string): Promise<void> {
+    if (!messageId) return;
+    if (!isDatabaseEnabled()) {
+      for (const [matchId, msgs] of mockMessages.entries()) {
+        const filtered = msgs.filter((m) => m.id !== messageId);
+        if (filtered.length !== msgs.length) {
+          mockMessages.set(matchId, filtered);
+        }
+      }
+      return;
+    }
+    await MessageModel.deleteOne({ _id: messageId });
   },
 };

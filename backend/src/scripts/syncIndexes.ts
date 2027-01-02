@@ -31,6 +31,18 @@ import { UserLiveLocationModel } from '../modules/radar/radar.model.js';
 import { SosDispatchReceiptModel, SosEventModel } from '../modules/sos/sosEvent.model.js';
 import { SupportTicketModel } from '../modules/support/supportTicket.model.js';
 import { UserModel } from '../modules/users/user.model.js';
+import { AiInteractionModel } from '../modules/ai/ai.model.js';
+import { AiConsentModel } from '../modules/ai/aiConsent.model.js';
+import { AiTwinProfileModel } from '../modules/ai/aiTwinProfile.model.js';
+import { BillingTransactionModel } from '../modules/billing/billing.model.js';
+import { GameModel } from '../modules/games/game.model.js';
+import { GameInvitationModel } from '../modules/games/gameInvitation.model.js';
+import { GameParticipantModel } from '../modules/games/gameParticipant.model.js';
+import { GameSessionModel } from '../modules/games/gameSession.model.js';
+import { TowerBestModel } from '../modules/games/tower/towerBest.model.js';
+import { QuestModel, TreasureHuntModel } from '../modules/quests/quests.model.js';
+import { QuestClueModel } from '../modules/quests/questClue.model.js';
+import { QuestProgressModel } from '../modules/quests/questProgress.model.js';
 
 export interface SyncIndexesVerificationResult {
   duplicateActiveMeetups: number;
@@ -38,6 +50,7 @@ export interface SyncIndexesVerificationResult {
   meetupPartialUniqueIndexVerified: boolean;
   pendingOperationKeyUniqueIndexVerified: boolean;
   sosDispatchReceiptUniqueIndexVerified: boolean;
+  r2IndexesVerified: boolean;
 }
 
 const REQUIRED_ACTIVE_STATUSES = [
@@ -132,6 +145,19 @@ export async function syncAllPhase1Indexes(
     SosEventModel.createIndexes(),
     SosDispatchReceiptModel.createIndexes(),
     SupportTicketModel.createIndexes(),
+    AiInteractionModel.createIndexes(),
+    AiConsentModel.createIndexes(),
+    AiTwinProfileModel.createIndexes(),
+    BillingTransactionModel.createIndexes(),
+    GameModel.createIndexes(),
+    GameInvitationModel.createIndexes(),
+    GameParticipantModel.createIndexes(),
+    GameSessionModel.createIndexes(),
+    TowerBestModel.createIndexes(),
+    QuestModel.createIndexes(),
+    QuestProgressModel.createIndexes(),
+    TreasureHuntModel.createIndexes(),
+    QuestClueModel.createIndexes(),
   ]);
 
   // 5. Direct post-sync MongoDB index verification
@@ -181,11 +207,65 @@ export async function syncAllPhase1Indexes(
     );
   }
 
+  const [
+    aiInteractionIndexes,
+    aiConsentIndexes,
+    aiTwinIndexes,
+    gameIndexes,
+    gameParticipantIndexes,
+    questProgressIndexes,
+    treasureHuntIndexes,
+    questClueIndexes,
+  ] = await Promise.all([
+    AiInteractionModel.collection.indexes(),
+    AiConsentModel.collection.indexes(),
+    AiTwinProfileModel.collection.indexes(),
+    GameModel.collection.indexes(),
+    GameParticipantModel.collection.indexes(),
+    QuestProgressModel.collection.indexes(),
+    TreasureHuntModel.collection.indexes(),
+    QuestClueModel.collection.indexes(),
+  ]);
+
+  const r2IndexesVerified =
+    aiInteractionIndexes.some(
+      (idx) => idx.key?.expiresAt === 1 && idx.expireAfterSeconds === 0
+    ) &&
+    aiTwinIndexes.some(
+      (idx) => idx.key?.expiresAt === 1 && idx.expireAfterSeconds === 0
+    ) &&
+    aiConsentIndexes.some((idx) => idx.unique === true && idx.key?.userId === 1) &&
+    gameIndexes.some((idx) => idx.unique === true && idx.key?.gameId === 1) &&
+    gameParticipantIndexes.some(
+      (idx) =>
+        idx.unique === true &&
+        idx.key?.sessionId === 1 &&
+        idx.key?.userId === 1
+    ) &&
+    questProgressIndexes.some(
+      (idx) =>
+        idx.unique === true &&
+        idx.key?.questId === 1 &&
+        idx.key?.userId === 1
+    ) &&
+    treasureHuntIndexes.some((idx) => idx.key?.expiresAt === 1) &&
+    questClueIndexes.some(
+      (idx) =>
+        idx.unique === true && idx.key?.huntId === 1 && idx.key?.order === 1
+    );
+
+  if (!r2IndexesVerified) {
+    throw new Error(
+      'INDEX_VERIFICATION_FAILED: One or more required R2 unique or TTL indexes are missing'
+    );
+  }
+
   logger.info(
     {
       meetupPartialUniqueIndexVerified,
       pendingOperationKeyUniqueIndexVerified,
       sosDispatchReceiptUniqueIndexVerified,
+      r2IndexesVerified,
     },
     'MongoDB indexes synchronized and verified successfully'
   );
@@ -196,6 +276,7 @@ export async function syncAllPhase1Indexes(
     meetupPartialUniqueIndexVerified,
     pendingOperationKeyUniqueIndexVerified,
     sosDispatchReceiptUniqueIndexVerified,
+    r2IndexesVerified,
   };
 }
 

@@ -16,6 +16,9 @@ module.exports = ({ config }) => {
     }
     return plugin;
   });
+  if (!plugins.includes('expo-audio')) {
+    plugins.push('expo-audio');
+  }
 
   const parsedVersionCode = Number(process.env.EXPO_PUBLIC_ANDROID_VERSION_CODE);
   const versionCode =

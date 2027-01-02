@@ -8,6 +8,18 @@ import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 import { httpLogger, logger, requestContext } from './config/logger.js';
 import { startProximityJobs, stopProximityJobs } from './jobs/proximityJobs.js';
+import {
+  startGameInvitationWorker,
+  stopGameInvitationWorker,
+} from './modules/games/gameInvitation.worker.js';
+import {
+  startGameSessionWorker,
+  stopGameSessionWorker,
+} from './modules/games/gameSession.worker.js';
+import {
+  startQuestExpiryWorker,
+  stopQuestExpiryWorker,
+} from './modules/quests/questExpiry.worker.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
 import { safetyController } from './modules/safety/safety.controller.js';
 import { sosController } from './modules/sos/sos.controller.js';
@@ -90,6 +102,9 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
 
   try {
     stopProximityJobs();
+    stopGameInvitationWorker();
+    stopGameSessionWorker();
+    stopQuestExpiryWorker();
     await closeSocketServer();
     if (server) {
       await new Promise<void>((resolve, reject) => {
@@ -130,6 +145,9 @@ async function bootstrap(): Promise<void> {
 
   await initSocketServer(server);
   startProximityJobs();
+  startGameInvitationWorker();
+  startGameSessionWorker();
+  startQuestExpiryWorker();
 
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;

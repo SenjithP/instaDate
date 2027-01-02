@@ -6,6 +6,9 @@ import { getRedisClient } from '../config/cache.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
+import { registerGameSocketHandlers } from './gameSocket.js';
+import { registerQuestSocketHandlers } from './questSocket.js';
+
 interface AuthedSocket extends Socket {
   data: {
     userId: string;
@@ -26,6 +29,30 @@ export function getUserRoom(userId: string): string {
 
 export function getSessionRoom(sessionId: string): string {
   return `session:${sessionId}`;
+}
+
+export function getGameRoom(sessionId: string): string {
+  return `game:${sessionId}`;
+}
+
+export function emitToGameRoom(
+  sessionId: string,
+  event: string,
+  payload: unknown
+): void {
+  if (!ioInstance) return;
+  ioInstance.to(getGameRoom(sessionId)).emit(event, payload);
+}
+
+export function evictUsersFromGameRoom(
+  userIds: string[],
+  sessionId: string
+): void {
+  if (!ioInstance) return;
+  const room = getGameRoom(sessionId);
+  for (const uid of userIds) {
+    ioInstance.in(getUserRoom(uid)).socketsLeave(room);
+  }
 }
 
 export function disconnectSessionSockets(sessionId: string): void {
@@ -189,6 +216,8 @@ export async function initSocketServer(
     const userId = socket.data.userId;
 
     void socket.join(getUserRoom(userId));
+    registerGameSocketHandlers(io, socket as any);
+    registerQuestSocketHandlers(socket, userId);
     if (socket.data.sessionId) {
       void socket.join(getSessionRoom(socket.data.sessionId));
     }

@@ -6,12 +6,12 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 
 | Gap Classification | Implementation Status | Count | Notes |
 |---|---|---:|---|
-| Implemented | `COMPLETE` | 0 | R1 base platform is inherited; R2 screens are not yet built |
-| Partial | `BACKEND_SCAFFOLD_ONLY` | 12 | Initial backend scaffolds exist in `ai`, `billing`, `games`, `quests` |
-| Missing | `NOT_STARTED` | 69 | Frontend R2 screens, 10 games, 3 experiences, socket game sync |
+| Implemented | `COMPLETE` | 31 | Phase 2 through Phase 7 journeys verified locally |
+| Partial | `BACKEND_SCAFFOLD_ONLY` | 6 | Initial backend scaffolds for later phases |
+| Missing | `NOT_STARTED` | 44 | Remaining screens, individual games and shared experiences |
 | Conflicting | `CONFLICT` | 0 | See scaffold conflicts below |
 
-## 2. Immediate Implementation Conflicts & Technical Gaps
+## 2. Phase 0 baseline conflicts (historical, see Phase 1 checklist for fixes)
 
 1. **Hardcoded Game ID (`backend/src/modules/games/games.service.ts:20`)**: `createGameSession` hardcodes `gameId: 'game-module'` instead of validating `G63–G72`, `G22`, `G28`, `G43`.
 2. **AI Provider Default (`backend/src/modules/ai/ai.controller.ts:9`, `ai.model.ts:9`)**: Defaults to `anthropic`; must switch to approved configurable provider (`GEMINI_FLASH` / `AI_PROVIDER` env).
@@ -21,10 +21,10 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 
 | Screen ID | Title | Journey | Phase | Gap | Impl Status | Evidence |
 |---|---|---|---|---|---|---|
-| 2.001 | Play home | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.002 | Game details | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.003 | Invitation | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
-| 2.004 | Game lobby | Play hub | Phase 2 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `games` module (`games.routes.ts`, `games.service.ts`) exists with hardcoded `gameId: 'game-module'`; frontend & socket sync missing. |
+| 2.001 | Play home | Play hub | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.002 | Game details | Play hub | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.003 | Invitation | Play hub | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.004 | Game lobby | Play hub | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
 | 2.005 | AI introduction | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
 | 2.006 | Twin preferences | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
 | 2.007 | Sync permissions | AI controls | Phase 14 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI controls not yet implemented. |
@@ -41,45 +41,45 @@ Synchronized 1:1 with `docs/r2/08_REQUIREMENTS_TRACEABILITY_MATRIX.csv`.
 | 2.018 | AI unavailable | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
 | 2.019 | AI accessibility | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
 | 2.020 | AI feedback | AI recovery | Phase 16 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for AI recovery not yet implemented. |
-| 2.021 | Treasure Hunt setup | Quest detailed | Phase 3 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
-| 2.022 | Area agreement | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.023 | Clue editor | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.024 | Clue review | Quest detailed | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest detailed not yet implemented. |
-| 2.025 | Hunt progress | Quest play | Phase 3 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `quests` module (`quests.routes.ts`, `quests.model.ts`) has basic quest/checkpoint CRUD; R2 quest UI & per-user progress missing. |
-| 2.026 | Checkpoint | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.027 | Final meeting point | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.028 | Quest complete | Quest play | Phase 3 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Quest play not yet implemented. |
-| 2.029 | Game paused | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.030 | Invite declined | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.031 | Unsafe clue | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
-| 2.032 | Switch to normal date | Game recovery | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Game recovery not yet implemented. |
+| 2.021 | Treasure Hunt setup | Quest detailed | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented in `quests.model.ts`, `quests.service.ts`, and `frontend/src/app/quest/setup.tsx`. |
+| 2.022 | Area agreement | Quest detailed | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented mutual area approval & invalidation in `quests.service.ts` and `frontend/src/app/quest/area-agreement.tsx`. |
+| 2.023 | Clue editor | Quest detailed | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented in `questClue.model.ts`, `questClue.service.ts`, and `frontend/src/app/quest/clue-editor.tsx`. |
+| 2.024 | Clue review | Quest detailed | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented moderation, edit-resubmit & publish gating in `questClue.service.ts` and `frontend/src/app/quest/clue-review.tsx`. |
+| 2.025 | Hunt progress | Quest play | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented in `quests.service.ts`, `questSocket.ts`, `useQuestSession.ts`, and `frontend/src/app/quest/hunt-progress.tsx`. |
+| 2.026 | Checkpoint | Quest play | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented signed QR + accessible manual verification in `checkpointVerification.service.ts` and `frontend/src/app/quest/checkpoint.tsx`. |
+| 2.027 | Final meeting point | Quest play | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented mutual consent reveal (zero tracking) in `quests.service.ts` and `frontend/src/app/quest/final-meeting-point.tsx`. |
+| 2.028 | Quest complete | Quest play | Phase 3 | IMPLEMENTED | `COMPLETE` | Implemented in `quests.service.ts` and `frontend/src/app/quest/complete.tsx`. |
+| 2.029 | Game paused | Game recovery | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.030 | Invite declined | Game recovery | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.031 | Unsafe clue | Game recovery | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.032 | Switch to normal date | Game recovery | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
 | 2.033 | Test membership | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.034 | Test checkout | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
 | 2.035 | Test entitlement | Sandbox billing | Phase 18 | PARTIAL | `BACKEND_SCAFFOLD_ONLY` | Backend `billing` module (`billing.routes.ts`) has basic transaction endpoint with in-memory fallback; sandbox-only guard & UI missing. |
-| 2.130 | Chat invitation | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.131 | Live session | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.132 | After the game | Play Together | Phase 2 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for Play Together not yet implemented. |
-| 2.133 | Hockey warm-up | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
-| 2.134 | Defend your goal | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
-| 2.135 | Final score | G63 / Neon Air Hockey | Phase 4 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G63 / Neon Air Hockey not yet implemented. |
-| 2.136 | Tower setup | G64 / Co-op Tower Stack | Phase 5 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G64 / Co-op Tower Stack not yet implemented. |
-| 2.137 | Drop a block | G64 / Co-op Tower Stack | Phase 5 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G64 / Co-op Tower Stack not yet implemented. |
-| 2.138 | Tower result | G64 / Co-op Tower Stack | Phase 5 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G64 / Co-op Tower Stack not yet implemented. |
-| 2.139 | Duel setup | G65 / Reaction Duel | Phase 6 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G65 / Reaction Duel not yet implemented. |
-| 2.140 | Wait for GO | G65 / Reaction Duel | Phase 6 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G65 / Reaction Duel not yet implemented. |
-| 2.141 | Duel result | G65 / Reaction Duel | Phase 6 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G65 / Reaction Duel not yet implemented. |
-| 2.142 | Secret prompt | G66 / Speed Draw & Guess | Phase 7 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G66 / Speed Draw & Guess not yet implemented. |
-| 2.143 | Draw and guess | G66 / Speed Draw & Guess | Phase 7 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G66 / Speed Draw & Guess not yet implemented. |
-| 2.144 | Swap roles | G66 / Speed Draw & Guess | Phase 7 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G66 / Speed Draw & Guess not yet implemented. |
-| 2.145 | Draw the top | G67 / Pass-the-Canvas | Phase 8 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G67 / Pass-the-Canvas not yet implemented. |
-| 2.146 | Draw the bottom | G67 / Pass-the-Canvas | Phase 8 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G67 / Pass-the-Canvas not yet implemented. |
-| 2.147 | Big reveal | G67 / Pass-the-Canvas | Phase 8 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G67 / Pass-the-Canvas not yet implemented. |
-| 2.148 | Choose a power | G68 / Four in a Row | Phase 9 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G68 / Four in a Row not yet implemented. |
-| 2.149 | Play your turn | G68 / Four in a Row | Phase 9 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G68 / Four in a Row not yet implemented. |
-| 2.150 | Winning line | G68 / Four in a Row | Phase 9 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G68 / Four in a Row not yet implemented. |
-| 2.151 | Hide your treasures | G69 / Hidden Treasure Grid | Phase 10 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G69 / Hidden Treasure Grid not yet implemented. |
-| 2.152 | Search the grid | G69 / Hidden Treasure Grid | Phase 10 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G69 / Hidden Treasure Grid not yet implemented. |
-| 2.153 | Treasures found | G69 / Hidden Treasure Grid | Phase 10 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G69 / Hidden Treasure Grid not yet implemented. |
+| 2.130 | Chat invitation | Play Together | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.131 | Live session | Play Together | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.132 | After the game | Play Together | Phase 2 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase2PlayTogether.spec.ts` |
+| 2.133 | Hockey warm-up | G63 / Neon Air Hockey | Phase 4 | IMPLEMENTED | `COMPLETE` | `HockeyWarmup.tsx` supports practice and accessible controls. Both players confirm readiness before the first serve. |
+| 2.134 | Defend your goal | G63 / Neon Air Hockey | Phase 4 | IMPLEMENTED | `COMPLETE` | `HockeyRink.tsx`, `hockey.engine.ts` and `hockey.worker.ts` handle paddle input, puck movement and scoring to five. |
+| 2.135 | Final score | G63 / Neon Air Hockey | Phase 4 | IMPLEMENTED | `COMPLETE` | `frontend/tests/e2e/r2Phase4Hockey.spec.ts` checks both scoreboards, the winner, reactions and a mutually accepted 0–0 rematch. |
+| 2.136 | Tower setup | G64 / Co-op Tower Stack | Phase 5 | IMPLEMENTED | `COMPLETE` | `TowerSetup.tsx` shows starting platform, rules and starting player. `tower.engine.ts` initializes shared height zero. |
+| 2.137 | Drop a block | G64 / Co-op Tower Stack | Phase 5 | IMPLEMENTED | `COMPLETE` | `TowerBoard.tsx`, `useTowerGame.ts`, `tower.engine.ts` and `tower.worker.ts` handle moving blocks, overlap trimming, collapse animation, drop error recovery and mid-drop disconnect recovery. |
+| 2.138 | Tower result | G64 / Co-op Tower Stack | Phase 5 | IMPLEMENTED | `COMPLETE` | `TowerResult.tsx` and `towerBest.model.ts` display cooperative height, resilient personal best with same-session record preservation, and fresh 0-height rematch retaining previous best. |
+| 2.139 | Duel setup | G65 / Reaction Duel | Phase 6 | IMPLEMENTED | `COMPLETE` | `DuelSetup.tsx` shares sound/vibration cue preferences via `duelPreferences.ts` with best-of-five rules. |
+| 2.140 | Wait for GO | G65 / Reaction Duel | Phase 6 | IMPLEMENTED | `COMPLETE` | `DuelBoard.tsx`, `useReactionDuel.ts`, `duel.engine.ts` and `duel.worker.ts` handle private random GO timing, optimistic concurrency, ack-gated fairness, bounded retries and restart recovery. |
+| 2.141 | Duel result | G65 / Reaction Duel | Phase 6 | IMPLEMENTED | `COMPLETE` | `DuelResult.tsx` displays winner, round wins, reaction times, false starts and verified rematch GO transition. |
+| 2.142 | Secret prompt | G66 / Speed Draw & Guess | Phase 7 | IMPLEMENTED | `COMPLETE` | `DrawSetup.tsx` and `draw.prompts.ts` assign roles and keep the secret word strictly in artist-only `privateState`. |
+| 2.143 | Draw and guess | G66 / Speed Draw & Guess | Phase 7 | IMPLEMENTED | `COMPLETE` | `DrawCanvas.tsx`, `DrawBoard.tsx`, `useSpeedDraw.ts`, `draw.engine.ts` and `draw.worker.ts` handle live SVG strokes (32 KB cap, explicit 400-stroke limit), serialized queue retries, guesses, 20s timer, private reporting and pause/resume. |
+| 2.144 | Swap roles | G66 / Speed Draw & Guess | Phase 7 | IMPLEMENTED | `COMPLETE` | `DrawBoard.tsx` handles explicit role switches. `DrawResult.tsx` displays revealed answers and scores after equal turns. |
+| 2.145 | Draw the top | G67 / Pass-the-Canvas | Phase 8 | IMPLEMENTED | `COMPLETE` | `CanvasTop.tsx` and `canvas.engine.ts` handle top drawing, 2 validated neck marks, private preview, and immutable locking. |
+| 2.146 | Draw the bottom | G67 / Pass-the-Canvas | Phase 8 | IMPLEMENTED | `COMPLETE` | `CanvasBottom.tsx` shows only the 2 joining marks with proportional normalized `CanvasSurface.tsx` coordinates and immutable locking. |
+| 2.147 | Big reveal | G67 / Pass-the-Canvas | Phase 8 | IMPLEMENTED | `COMPLETE` | `CanvasReveal.tsx` joins both halves after lock, enforces mutual save consent with single-copy private chat save, discard, private reporting, and 24h expiry cleanup. |
+| 2.148 | Choose a power | G68 / Four in a Row | Phase 9 | IMPLEMENTED | `COMPLETE` | `FourSetup.tsx` requires selecting Remove Piece or Block Column before Ready; server enforces `POWER_REQUIRED` and locks choice for the match. |
+| 2.149 | Play your turn | G68 / Four in a Row | Phase 9 | IMPLEMENTED | `COMPLETE` | `FourBoard.tsx`, `useFourInARow.ts` and `four.engine.ts` enforce 7×6 gravity, alternating turns, single-use powers, and one-turn column blocks. |
+| 2.150 | Winning line | G68 / Four in a Row | Phase 9 | IMPLEMENTED | `COMPLETE` | `FourResult.tsx` highlights winning cells, handles simultaneous-win and board-full draws, and resets cleanly on rematch. |
+| 2.151 | Hide your treasures | G69 / Hidden Treasure Grid | Phase 10 | IMPLEMENTED | `COMPLETE` | `TreasureSetup.tsx` and `treasure.engine.ts` enforce 3 distinct cups, immutable locking, and strict private storage. |
+| 2.152 | Search the grid | G69 / Hidden Treasure Grid | Phase 10 | IMPLEMENTED | `COMPLETE` | `TreasureBoard.tsx` and `useHiddenTreasure.ts` enforce alternating turns, repeated-search rejection, hits/misses, and turn notifications. |
+| 2.153 | Treasures found | G69 / Hidden Treasure Grid | Phase 10 | IMPLEMENTED | `COMPLETE` | `TreasureResult.tsx` crowns the first player to find 3 cups, keeps hidden cups private on abandonment/expiry, and resets cleanly on rematch. |
 | 2.154 | Private roll | G70 / Liar's Dice | Phase 11 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G70 / Liar's Dice not yet implemented. |
 | 2.155 | Raise or challenge | G70 / Liar's Dice | Phase 11 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G70 / Liar's Dice not yet implemented. |
 | 2.156 | Lift the cups | G70 / Liar's Dice | Phase 11 | MISSING | `NOT_STARTED` | Frontend screens, authoritative backend logic, and tests for G70 / Liar's Dice not yet implemented. |

@@ -4,7 +4,7 @@ Aligned with `PD-R2-004` and `PD-R2-005`.
 
 ## 1. Approved Provider & Fallback Architecture
 - **Replace Default:** Remove hardcoded `'anthropic'` default in `ai.controller.ts:9` and `ai.model.ts:9`.
-- **Approved Provider:** `AI_PROVIDER=gemini` using `gemini-2.5-flash` (configured via `AI_PROVIDER` and `GEMINI_API_KEY` env vars).
+- **Approved Provider:** `AI_PROVIDER=gemini` using `gemini-3.5-flash-lite` (`GEMINI_MODEL`, `$0.30` input / `$2.50` output per 1M tokens including billable `thoughtsTokenCount`, configured via `AI_PROVIDER`, `GEMINI_MODEL`, and `GEMINI_API_KEY` env vars; unsupported models fail closed).
 - **Fallback:** If `AI_PROVIDER` is unconfigured, quota-exhausted, or times out (> 5s), fall back to deterministic curated prompts/icebreakers or return `503 AI_UNAVAILABLE` (`2.018` recovery screen).
 - **Persistence:** Remove in-memory `Map` fallback (`ai.repository.ts:6`) in production (`isDatabaseEnabled()` required).
 

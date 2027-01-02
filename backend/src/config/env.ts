@@ -111,6 +111,26 @@ const envSchema = z
 
     // Appeals & Moderation
     MODERATOR_API_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+
+    // Release 2 AI Provider
+    AI_PROVIDER: z
+      .enum(['gemini', 'openai', 'anthropic'])
+      .default('gemini'),
+    GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+    GEMINI_MODEL: z.preprocess(
+      emptyToUndefined,
+      z
+        .enum([
+          'gemini-3.5-flash-lite',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+          'gemini-2.5-pro',
+        ])
+        .default('gemini-3.5-flash-lite')
+    ),
+    AI_DAILY_REQUEST_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+    AI_DAILY_COST_LIMIT_USD: z.coerce.number().min(0.01).max(1000).default(0.25),
+    AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86400).default(3600),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && data.AUTH_MOCK_MODE) {
@@ -214,4 +234,5 @@ export const env = {
   ),
   hasCloudinary,
   hasModeratorSecret: isConfiguredSecret(parsed.data.MODERATOR_API_SECRET),
+  hasGemini: Boolean(parsed.data.GEMINI_API_KEY),
 } as const;

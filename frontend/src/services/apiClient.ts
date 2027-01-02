@@ -255,7 +255,11 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || !parsed.success || parsed.data === undefined) {
-    if (response.status === 503 && shouldNotifyOutage) {
+    // The planner handles a venue provider outage inline and retains the match.
+    const venueLookupFailed =
+      path.split('?')[0] === '/api/v1/dates/spots' &&
+      parsed.error?.code === 'VENUES_UNAVAILABLE';
+    if (response.status === 503 && shouldNotifyOutage && !venueLookupFailed) {
       notifyServiceUnavailable();
     }
     let message = parsed.error?.message || 'Something went wrong. Please try again.';

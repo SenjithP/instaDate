@@ -1,8 +1,8 @@
 ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,ImplementationStatus,TestCaseID,QAStatus
-2.001,Play home,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.001,NOT_STARTED
-2.002,Game details,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.002,NOT_STARTED
-2.003,Invitation,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.003,NOT_STARTED
-2.004,Game lobby,Play hub,4,Phase 2,backend/src/modules/games/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.004,NOT_STARTED
+2.001,Play home,Play hub,4,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.001,PASSED
+2.002,Game details,Play hub,4,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.002,PASSED
+2.003,Invitation,Play hub,4,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.003,PASSED
+2.004,Game lobby,Play hub,4,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.004,PASSED
 2.005,AI introduction,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.005,NOT_STARTED
 2.006,Twin preferences,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.006,NOT_STARTED
 2.007,Sync permissions,AI controls,5,Phase 14,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.007,NOT_STARTED
@@ -19,45 +19,45 @@ ScreenID,Title,Journey,FlowbookPage,TargetPhase,BackendModule,GapClassification,
 2.018,AI unavailable,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.018,NOT_STARTED
 2.019,AI accessibility,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.019,NOT_STARTED
 2.020,AI feedback,AI recovery,8,Phase 16,backend/src/modules/ai/,MISSING,NOT_STARTED,TC-R2-2.020,NOT_STARTED
-2.021,Treasure Hunt setup,Quest detailed,9,Phase 3,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.021,NOT_STARTED
-2.022,Area agreement,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.022,NOT_STARTED
-2.023,Clue editor,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.023,NOT_STARTED
-2.024,Clue review,Quest detailed,9,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.024,NOT_STARTED
-2.025,Hunt progress,Quest play,10,Phase 3,backend/src/modules/quests/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.025,NOT_STARTED
-2.026,Checkpoint,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.026,NOT_STARTED
-2.027,Final meeting point,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.027,NOT_STARTED
-2.028,Quest complete,Quest play,10,Phase 3,backend/src/modules/quests/,MISSING,NOT_STARTED,TC-R2-2.028,NOT_STARTED
-2.029,Game paused,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.029,NOT_STARTED
-2.030,Invite declined,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.030,NOT_STARTED
-2.031,Unsafe clue,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.031,NOT_STARTED
-2.032,Switch to normal date,Game recovery,11,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.032,NOT_STARTED
+2.021,Treasure Hunt setup,Quest detailed,9,Phase 3,backend/src/modules/quests/ + frontend/src/app/quest/setup.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.021,PASSED
+2.022,Area agreement,Quest detailed,9,Phase 3,backend/src/modules/quests/ + frontend/src/app/quest/area-agreement.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.022,PASSED
+2.023,Clue editor,Quest detailed,9,Phase 3,backend/src/modules/quests/questClue.service.ts + frontend/src/app/quest/clue-editor.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.023,PASSED
+2.024,Clue review,Quest detailed,9,Phase 3,backend/src/modules/quests/questClue.service.ts + frontend/src/app/quest/clue-review.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.024,PASSED
+2.025,Hunt progress,Quest play,10,Phase 3,backend/src/modules/quests/ + frontend/src/app/quest/hunt-progress.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.025,PASSED
+2.026,Checkpoint,Quest play,10,Phase 3,backend/src/modules/quests/checkpointVerification.service.ts + frontend/src/app/quest/checkpoint.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.026,PASSED
+2.027,Final meeting point,Quest play,10,Phase 3,backend/src/modules/quests/ + frontend/src/app/quest/final-meeting-point.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.027,PASSED
+2.028,Quest complete,Quest play,10,Phase 3,backend/src/modules/quests/ + frontend/src/app/quest/complete.tsx,IMPLEMENTED,COMPLETE,TC-R2-2.028,PASSED
+2.029,Game paused,Game recovery,11,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.029,PASSED
+2.030,Invite declined,Game recovery,11,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.030,PASSED
+2.031,Unsafe clue,Game recovery,11,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.031,PASSED
+2.032,Switch to normal date,Game recovery,11,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.032,PASSED
 2.033,Test membership,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.033,NOT_STARTED
 2.034,Test checkout,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.034,NOT_STARTED
 2.035,Test entitlement,Sandbox billing,12,Phase 18,backend/src/modules/billing/,PARTIAL,BACKEND_SCAFFOLD_ONLY,TC-R2-2.035,NOT_STARTED
-2.130,Chat invitation,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.130,NOT_STARTED
-2.131,Live session,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.131,NOT_STARTED
-2.132,After the game,Play Together,13,Phase 2,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.132,NOT_STARTED
-2.133,Hockey warm-up,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.133,NOT_STARTED
-2.134,Defend your goal,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.134,NOT_STARTED
-2.135,Final score,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.135,NOT_STARTED
-2.136,Tower setup,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.136,NOT_STARTED
-2.137,Drop a block,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.137,NOT_STARTED
-2.138,Tower result,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.138,NOT_STARTED
-2.139,Duel setup,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.139,NOT_STARTED
-2.140,Wait for GO,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.140,NOT_STARTED
-2.141,Duel result,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.141,NOT_STARTED
-2.142,Secret prompt,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.142,NOT_STARTED
-2.143,Draw and guess,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.143,NOT_STARTED
-2.144,Swap roles,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.144,NOT_STARTED
-2.145,Draw the top,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.145,NOT_STARTED
-2.146,Draw the bottom,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.146,NOT_STARTED
-2.147,Big reveal,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.147,NOT_STARTED
-2.148,Choose a power,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.148,NOT_STARTED
-2.149,Play your turn,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.149,NOT_STARTED
-2.150,Winning line,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.150,NOT_STARTED
-2.151,Hide your treasures,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.151,NOT_STARTED
-2.152,Search the grid,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.152,NOT_STARTED
-2.153,Treasures found,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.153,NOT_STARTED
+2.130,Chat invitation,Play Together,13,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.130,PASSED
+2.131,Live session,Play Together,13,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.131,PASSED
+2.132,After the game,Play Together,13,Phase 2,backend/src/modules/games/,IMPLEMENTED,COMPLETE,TC-R2-2.132,PASSED
+2.133,Hockey warm-up,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/hockey/,IMPLEMENTED,COMPLETE,TC-R2-2.133,PASSED
+2.134,Defend your goal,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/hockey/,IMPLEMENTED,COMPLETE,TC-R2-2.134,PASSED
+2.135,Final score,G63 / Neon Air Hockey,14,Phase 4,backend/src/modules/games/hockey/,IMPLEMENTED,COMPLETE,TC-R2-2.135,PASSED
+2.136,Tower setup,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/tower/,IMPLEMENTED,COMPLETE,TC-R2-2.136,PASSED
+2.137,Drop a block,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/tower/,IMPLEMENTED,COMPLETE,TC-R2-2.137,PASSED
+2.138,Tower result,G64 / Co-op Tower Stack,15,Phase 5,backend/src/modules/games/tower/,IMPLEMENTED,COMPLETE,TC-R2-2.138,PASSED
+2.139,Duel setup,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/duel/,IMPLEMENTED,COMPLETE,TC-R2-2.139,PASSED
+2.140,Wait for GO,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/duel/,IMPLEMENTED,COMPLETE,TC-R2-2.140,PASSED
+2.141,Duel result,G65 / Reaction Duel,16,Phase 6,backend/src/modules/games/duel/,IMPLEMENTED,COMPLETE,TC-R2-2.141,PASSED
+2.142,Secret prompt,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/draw/,IMPLEMENTED,COMPLETE,TC-R2-2.142,PASSED
+2.143,Draw and guess,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/draw/,IMPLEMENTED,COMPLETE,TC-R2-2.143,PASSED
+2.144,Swap roles,G66 / Speed Draw & Guess,17,Phase 7,backend/src/modules/games/draw/,IMPLEMENTED,COMPLETE,TC-R2-2.144,PASSED
+2.145,Draw the top,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/canvas/,IMPLEMENTED,COMPLETE,TC-R2-2.145,PASSED
+2.146,Draw the bottom,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/canvas/,IMPLEMENTED,COMPLETE,TC-R2-2.146,PASSED
+2.147,Big reveal,G67 / Pass-the-Canvas,18,Phase 8,backend/src/modules/games/canvas/,IMPLEMENTED,COMPLETE,TC-R2-2.147,PASSED
+2.148,Choose a power,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/four/,IMPLEMENTED,COMPLETE,TC-R2-2.148,PASSED
+2.149,Play your turn,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/four/,IMPLEMENTED,COMPLETE,TC-R2-2.149,PASSED
+2.150,Winning line,G68 / Four in a Row,19,Phase 9,backend/src/modules/games/four/,IMPLEMENTED,COMPLETE,TC-R2-2.150,PASSED
+2.151,Hide your treasures,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.151,PASSED
+2.152,Search the grid,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.152,PASSED
+2.153,Treasures found,G69 / Hidden Treasure Grid,20,Phase 10,backend/src/modules/games/treasure/,IMPLEMENTED,COMPLETE,TC-R2-2.153,PASSED
 2.154,Private roll,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.154,NOT_STARTED
 2.155,Raise or challenge,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.155,NOT_STARTED
 2.156,Lift the cups,G70 / Liar's Dice,21,Phase 11,backend/src/modules/games/,MISSING,NOT_STARTED,TC-R2-2.156,NOT_STARTED

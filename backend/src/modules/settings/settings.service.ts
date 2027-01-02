@@ -5,12 +5,14 @@ import { DEFAULT_QUIET_HOURS } from '../../services/quietHours.service.js';
 import { verifyAndConsumeReauthToken } from '../../services/reauthentication.service.js';
 import { getStorageService } from '../../services/storage.service.js';
 import { ForbiddenError, NotFoundError } from '../../utils/errors.js';
+import { aiRepository } from '../ai/ai.repository.js';
 import { authRepository } from '../auth/auth.repository.js';
 import { getFreeNowCacheKey } from '../discover/discover.service.js';
 import { discoveryRepository } from '../discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { matchesRepository } from '../matches/matches.repository.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
+import { questsRepository } from '../quests/quests.repository.js';
 import {
   encodeMediaCleanupEntry,
   userRepository,
@@ -277,7 +279,12 @@ export const settingsService = {
     );
     const purgeAfterAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    const initialCleanupTasks = ['REVOKE_SESSIONS', 'STOP_DISCOVERY', 'CLEAR_CACHE'] as const;
+    const initialCleanupTasks = [
+      'REVOKE_SESSIONS',
+      'STOP_DISCOVERY',
+      'CLEAR_CACHE',
+      'CLEANUP_R2_DATA',
+    ] as const;
 
     // Commit durable soft-deletion & ALL pending cleanup tasks atomically BEFORE executing cleanup.
     const deletedOk = await userRepository.softDeleteById(userId, {
@@ -298,6 +305,10 @@ export const settingsService = {
         cache.delStrict(getProfileCacheKey(userId)),
         cache.delStrict(getFreeNowCacheKey(userId)),
         cache.delStrict(getDiscoveryCacheKey(userId)),
+      ]),
+      Promise.all([
+        aiRepository.deleteUserAiData(userId),
+        questsRepository.deleteUserQuestProgress(userId),
       ]),
     ]);
     const remainingTasks = initialCleanupTasks.filter(

@@ -9,6 +9,8 @@ const messageSchema = new Schema(
     readBy: { type: [String], default: [] },
     safetyWarning: { type: Boolean, default: false },
     safetyReason: { type: String },
+    canvasArtwork: { type: Schema.Types.Mixed, default: null },
+    hidden: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false }
 );

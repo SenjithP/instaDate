@@ -3,11 +3,13 @@ import { cache } from '../../config/cache.js';
 import { isDatabaseEnabled } from '../../config/database.js';
 import { logger } from '../../config/logger.js';
 import { getStorageService } from '../../services/storage.service.js';
+import { aiRepository } from '../ai/ai.repository.js';
 import { authRepository } from '../auth/auth.repository.js';
 import { getFreeNowCacheKey } from '../discover/discover.service.js';
 import { discoveryRepository } from '../discovery/discovery.repository.js';
 import { getDiscoveryCacheKey } from '../discovery/discovery.service.js';
 import { getProfileCacheKey } from '../profile/profile.service.js';
+import { questsRepository } from '../quests/quests.repository.js';
 import { UserModel } from '../users/user.model.js';
 import { TrustedContactModel } from '../safety/trustedContact.model.js';
 import { EmergencyContactModel } from '../emergencyContact/emergencyContact.model.js';
@@ -165,6 +167,24 @@ export async function processPendingAccountDeletions(
                   cache.delStrict(getFreeNowCacheKey(userId)),
                   cache.delStrict(getDiscoveryCacheKey(userId)),
                 ]);
+              } else if (task === 'CLEANUP_R2_DATA') {
+                const [, , huntCleanup] = await Promise.all([
+                  aiRepository.deleteUserAiData(userId),
+                  questsRepository.deleteUserQuestProgress(userId),
+                  questsRepository.deleteUserTreasureHuntsAndClues(userId),
+                ]);
+                if (huntCleanup.pendingMediaCleanup.length > 0) {
+                  await UserModel.updateOne(
+                    { _id: userId },
+                    {
+                      $addToSet: {
+                        'accountDeletion.pendingMediaCleanup': {
+                          $each: huntCleanup.pendingMediaCleanup,
+                        },
+                      },
+                    }
+                  );
+                }
               }
             } catch {
               remainingTasks.push(task);
@@ -176,8 +196,19 @@ export async function processPendingAccountDeletions(
           );
         }
 
-        const pendingMedia = doc.accountDeletion?.pendingMediaCleanup ?? [];
+        const freshMediaDoc = await UserModel.findById(userId)
+          .select('accountDeletion.pendingMediaCleanup')
+          .lean();
+        const pendingMedia =
+          (
+            freshMediaDoc?.accountDeletion as unknown as {
+              pendingMediaCleanup?: string[];
+            }
+          )?.pendingMediaCleanup ??
+          doc.accountDeletion?.pendingMediaCleanup ??
+          [];
         const remaining: string[] = [];
+        const succeeded: string[] = [];
 
         if (pendingMedia.length > 0) {
           for (const entry of pendingMedia) {
@@ -186,12 +217,14 @@ export async function processPendingAccountDeletions(
               const res = await storage.deleteAsset(publicId, resourceType);
               if (res.status !== 'deleted' && res.status !== 'not_found') {
                 remaining.push(entry);
+              } else {
+                succeeded.push(entry);
               }
             } catch {
               remaining.push(entry);
             }
           }
-          await userRepository.updatePendingMediaCleanup(userId, remaining);
+          await userRepository.removePendingMediaCleanup(userId, succeeded);
         }
 
         if (remaining.length > 0 || remainingTasks.length > 0) {

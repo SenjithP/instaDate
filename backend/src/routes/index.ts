@@ -59,5 +59,46 @@ export function createApiV1Router(): Router {
   router.use('/billing', createBillingRouter());
   router.use('/quests', createQuestsRouter());
 
+  // Isolated test-only harness for E2E game-engine completion verification; never mounted outside NODE_ENV=test
+  if (
+    process.env.NODE_ENV === 'test' &&
+    process.env.E2E_TEST_HARNESS === 'true'
+  ) {
+    router.post('/__test/games/:sessionId/finalize', async (req, res, next) => {
+      try {
+        const { gamesService } = await import(
+          '../modules/games/games.service.js'
+        );
+        const result = await gamesService.finalizeGameByEngine(
+          req.params.sessionId,
+          req.body ?? {}
+        );
+        res.json({ success: true, data: result });
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    router.post('/__test/users/:userId/prepare-eligible', async (req, res, next) => {
+      try {
+        const { userRepository } = await import(
+          '../modules/users/user.repository.js'
+        );
+        const updated = await userRepository.updateById(req.params.userId, {
+          displayName: req.body?.displayName ?? 'E2E Test User',
+          dateOfBirth: new Date('1998-05-15T00:00:00.000Z'),
+          gender: req.body?.gender ?? 'WOMAN',
+          interestedIn: req.body?.interestedIn ?? 'EVERYONE',
+          communityRulesAcceptedAt: new Date(),
+          isPhotoVerified: true,
+          isAgeVerified: true,
+        });
+        res.json({ success: true, data: { user: updated } });
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
   return router;
 }

@@ -14,13 +14,17 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CanvasSurface } from '../../components/games/canvas/CanvasSurface';
 import { SendArrowIcon } from '../../components/AppIcons';
 import { MediaPromptsBackground } from '../../components/MediaPromptsBackground';
 import { CheckBadgeIcon } from '../../components/MediaPromptsIcons';
 import { BackArrowIcon } from '../../components/aboutMe/AboutMeIcons';
 import { DateFeedbackModal } from '../../components/dates/DateFeedbackModal';
 import { QuickCheckInModal } from '../../components/dates/QuickCheckInModal';
+import { GameInvitationCard } from '../../components/games/GameInvitationCard';
+import { PlayTogetherSheet } from '../../components/games/PlayTogetherSheet';
 import { useAuth } from '../../context/AuthContext';
+import { gamesApi, type GameInvitationRecord } from '../../services/games';
 import { ApiError } from '../../services/apiClient';
 import {
   datingApi,
@@ -62,6 +66,8 @@ export default function ChatRoomRoute() {
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [chatAuthorized, setChatAuthorized] = useState(false);
   const [loadRetryTick, setLoadRetryTick] = useState(0);
+  const [playSheetOpen, setPlaySheetOpen] = useState(false);
+  const [matchGameInvite, setMatchGameInvite] = useState<GameInvitationRecord | null>(null);
   const sendingIdsRef = useRef<Set<string>>(new Set());
   const draftRevisionRef = useRef(0);
   const inputTextRef = useRef('');
@@ -74,6 +80,139 @@ export default function ChatRoomRoute() {
   const isTypingEmittedRef = useRef(false);
 
   const currentUserId = user?.id;
+
+  const seenTurnKeysRef = useRef<Set<string>>(new Set());
+  const [gameTurnAlert, setGameTurnAlert] = useState<{
+    sessionId: string;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!matchId || !currentUserId) return;
+    let active = true;
+    const refreshGameRecovery = async () => {
+      try {
+        const res = await gamesApi.getActiveRecovery();
+        if (!active) return;
+        const found = res.invitations.find((i) => i.matchId === matchId) ?? null;
+        setMatchGameInvite(found);
+        // Restore pending G69 turn alert across reloads, reconnects & foregrounding
+        const pendingTreasure = (res.sessions ?? []).find((s) => {
+          if (s.matchId !== matchId || s.status !== 'ACTIVE' || s.gameId !== 'G69') {
+            return false;
+          }
+          const tr = (s.publicState as Record<string, unknown> | undefined)?.treasure as
+            | { phase?: string; currentTurnUserId?: string | null }
+            | undefined;
+          return tr?.phase === 'SEARCHING' && tr.currentTurnUserId === currentUserId;
+        });
+        if (pendingTreasure) {
+          setGameTurnAlert({
+            sessionId: pendingTreasure.id,
+            message: 'Your turn in Hidden Treasure Grid!',
+          });
+        } else {
+          setGameTurnAlert(null);
+        }
+      } catch {
+        // Non-blocking
+      }
+    };
+    void refreshGameRecovery();
+
+    let cleanup: (() => void) | undefined;
+    void (async () => {
+      const sock = await getConnectedSocket();
+      if (!sock || !active) return;
+      const onInvite = (payload: { invitation?: GameInvitationRecord }) => {
+        if (payload?.invitation?.matchId === matchId) {
+          setMatchGameInvite(payload.invitation);
+        }
+      };
+      const onTurn = (payload: {
+        sessionId?: string;
+        matchId?: string;
+        turnKey?: string;
+        message?: string;
+      }) => {
+        if (!payload?.sessionId) return;
+        // Strict match scoping so alerts never appear in the wrong chat
+        if (payload.matchId && payload.matchId !== matchId) return;
+        const key = `${payload.sessionId}-${payload.turnKey ?? payload.message ?? ''}`;
+        if (seenTurnKeysRef.current.has(key)) return;
+        seenTurnKeysRef.current.add(key);
+        setGameTurnAlert({
+          sessionId: payload.sessionId,
+          message: payload.message ?? 'It is your turn!',
+        });
+      };
+      const onGameEnded = (payload: { sessionId?: string }) => {
+        if (payload?.sessionId) {
+          setGameTurnAlert((prev) =>
+            prev?.sessionId === payload.sessionId ? null : prev
+          );
+        }
+      };
+      const onStateSync = (payload: {
+        sessionId?: string;
+        publicState?: Record<string, unknown>;
+      }) => {
+        if (!payload?.sessionId) return;
+        const tr = payload.publicState?.treasure as
+          | { phase?: string; currentTurnUserId?: string | null }
+          | undefined;
+        if (!tr) return;
+        if (tr.phase !== 'SEARCHING' || tr.currentTurnUserId !== currentUserId) {
+          setGameTurnAlert((prev) =>
+            prev?.sessionId === payload.sessionId ? null : prev
+          );
+        }
+      };
+      const onReconnect = () => {
+        void refreshGameRecovery();
+      };
+      sock.on('game:invite', onInvite);
+      sock.on('game:invite_updated', onInvite);
+      sock.on('game:turn_notification', onTurn);
+      sock.on('game:ended', onGameEnded);
+      sock.on('game:state_sync', onStateSync);
+      sock.on('connect', onReconnect);
+      cleanup = () => {
+        sock.off('game:invite', onInvite);
+        sock.off('game:invite_updated', onInvite);
+        sock.off('game:turn_notification', onTurn);
+        sock.off('game:ended', onGameEnded);
+        sock.off('game:state_sync', onStateSync);
+        sock.off('connect', onReconnect);
+      };
+    })();
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [currentUserId, matchId]);
+
+  const handleRespondGameInvite = async (
+    invitationId: string,
+    action: 'ACCEPT' | 'DECLINE' | 'CANCEL'
+  ) => {
+    try {
+      const res = await gamesApi.respondInvitation(invitationId, action);
+      setMatchGameInvite(res.invitation);
+      if (action === 'ACCEPT' && (res.session?.id ?? res.invitation.sessionId)) {
+        router.push(
+          `/play/lobby/${res.session?.id ?? res.invitation.sessionId}` as never
+        );
+      } else if (action === 'DECLINE' && matchId) {
+        router.push(`/play/declined?matchId=${encodeURIComponent(matchId)}` as never);
+      }
+    } catch (err) {
+      Alert.alert(
+        'Game invite error',
+        err instanceof Error ? err.message : 'Unable to respond to invitation'
+      );
+    }
+  };
 
   const persistChatDraft = useCallback(
     (text: string) => {
@@ -611,6 +750,13 @@ export default function ChatRoomRoute() {
         </View>
 
         <View style={styles.headerRight}>
+          <Pressable
+            onPress={() => setPlaySheetOpen(true)}
+            style={styles.checkInChip}
+            accessibilityLabel="Play Together"
+          >
+            <Text style={styles.checkInText}>Play</Text>
+          </Pressable>
           {dateId && (
             <Pressable
               onPress={() => setCheckInOpen(true)}
@@ -696,6 +842,14 @@ export default function ChatRoomRoute() {
             );
           })()}
 
+      {matchGameInvite && currentUserId && (
+        <GameInvitationCard
+          invitation={matchGameInvite}
+          currentUserId={currentUserId}
+          onRespond={(id, action) => void handleRespondGameInvite(id, action)}
+        />
+      )}
+
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -754,6 +908,33 @@ export default function ChatRoomRoute() {
                       isFailed && styles.bubbleFailed,
                     ]}
                   >
+                    {msg.canvasArtwork && (
+                      <View
+                        style={{
+                          width: 180,
+                          borderRadius: 12,
+                          overflow: 'hidden',
+                          backgroundColor: '#FFFFFF',
+                          marginBottom: 6,
+                          borderWidth: 1,
+                          borderColor: '#FED7AA',
+                        }}
+                        testID="chat-canvas-artwork"
+                      >
+                        <CanvasSurface
+                          strokes={msg.canvasArtwork.topStrokes}
+                          canDraw={false}
+                          aspectRatio={1.25}
+                          testID="chat-canvas-artwork-top"
+                        />
+                        <CanvasSurface
+                          strokes={msg.canvasArtwork.bottomStrokes}
+                          canDraw={false}
+                          aspectRatio={1.25}
+                          testID="chat-canvas-artwork-bottom"
+                        />
+                      </View>
+                    )}
                     <Text
                       style={[
                         styles.bubbleText,
@@ -865,6 +1046,46 @@ export default function ChatRoomRoute() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {gameTurnAlert && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            const sid = gameTurnAlert.sessionId;
+            setGameTurnAlert(null);
+            router.push(`/play/session/${encodeURIComponent(sid)}` as never);
+          }}
+          style={{
+            position: 'absolute',
+            left: 16,
+            right: 16,
+            bottom: 84,
+            backgroundColor: '#EA580C',
+            borderRadius: 12,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+          testID="game-turn-banner"
+        >
+          <Text style={{ color: '#FFFFFF', fontWeight: '700', textAlign: 'center' }}>
+            {gameTurnAlert.message} — Tap to play
+          </Text>
+        </Pressable>
+      )}
+
+      {matchId && (
+        <PlayTogetherSheet
+          visible={playSheetOpen}
+          matchId={matchId}
+          onClose={() => setPlaySheetOpen(false)}
+          onInvited={(invitationId) => {
+            void gamesApi
+              .getInvitation(invitationId)
+              .then((res) => setMatchGameInvite(res.invitation))
+              .catch(() => undefined);
+          }}
+        />
+      )}
 
       <QuickCheckInModal
         visible={checkInOpen}

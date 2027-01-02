@@ -169,6 +169,21 @@ export interface ChatMessage {
   readBy: string[];
   safetyWarning?: boolean;
   safetyReason?: string;
+  canvasArtwork?: {
+    sessionId: string;
+    topStrokes: Array<{
+      id: string;
+      color: string;
+      width: number;
+      points: Array<{ x: number; y: number }>;
+    }>;
+    bottomStrokes: Array<{
+      id: string;
+      color: string;
+      width: number;
+      points: Array<{ x: number; y: number }>;
+    }>;
+  } | null;
   createdAt: string;
   isFailed?: boolean;
 }

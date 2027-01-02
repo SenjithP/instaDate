@@ -1,8 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { isDatabaseEnabled } from '../../config/database.js';
+import { env } from '../../config/env.js';
+import { ServiceUnavailableError } from '../../utils/errors.js';
 import { BillingTransactionModel } from './billing.model.js';
 
 const mockBillingTransactions = new Map<string, any>();
+
+function useInMemoryFallback(): boolean {
+  if (isDatabaseEnabled()) {
+    return false;
+  }
+  if (env.isProduction || !env.isMockMode) {
+    throw new ServiceUnavailableError(
+      'Database is temporarily unavailable. Please try again.',
+      'DATABASE_UNAVAILABLE'
+    );
+  }
+  return true;
+}
 
 function mapDoc(doc: any): any {
   if (!doc) return null;
@@ -26,22 +41,23 @@ export const billingRepository = {
     transactionType: string;
     amount: number;
     currency: string;
-    status?: string;
     externalId?: string;
-    metadata?: any;
+    metadata?: Record<string, unknown>;
   }): Promise<any> {
     const now = new Date();
+    const serverStatus = 'PENDING';
+    const sandboxMetadata = { ...(input.metadata ?? {}), sandbox: true };
 
-    if (!isDatabaseEnabled()) {
+    if (useInMemoryFallback()) {
       const record = {
         id: randomUUID(),
         userId: input.userId,
         transactionType: input.transactionType,
         amount: input.amount,
         currency: input.currency,
-        status: input.status ?? 'PENDING',
+        status: serverStatus,
         externalId: input.externalId,
-        metadata: input.metadata,
+        metadata: sandboxMetadata,
         createdAt: now,
         updatedAt: now,
       };
@@ -54,9 +70,9 @@ export const billingRepository = {
       transactionType: input.transactionType as any,
       amount: input.amount,
       currency: input.currency,
-      status: (input.status ?? 'PENDING') as any,
+      status: serverStatus,
       externalId: input.externalId as any,
-      metadata: input.metadata,
+      metadata: sandboxMetadata,
     });
 
     return mapDoc(created);
